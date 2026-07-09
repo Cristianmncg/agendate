@@ -26,10 +26,25 @@ create table if not exists responses (
   name text not null,
   email text not null,
   slots text[] not null default '{}',
+  notes text,
   created_at timestamptz not null default now()
 );
 
 create index if not exists idx_responses_topic on responses(topic_id);
+
+-- -------------------------------------------------
+-- Tabla: invitees (invitados por asunto, para saber quién falta)
+-- -------------------------------------------------
+create table if not exists invitees (
+  id uuid primary key default gen_random_uuid(),
+  topic_id uuid not null references topics(id) on delete cascade,
+  name text,
+  email text not null,
+  created_at timestamptz not null default now(),
+  unique (topic_id, email)
+);
+
+create index if not exists idx_invitees_topic on invitees(topic_id);
 
 -- -------------------------------------------------
 -- Tabla: admin_settings (a qué correo se envían los reportes)
@@ -51,6 +66,7 @@ create table if not exists admin_settings (
 alter table topics enable row level security;
 alter table responses enable row level security;
 alter table admin_settings enable row level security;
+alter table invitees enable row level security;
 
 -- topics: el público puede ver solo asuntos abiertos (para el formulario)
 create policy "public puede leer asuntos abiertos"
@@ -113,7 +129,59 @@ create policy "admin puede actualizar settings"
   to authenticated
   using (true);
 
+-- invitees: solo el admin autenticado puede leer/crear/borrar
+create policy "admin puede leer invitados"
+  on invitees for select
+  to authenticated
+  using (true);
+
+create policy "admin puede crear invitados"
+  on invitees for insert
+  to authenticated
+  with check (true);
+
+create policy "admin puede borrar invitados"
+  on invitees for delete
+  to authenticated
+  using (true);
+
 -- Fila inicial de configuración (cambia el correo tras crear tu usuario admin)
 insert into admin_settings (id, notify_email)
 values (1, 'tu-correo@ejemplo.com')
 on conflict (id) do nothing;
+
+-- =========================================================
+-- MIGRACIÓN — corre esto si tu base de datos YA existía antes
+-- de agregar la columna de observaciones (no hace daño
+-- correrlo aunque la tabla sea nueva).
+-- =========================================================
+alter table responses add column if not exists notes text;
+
+-- Habilitar Realtime en la tabla responses (para que el panel
+-- admin se actualice solo cuando llega una respuesta nueva).
+-- Equivalente a: Database > Replication > activar "responses".
+-- (el bloque DO evita error si ya estaba habilitado)
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and tablename = 'responses'
+  ) then
+    alter publication supabase_realtime add table responses;
+  end if;
+end $$;
+
+-- Permisos para la nueva tabla de invitados
+grant select, insert, delete on table invitees to authenticated;
+
+-- =========================================================
+-- ANTI-SPAM: a partir de ahora, el formulario público ya NO
+-- inserta directo en "responses". Envía los datos (+ el token
+-- de verificación humana) a la Edge Function "submit-response",
+-- que valida el captcha con Cloudflare y luego inserta usando
+-- permisos de servidor. Por eso quitamos el permiso de insertar
+-- directo del rol "anon": así nadie puede saltarse el captcha
+-- llamando la API de Supabase directamente.
+-- =========================================================
+drop policy if exists "public puede enviar disponibilidad" on responses;
+revoke insert on table responses from anon;

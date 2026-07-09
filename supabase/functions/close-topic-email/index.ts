@@ -34,6 +34,53 @@ function corsHeaders() {
   };
 }
 
+const DOW_MAP: Record<string, number> = { L: 1, M: 2, X: 3, J: 4, V: 5, S: 6 };
+
+function nextOccurrence(dayKey: string, hourIdx: number) {
+  const targetDow = DOW_MAP[dayKey];
+  const startHour = 8 + hourIdx;
+  const now = new Date();
+  let d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), startHour, 0, 0, 0);
+  let guard = 0;
+  while ((d.getDay() !== targetDow || d < now) && guard < 14) {
+    d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, startHour, 0, 0, 0);
+    guard++;
+  }
+  const end = new Date(d.getTime() + 60 * 60 * 1000);
+  return { start: d, end };
+}
+
+function fmtICSDate(d: Date) {
+  return d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+}
+
+function buildGoogleCalendarUrl(title: string, start: Date, end: Date) {
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: title,
+    dates: `${fmtICSDate(start)}/${fmtICSDate(end)}`,
+    details: "Horario coordinado con Agéndate",
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+function buildICS(title: string, start: Date, end: Date) {
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Agendate//ES",
+    "BEGIN:VEVENT",
+    `UID:${crypto.randomUUID()}@agendate`,
+    `DTSTAMP:${fmtICSDate(new Date())}`,
+    `DTSTART:${fmtICSDate(start)}`,
+    `DTEND:${fmtICSDate(end)}`,
+    `SUMMARY:${title}`,
+    "DESCRIPTION:Horario coordinado con Agéndate",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders() });
@@ -93,6 +140,22 @@ Deno.serve(async (req) => {
     });
     ranked.sort((a, b) => b.count - a.count);
     const top5 = ranked.slice(0, 5).filter((r) => r.count > 0);
+    const winner = top5[0];
+
+    let calendarLinkHtml = "";
+    let icsAttachment: any = null;
+    if (winner) {
+      const dayLabel = DAYS.find((d) => d.key === winner.day)?.label;
+      const title = `${topic.name} (${dayLabel} · ${HOURS[winner.hourIdx]})`;
+      const { start, end } = nextOccurrence(winner.day, winner.hourIdx);
+      const gcalUrl = buildGoogleCalendarUrl(title, start, end);
+      const icsContent = buildICS(title, start, end);
+      calendarLinkHtml = `<p><a href="${gcalUrl}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Agregar a Google Calendar</a></p>`;
+      icsAttachment = {
+        filename: "horario.ics",
+        content: btoa(unescape(encodeURIComponent(icsContent))),
+      };
+    }
 
     // 5. Traer el correo de notificación configurado
     const { data: settings } = await supabase
@@ -115,7 +178,10 @@ Deno.serve(async (req) => {
       .join("");
 
     const respondentsHtml = (responses || [])
-      .map((r: any) => `<li>${r.name} — ${r.email} (${(r.slots || []).length} bloques marcados)</li>`)
+      .map((r: any) => {
+        const notesPart = r.notes ? ` — <em>"${r.notes}"</em>` : "";
+        return `<li>${r.name} — ${r.email} (${(r.slots || []).length} bloques marcados)${notesPart}</li>`;
+      })
       .join("");
 
     const html = `
@@ -135,6 +201,7 @@ Deno.serve(async (req) => {
               </table>`
             : `<p>No hay suficientes datos para recomendar un horario.</p>`
         }
+        ${calendarLinkHtml}
         <h3>Participantes (${total})</h3>
         <ul>${respondentsHtml || "<li>Sin respuestas</li>"}</ul>
         <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate al cerrar el asunto.</p>
@@ -143,18 +210,21 @@ Deno.serve(async (req) => {
 
     // 7. Enviar el correo vía Resend
     if (resendKey && notifyEmail) {
+      const emailPayload: any = {
+        from: fromAddress,
+        to: [notifyEmail],
+        subject: `Agéndate — Reporte de cierre: ${topic.name}`,
+        html,
+      };
+      if (icsAttachment) emailPayload.attachments = [icsAttachment];
+
       const emailRes = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${resendKey}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          from: fromAddress,
-          to: [notifyEmail],
-          subject: `Agéndate — Reporte de cierre: ${topic.name}`,
-          html,
-        }),
+        body: JSON.stringify(emailPayload),
       });
       if (!emailRes.ok) {
         const errText = await emailRes.text();
