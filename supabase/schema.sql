@@ -13,6 +13,9 @@ create table if not exists topics (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   status text not null default 'open' check (status in ('open', 'closed')),
+  base_country text not null default 'CO',
+  -- modo de cada campo opcional: 'hidden' | 'optional' | 'required'
+  fields_config jsonb not null default '{"phone":"optional","age":"hidden","notes":"optional"}',
   created_at timestamptz not null default now(),
   closed_at timestamptz
 );
@@ -27,6 +30,10 @@ create table if not exists responses (
   email text not null,
   slots text[] not null default '{}',
   notes text,
+  phone text,
+  country text,
+  age int,
+  accepted_terms boolean not null default false,
   created_at timestamptz not null default now()
 );
 
@@ -69,77 +76,89 @@ alter table admin_settings enable row level security;
 alter table invitees enable row level security;
 
 -- topics: el público puede ver solo asuntos abiertos (para el formulario)
+drop policy if exists "public puede leer asuntos abiertos" on topics;
 create policy "public puede leer asuntos abiertos"
   on topics for select
   to anon
   using (status = 'open');
 
 -- topics: el admin autenticado puede leer todos (abiertos y cerrados)
+drop policy if exists "admin puede leer todos los asuntos" on topics;
 create policy "admin puede leer todos los asuntos"
   on topics for select
   to authenticated
   using (true);
 
 -- topics: solo el admin autenticado puede crear/editar/cerrar/borrar
+drop policy if exists "admin puede crear asuntos" on topics;
 create policy "admin puede crear asuntos"
   on topics for insert
   to authenticated
   with check (true);
 
+drop policy if exists "admin puede actualizar asuntos" on topics;
 create policy "admin puede actualizar asuntos"
   on topics for update
   to authenticated
   using (true);
 
+drop policy if exists "admin puede borrar asuntos" on topics;
 create policy "admin puede borrar asuntos"
   on topics for delete
   to authenticated
   using (true);
 
 -- responses: cualquiera puede insertar su disponibilidad (formulario público)
-create policy "public puede enviar disponibilidad"
-  on responses for insert
-  to anon
-  with check (true);
+-- (esta política se elimina más abajo, en el bloque de anti-spam, y no se
+-- vuelve a crear: el insert público ahora pasa por la Edge Function)
+drop policy if exists "public puede enviar disponibilidad" on responses;
 
 -- responses: solo el admin autenticado puede leer/borrar respuestas
+drop policy if exists "admin puede leer respuestas" on responses;
 create policy "admin puede leer respuestas"
   on responses for select
   to authenticated
   using (true);
 
+drop policy if exists "admin puede borrar respuestas" on responses;
 create policy "admin puede borrar respuestas"
   on responses for delete
   to authenticated
   using (true);
 
 -- admin_settings: solo el admin autenticado puede leer/escribir
+drop policy if exists "admin puede leer settings" on admin_settings;
 create policy "admin puede leer settings"
   on admin_settings for select
   to authenticated
   using (true);
 
+drop policy if exists "admin puede escribir settings" on admin_settings;
 create policy "admin puede escribir settings"
   on admin_settings for insert
   to authenticated
   with check (true);
 
+drop policy if exists "admin puede actualizar settings" on admin_settings;
 create policy "admin puede actualizar settings"
   on admin_settings for update
   to authenticated
   using (true);
 
 -- invitees: solo el admin autenticado puede leer/crear/borrar
+drop policy if exists "admin puede leer invitados" on invitees;
 create policy "admin puede leer invitados"
   on invitees for select
   to authenticated
   using (true);
 
+drop policy if exists "admin puede crear invitados" on invitees;
 create policy "admin puede crear invitados"
   on invitees for insert
   to authenticated
   with check (true);
 
+drop policy if exists "admin puede borrar invitados" on invitees;
 create policy "admin puede borrar invitados"
   on invitees for delete
   to authenticated
@@ -156,6 +175,12 @@ on conflict (id) do nothing;
 -- correrlo aunque la tabla sea nueva).
 -- =========================================================
 alter table responses add column if not exists notes text;
+alter table responses add column if not exists phone text;
+alter table responses add column if not exists country text;
+alter table responses add column if not exists age int;
+alter table responses add column if not exists accepted_terms boolean not null default false;
+alter table topics add column if not exists base_country text not null default 'CO';
+alter table topics add column if not exists fields_config jsonb not null default '{"phone":"optional","age":"hidden","notes":"optional"}';
 
 -- Habilitar Realtime en la tabla responses (para que el panel
 -- admin se actualice solo cuando llega una respuesta nueva).

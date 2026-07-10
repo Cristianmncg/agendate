@@ -45,6 +45,7 @@ Deno.serve(async (req) => {
 
     let sent = 0;
     for (const person of pending) {
+      const link = form_url ? `${form_url}${form_url.includes("?") ? "&" : "?"}topic=${topic_id}` : null;
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
@@ -55,8 +56,9 @@ Deno.serve(async (req) => {
           html: `
             <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
               <h2>Todavía nos falta tu disponibilidad</h2>
-              <p>Hola ${person.name || ""}, para el asunto <strong>${topic?.name || ""}</strong> aún no hemos recibido tu respuesta.</p>
-              ${form_url ? `<p><a href="${form_url}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Responder ahora</a></p>` : ""}
+              <p>Hola ${person.name || ""}, para el asunto <strong>"${topic?.name || ""}"</strong> aún no hemos recibido tu respuesta.</p>
+              <p>Al entrar al siguiente enlace, ese asunto ya va a estar seleccionado automáticamente — solo marca tu disponibilidad y envía.</p>
+              ${link ? `<p><a href="${link}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Responder a "${topic?.name || ""}"</a></p>` : ""}
               <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate.</p>
             </div>
           `,

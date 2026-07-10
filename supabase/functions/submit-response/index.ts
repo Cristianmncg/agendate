@@ -43,10 +43,13 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json();
-    const { topic_id, name, email, notes, slots, turnstileToken } = body;
+    const { topic_id, name, email, notes, slots, phone, country, age, acceptedTerms, turnstileToken } = body;
 
     if (!topic_id || !name || !email || !Array.isArray(slots) || slots.length === 0) {
       return new Response(JSON.stringify({ error: "Datos incompletos." }), { status: 400, headers: corsHeaders() });
+    }
+    if (!acceptedTerms) {
+      return new Response(JSON.stringify({ error: "Debes aceptar los términos y condiciones." }), { status: 400, headers: corsHeaders() });
     }
 
     const remoteIp = req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for");
@@ -60,12 +63,24 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl!, serviceKey!);
 
     // Solo se permite responder a asuntos abiertos
-    const { data: topic, error: topicErr } = await supabase.from("topics").select("id, name, status").eq("id", topic_id).single();
+    const { data: topic, error: topicErr } = await supabase.from("topics").select("id, name, status, fields_config").eq("id", topic_id).single();
     if (topicErr || !topic) {
       return new Response(JSON.stringify({ error: "El asunto no existe." }), { status: 404, headers: corsHeaders() });
     }
     if (topic.status !== "open") {
       return new Response(JSON.stringify({ error: "Este asunto ya no acepta respuestas." }), { status: 400, headers: corsHeaders() });
+    }
+
+    // Revalidar del lado del servidor que los campos marcados como obligatorios vengan diligenciados
+    const fc = topic.fields_config || {};
+    if (fc.phone === "required" && !phone) {
+      return new Response(JSON.stringify({ error: "El teléfono es obligatorio para este asunto." }), { status: 400, headers: corsHeaders() });
+    }
+    if (fc.age === "required" && !age) {
+      return new Response(JSON.stringify({ error: "La edad es obligatoria para este asunto." }), { status: 400, headers: corsHeaders() });
+    }
+    if (fc.notes === "required" && !notes) {
+      return new Response(JSON.stringify({ error: "La observación es obligatoria para este asunto." }), { status: 400, headers: corsHeaders() });
     }
 
     const { data: inserted, error: insertErr } = await supabase
@@ -75,6 +90,10 @@ Deno.serve(async (req) => {
         name: String(name).trim(),
         email: String(email).trim(),
         notes: notes ? String(notes).trim() : null,
+        phone: phone ? String(phone).trim() : null,
+        country: country || null,
+        age: age ? Number(age) : null,
+        accepted_terms: true,
         slots,
       })
       .select()

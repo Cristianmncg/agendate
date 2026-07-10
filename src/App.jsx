@@ -22,13 +22,19 @@ import {
   UserPlus,
   BellRing,
   CalendarPlus,
+  Copy,
+  RotateCcw,
+  Eraser,
+  FileSpreadsheet,
+  ClipboardList,
+  ShieldCheck,
+  ArrowLeft,
 } from "lucide-react";
+import * as XLSX from "xlsx";
 import { supabase, FUNCTIONS_URL, SUPABASE_ANON_KEY } from "./lib/supabaseClient";
 
 /* ---------------------------------------------------------------
    Agéndate — coordinador de disponibilidad para reuniones
-   Conectado a Supabase, con login de admin, actualización en
-   tiempo real y estética Glassmorphism.
 ----------------------------------------------------------------*/
 
 const COLORS = {
@@ -40,7 +46,7 @@ const COLORS = {
   ochre: "#C9862B",
   alert: "#B0524F",
   glassBg: "rgba(255,255,255,0.5)",
-  glassBgStrong: "rgba(255,255,255,0.72)",
+  glassBgStrong: "rgba(255,255,255,0.85)",
   glassBorder: "rgba(255,255,255,0.65)",
   glassInput: "rgba(255,255,255,0.55)",
 };
@@ -54,18 +60,133 @@ const DAYS = [
   { key: "S", label: "Sábado", short: "Sáb" },
 ];
 
-const HOURS = [
-  "8h - 9h", "9h - 10h", "10h - 11h", "11h - 12h", "12h - 13h",
-  "13h - 14h", "14h - 15h", "15h - 16h", "16h - 17h", "17h - 18h", "18h - 19h",
-];
+const START_HOUR = 6;
+const END_HOUR = 23; // el último bloque es 22h-23h
+
+const HOURS = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => `${START_HOUR + i}h - ${START_HOUR + i + 1}h`);
 
 const slotKey = (day, hourIdx) => `${day}_${hourIdx}`;
+
+const COUNTRIES = [
+  //--- América ---
+  { code: "CO", label: "Colombia", offset: -5 },
+  { code: "MX", label: "México (Centro)", offset: -6 },
+  { code: "MX_NO", label: "México (Noroeste: Tijuana, Mexicali)", offset: -8 },
+  { code: "MX_SE", label: "México (Sureste: Cancún, Quintana Roo)", offset: -5 },
+  { code: "GT", label: "Guatemala", offset: -6 },
+  { code: "BZ", label: "Belice", offset: -6 },
+  { code: "SV", label: "El Salvador", offset: -6 },
+  { code: "HN", label: "Honduras", offset: -6 },
+  { code: "NI", label: "Nicaragua", offset: -6 },
+  { code: "CR", label: "Costa Rica", offset: -6 },
+  { code: "PA", label: "Panamá", offset: -5 },
+  { code: "CU", label: "Cuba", offset: -5 },
+  { code: "JM", label: "Jamaica", offset: -5 },
+  { code: "HT", label: "Haití", offset: -5 },
+  { code: "DO", label: "República Dominicana", offset: -4 },
+  { code: "PR", label: "Puerto Rico", offset: -4 },
+  { code: "BS", label: "Bahamas", offset: -5 },
+  { code: "TT", label: "Trinidad y Tobago", offset: -4 },
+  { code: "VE", label: "Venezuela", offset: -4 },
+  { code: "GY", label: "Guyana", offset: -4 },
+  { code: "SR", label: "Surinam", offset: -3 },
+  { code: "EC", label: "Ecuador", offset: -5 },
+  { code: "PE", label: "Perú", offset: -5 },
+  { code: "BO", label: "Bolivia", offset: -4 },
+  { code: "PY", label: "Paraguay", offset: -4 },
+  { code: "CL", label: "Chile", offset: -4 },
+  { code: "AR", label: "Argentina", offset: -3 },
+  { code: "UY", label: "Uruguay", offset: -3 },
+  { code: "BR", label: "Brasil (Brasília)", offset: -3 },
+  { code: "CA_E", label: "Canadá (Este: Toronto)", offset: -5 },
+  { code: "CA_P", label: "Canadá (Pacífico: Vancouver)", offset: -8 },
+  { code: "US_E", label: "Estados Unidos (Este)", offset: -5 },
+  { code: "US_C", label: "Estados Unidos (Centro)", offset: -6 },
+  { code: "US_M", label: "Estados Unidos (Montaña)", offset: -7 },
+  { code: "US_P", label: "Estados Unidos (Pacífico)", offset: -8 },
+  { code: "US_AK", label: "Estados Unidos (Alaska)", offset: -9 },
+  { code: "US_HI", label: "Estados Unidos (Hawái)", offset: -10 },
+  // --- Europa ---
+  { code: "GB", label: "Reino Unido", offset: 0 },
+  { code: "PT", label: "Portugal", offset: 0 },
+  { code: "IE", label: "Irlanda", offset: 0 },
+  { code: "ES", label: "España (peninsular)", offset: 1 },
+  { code: "FR", label: "Francia", offset: 1 },
+  { code: "DE", label: "Alemania", offset: 1 },
+  { code: "IT", label: "Italia", offset: 1 },
+  { code: "NL", label: "Países Bajos", offset: 1 },
+  { code: "BE", label: "Bélgica", offset: 1 },
+  { code: "CH", label: "Suiza", offset: 1 },
+  { code: "AT", label: "Austria", offset: 1 },
+  { code: "SE", label: "Suecia", offset: 1 },
+  { code: "NO", label: "Noruega", offset: 1 },
+  { code: "DK", label: "Dinamarca", offset: 1 },
+  { code: "PL", label: "Polonia", offset: 1 },
+  { code: "CZ", label: "República Checa", offset: 1 },
+  { code: "GR", label: "Grecia", offset: 2 },
+  { code: "RO", label: "Rumania", offset: 2 },
+  { code: "FI", label: "Finlandia", offset: 2 },
+  { code: "UA", label: "Ucrania", offset: 2 },
+  { code: "RU", label: "Rusia (Moscú)", offset: 3 },
+  { code: "TR", label: "Turquía", offset: 3 },
+  // --- África y Medio Oriente ---
+  { code: "MA", label: "Marruecos", offset: 1 },
+  { code: "EG", label: "Egipto", offset: 2 },
+  { code: "ZA", label: "Sudáfrica", offset: 2 },
+  { code: "NG", label: "Nigeria", offset: 1 },
+  { code: "KE", label: "Kenia", offset: 3 },
+  { code: "IL", label: "Israel", offset: 2 },
+  { code: "SA", label: "Arabia Saudita", offset: 3 },
+  { code: "AE", label: "Emiratos Árabes Unidos", offset: 4 },
+  // --- Asia y Oceanía ---
+  { code: "IN", label: "India", offset: 6 },
+  { code: "CN", label: "China", offset: 8 },
+  { code: "JP", label: "Japón", offset: 9 },
+  { code: "KR", label: "Corea del Sur", offset: 9 },
+  { code: "PH", label: "Filipinas", offset: 8 },
+  { code: "ID", label: "Indonesia (Yakarta)", offset: 7 },
+  { code: "VN", label: "Vietnam", offset: 7 },
+  { code: "TH", label: "Tailandia", offset: 7 },
+  { code: "MY", label: "Malasia", offset: 8 },
+  { code: "SG", label: "Singapur", offset: 8 },
+  { code: "AU_E", label: "Australia (Sídney)", offset: 10 },
+  { code: "AU_W", label: "Australia (Perth)", offset: 8 },
+  { code: "NZ", label: "Nueva Zelanda", offset: 12 },
+];
+const countryOffset = (code) => COUNTRIES.find((c) => c.code === code)?.offset ?? -5;
+const countryLabel = (code) => COUNTRIES.find((c) => c.code === code)?.label ?? code ?? "Colombia";
+
+const FONT_IMPORT = `
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+`;
+
+const TERMS_TEXT = `Última actualización: 2026.
+
+Esta plantilla es una guía general y no constituye asesoría legal certificada. Quien organiza cada asunto en Agéndate es responsable de adaptarla a su caso concreto y, si va a recolectar datos de muchas personas, se recomienda que la revise un abogado.
+
+1. Responsable del tratamiento: la persona u organización que crea y administra este asunto ("el organizador") es responsable de los datos que aquí se recolectan.
+
+2. Datos que se recogen: nombre, correo electrónico y disponibilidad horaria. Según el asunto, también pueden pedirse (de forma opcional u obligatoria): teléfono, país, edad y una observación libre.
+
+3. Finalidad: estos datos se usan únicamente para coordinar el horario de la reunión o actividad indicada en el asunto, incluyendo el envío de confirmaciones, recordatorios y el reporte final con el horario escogido.
+
+4. Almacenamiento: los datos se guardan en una base de datos (Supabase) y se procesan mediante servicios de correo (Resend) y de hosting (Vercel), que pueden estar ubicados fuera de Colombia. Al aceptar esta política, autorizas esa transferencia con la única finalidad descrita arriba.
+
+5. Conservación: los datos se conservan mientras el asunto y sus respuestas no sean eliminados por el organizador. El organizador puede borrar un asunto o sus respuestas en cualquier momento.
+
+6. Tus derechos (Habeas Data — Ley 1581 de 2012 y Decreto 1377 de 2013 de Colombia): como titular de los datos, tienes derecho a conocer, actualizar, rectificar y solicitar la supresión de tus datos, así como a revocar esta autorización, salvo que exista un deber legal o contractual que impida su eliminación inmediata. Para ejercer estos derechos, contacta directamente al organizador de este asunto (usualmente la persona que te compartió el enlace o el correo de contacto que te haya indicado).
+
+7. No se venden ni se comparten estos datos con terceros distintos de los proveedores técnicos mencionados en el punto 4, y solo para la finalidad descrita.
+
+8. Seguridad: se aplican medidas razonables de seguridad (acceso restringido solo al organizador autenticado), aunque ningún sistema es 100% infalible.
+
+9. Al marcar la casilla de aceptación, confirmas que leíste esta información y autorizas el tratamiento de tus datos para la finalidad aquí descrita.`;
 
 const DOW_MAP = { L: 1, M: 2, X: 3, J: 4, V: 5, S: 6 };
 
 function nextOccurrence(dayKey, hourIdx) {
   const targetDow = DOW_MAP[dayKey];
-  const startHour = 8 + hourIdx;
+  const startHour = START_HOUR + hourIdx;
   const now = new Date();
   let d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), startHour, 0, 0, 0);
   let guard = 0;
@@ -81,30 +202,23 @@ function fmtICSDate(d) {
   return d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
 }
 
-function buildGoogleCalendarUrl(title, start, end) {
+function buildGoogleCalendarUrl(title, start, end, guests = []) {
   const params = new URLSearchParams({
     action: "TEMPLATE",
     text: title,
     dates: `${fmtICSDate(start)}/${fmtICSDate(end)}`,
     details: "Horario coordinado con Agéndate",
   });
+  if (guests.length > 0) params.set("add", guests.join(","));
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
 function downloadICS(title, start, end) {
   const content = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Agendate//ES",
-    "BEGIN:VEVENT",
-    `UID:${Date.now()}@agendate`,
-    `DTSTAMP:${fmtICSDate(new Date())}`,
-    `DTSTART:${fmtICSDate(start)}`,
-    `DTEND:${fmtICSDate(end)}`,
-    `SUMMARY:${title}`,
-    "DESCRIPTION:Horario coordinado con Agéndate",
-    "END:VEVENT",
-    "END:VCALENDAR",
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Agendate//ES", "BEGIN:VEVENT",
+    `UID:${Date.now()}@agendate`, `DTSTAMP:${fmtICSDate(new Date())}`,
+    `DTSTART:${fmtICSDate(start)}`, `DTEND:${fmtICSDate(end)}`, `SUMMARY:${title}`,
+    "DESCRIPTION:Horario coordinado con Agéndate", "END:VEVENT", "END:VCALENDAR",
   ].join("\r\n");
   const blob = new Blob([content], { type: "text/calendar;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
@@ -115,9 +229,32 @@ function downloadICS(title, start, end) {
   URL.revokeObjectURL(url);
 }
 
-const FONT_IMPORT = `
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-`;
+function parseInviteeLines(text, topicId) {
+  const lines = text.split(/[\n,;]+/).map((l) => l.trim()).filter(Boolean);
+  return lines
+    .map((line) => {
+      const match = line.match(/^(.*)<(.+@.+)>$/) || line.match(/^(.*?)[\s,]+(\S+@\S+)$/);
+      let name = "";
+      let email = line;
+      if (match) {
+        name = match[1].trim();
+        email = match[2].trim();
+      }
+      return { topic_id: topicId, name: name || null, email: email.toLowerCase() };
+    })
+    .filter((r) => /\S+@\S+\.\S+/.test(r.email));
+}
+
+function downloadCSVFile(filename, header, rows) {
+  const csv = [header, ...rows].map((row) => row.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 /* ---------------------------------- toast ---------------------------------- */
 
@@ -125,17 +262,20 @@ function Toast({ toast }) {
   if (!toast) return null;
   const bg = toast.type === "error" ? "rgba(176,82,79,0.9)" : "rgba(47,125,100,0.9)";
   return (
-    <div
-      style={{
-        position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)",
-        background: bg, backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)",
-        color: "#fff", padding: "10px 18px", borderRadius: 14,
-        fontFamily: "Inter, sans-serif", fontSize: 14, fontWeight: 500,
-        boxShadow: "0 8px 30px rgba(0,0,0,0.18)", zIndex: 1000, maxWidth: "90%",
-        border: "1px solid rgba(255,255,255,0.3)",
-      }}
-    >
+    <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", background: bg, backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)", color: "#fff", padding: "10px 18px", borderRadius: 14, fontFamily: "Inter, sans-serif", fontSize: 14, fontWeight: 500, boxShadow: "0 8px 30px rgba(0,0,0,0.18)", zIndex: 2100, maxWidth: "90%", border: "1px solid rgba(255,255,255,0.3)" }}>
       {toast.message}
+    </div>
+  );
+}
+
+/* ---------------------------------- modal ---------------------------------- */
+
+function ModalOverlay({ children, onClose }) {
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 2000, background: "rgba(20,26,40,0.4)", backdropFilter: "blur(3px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 540, width: "100%", maxHeight: "85vh", overflowY: "auto", background: COLORS.glassBgStrong, backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)", borderRadius: 20, border: `1px solid ${COLORS.glassBorder}`, padding: "24px 26px", boxShadow: "0 20px 60px rgba(20,26,40,0.35)" }}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -154,7 +294,7 @@ export default function App() {
   const showToast = useCallback((message, type = "success") => {
     setToast({ message, type });
     window.clearTimeout(showToast._t);
-    showToast._t = window.setTimeout(() => setToast(null), 3200);
+    showToast._t = window.setTimeout(() => setToast(null), 3400);
   }, []);
 
   useEffect(() => {
@@ -177,10 +317,14 @@ export default function App() {
   }, [loadTopics, isAdmin]);
 
   const createTopic = useCallback(
-    async (name) => {
+    async ({ name, base_country, fields_config }) => {
       const trimmed = name.trim();
       if (!trimmed) return null;
-      const { data, error } = await supabase.from("topics").insert({ name: trimmed, status: "open" }).select().single();
+      const { data, error } = await supabase
+        .from("topics")
+        .insert({ name: trimmed, status: "open", base_country, fields_config })
+        .select()
+        .single();
       if (error) {
         showToast("No se pudo crear el asunto. Intenta de nuevo.", "error");
         return null;
@@ -206,22 +350,35 @@ export default function App() {
     [showToast]
   );
 
-  const closeTopic = useCallback(
+  const reopenTopic = useCallback(
     async (topic) => {
-      const confirmed = window.confirm(`¿Cerrar el asunto "${topic.name}"? Se calculará el mejor horario y se enviará un correo con el reporte. El formulario público dejará de aceptar respuestas para este asunto.`);
+      const confirmed = window.confirm(`¿Reabrir "${topic.name}"? Volverá a aparecer en el formulario público y aceptará respuestas de nuevo.`);
       if (!confirmed) return;
+      const { error } = await supabase.from("topics").update({ status: "open", closed_at: null }).eq("id", topic.id);
+      if (error) {
+        showToast("No se pudo reabrir el asunto.", "error");
+        return;
+      }
+      setTopics((prev) => prev.map((t) => (t.id === topic.id ? { ...t, status: "open", closed_at: null } : t)));
+      showToast(`Asunto "${topic.name}" reabierto.`);
+    },
+    [showToast]
+  );
+
+  const closeTopic = useCallback(
+    async (topic, notifyEmails = []) => {
       showToast("Cerrando asunto y enviando el correo…");
       try {
         const { data: { session: currentSession } } = await supabase.auth.getSession();
         const res = await fetch(`${FUNCTIONS_URL}/close-topic-email`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${currentSession?.access_token}` },
-          body: JSON.stringify({ topic_id: topic.id }),
+          body: JSON.stringify({ topic_id: topic.id, notify_emails: notifyEmails }),
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Error desconocido");
         setTopics((prev) => prev.map((t) => (t.id === topic.id ? json.topic : t)));
-        showToast(`Asunto cerrado. Reporte enviado por correo.`);
+        showToast(notifyEmails.length > 0 ? `Asunto cerrado. Reporte enviado a ti y a ${notifyEmails.length} persona(s).` : "Asunto cerrado. Reporte enviado a tu correo.");
       } catch (e) {
         showToast("El asunto se cerró pero el correo pudo no haberse enviado. Revisa la configuración de Resend.", "error");
       }
@@ -243,9 +400,7 @@ export default function App() {
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16, marginBottom: 26 }}>
           <div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
-              <h1 style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 34, margin: 0, color: COLORS.ink, letterSpacing: "-0.01em" }}>
-                Agéndate
-              </h1>
+              <h1 style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 34, margin: 0, color: COLORS.ink, letterSpacing: "-0.01em" }}>Agéndate</h1>
               <span style={{ fontFamily: "IBM Plex Mono, monospace", fontSize: 12, color: COLORS.slate }}>disponibilidad de agenda</span>
             </div>
             <p style={{ margin: "4px 0 0", color: COLORS.inkSoft, fontSize: 14.5 }}>Coordina horarios con tu equipo, por asunto.</p>
@@ -267,7 +422,7 @@ export default function App() {
         {view === "form" ? (
           <FormView topics={topics.filter((t) => t.status === "open")} loadingTopics={loadingTopics} showToast={showToast} />
         ) : isAdmin ? (
-          <DashboardView topics={topics} loadingTopics={loadingTopics} createTopic={createTopic} deleteTopic={deleteTopic} closeTopic={closeTopic} showToast={showToast} />
+          <DashboardView topics={topics} loadingTopics={loadingTopics} createTopic={createTopic} deleteTopic={deleteTopic} closeTopic={closeTopic} reopenTopic={reopenTopic} showToast={showToast} />
         ) : (
           <AdminLogin showToast={showToast} />
         )}
@@ -282,13 +437,7 @@ export default function App() {
 
 function GlassBackground() {
   return (
-    <div
-      aria-hidden
-      style={{
-        position: "fixed", inset: 0, zIndex: 0, overflow: "hidden",
-        background: "linear-gradient(160deg, #F1EFEA 0%, #EAF0EF 45%, #EDEAF3 100%)",
-      }}
-    >
+    <div aria-hidden style={{ position: "fixed", inset: 0, zIndex: 0, overflow: "hidden", background: "linear-gradient(160deg, #F1EFEA 0%, #EAF0EF 45%, #EDEAF3 100%)" }}>
       <div style={{ position: "absolute", top: "-10%", left: "-8%", width: 480, height: 480, borderRadius: "50%", background: "radial-gradient(circle, rgba(122,169,255,0.45), transparent 70%)", filter: "blur(10px)" }} />
       <div style={{ position: "absolute", top: "5%", right: "-10%", width: 520, height: 520, borderRadius: "50%", background: "radial-gradient(circle, rgba(255,181,122,0.4), transparent 70%)", filter: "blur(10px)" }} />
       <div style={{ position: "absolute", bottom: "-15%", left: "20%", width: 560, height: 560, borderRadius: "50%", background: "radial-gradient(circle, rgba(122,214,178,0.4), transparent 70%)", filter: "blur(10px)" }} />
@@ -298,24 +447,12 @@ function GlassBackground() {
 }
 
 function glassPanelStyle(padding) {
-  return {
-    display: "flex", background: COLORS.glassBg, backdropFilter: "blur(18px)", WebkitBackdropFilter: "blur(18px)",
-    borderRadius: 14, padding, border: `1px solid ${COLORS.glassBorder}`, boxShadow: "0 8px 30px rgba(30,42,68,0.08)",
-  };
+  return { display: "flex", background: COLORS.glassBg, backdropFilter: "blur(18px)", WebkitBackdropFilter: "blur(18px)", borderRadius: 14, padding, border: `1px solid ${COLORS.glassBorder}`, boxShadow: "0 8px 30px rgba(30,42,68,0.08)" };
 }
 
 function TabButton({ active, onClick, icon, label }) {
   return (
-    <button
-      onClick={onClick}
-      style={{
-        display: "flex", alignItems: "center", gap: 7, padding: "8px 16px", borderRadius: 10, border: "none",
-        cursor: "pointer", fontFamily: "Inter, sans-serif", fontWeight: 600, fontSize: 13.5,
-        background: active ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "transparent",
-        color: active ? "#fff" : COLORS.inkSoft, transition: "all 0.2s ease",
-        boxShadow: active ? "0 4px 14px rgba(47,125,100,0.35)" : "none",
-      }}
-    >
+    <button onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 7, padding: "8px 16px", borderRadius: 10, border: "none", cursor: "pointer", fontFamily: "Inter, sans-serif", fontWeight: 600, fontSize: 13.5, background: active ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "transparent", color: active ? "#fff" : COLORS.inkSoft, transition: "all 0.2s ease", boxShadow: active ? "0 4px 14px rgba(47,125,100,0.35)" : "none" }}>
       {icon}
       {label}
     </button>
@@ -347,9 +484,7 @@ function AdminLogin({ showToast }) {
           <Lock size={22} color={COLORS.moss} />
         </div>
         <div style={{ fontFamily: "Fraunces, serif", fontWeight: 600, fontSize: 19, marginBottom: 4 }}>Acceso de administrador</div>
-        <p style={{ fontSize: 13.5, color: COLORS.inkSoft, marginBottom: 16 }}>
-          Solo tú puedes ver las estadísticas, crear asuntos y cerrar rondas de disponibilidad.
-        </p>
+        <p style={{ fontSize: 13.5, color: COLORS.inkSoft, marginBottom: 16 }}>Solo tú puedes ver las estadísticas, crear asuntos y cerrar rondas de disponibilidad.</p>
         <div style={{ display: "grid", gap: 10 }}>
           <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Correo" type="email" style={inputStyle} onKeyDown={(e) => e.key === "Enter" && handleLogin()} />
           <input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Contraseña" type="password" style={inputStyle} onKeyDown={(e) => e.key === "Enter" && handleLogin()} />
@@ -399,15 +534,38 @@ function TurnstileWidget({ onToken, resetSignal }) {
   return <div ref={containerRef} style={{ margin: "4px 0 12px" }} />;
 }
 
+/* ---------------------------- modal de términos y condiciones ---------------------------- */
+
+function TermsModal({ onClose }) {
+  return (
+    <ModalOverlay onClose={onClose}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+        <FieldLabel noMargin>Términos y tratamiento de datos</FieldLabel>
+        <button onClick={onClose} style={iconButtonStyle}><X size={16} /></button>
+      </div>
+      <pre style={{ whiteSpace: "pre-wrap", fontFamily: "Inter, sans-serif", fontSize: 12.8, lineHeight: 1.6, color: COLORS.inkSoft, margin: 0 }}>{TERMS_TEXT}</pre>
+      <div style={{ textAlign: "right", marginTop: 14 }}>
+        <button onClick={onClose} style={primaryButtonStyle}>Cerrar</button>
+      </div>
+    </ModalOverlay>
+  );
+}
+
 /* =========================================================================
    FORM VIEW (público)
 ========================================================================= */
 
 function FormView({ topics, loadingTopics, showToast }) {
   const [topicId, setTopicId] = useState("");
+  const [initialApplied, setInitialApplied] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [notes, setNotes] = useState("");
+  const [phone, setPhone] = useState("");
+  const [country, setCountry] = useState("");
+  const [age, setAge] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
   const [slots, setSlots] = useState(() => new Set());
   const [submitting, setSubmitting] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -415,8 +573,17 @@ function FormView({ topics, loadingTopics, showToast }) {
   const requiresCaptcha = !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
 
   useEffect(() => {
-    if (!topicId && topics.length > 0) setTopicId(topics[0].id);
-  }, [topics, topicId]);
+    if (initialApplied || topics.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get("topic");
+    if (t && topics.some((x) => x.id === t)) setTopicId(t);
+    else if (!topicId) setTopicId(topics[0].id);
+    setInitialApplied(true);
+  }, [topics, initialApplied, topicId]);
+
+  const selectedTopic = topics.find((t) => t.id === topicId);
+  const fc = selectedTopic?.fields_config || { phone: "optional", age: "hidden", notes: "optional" };
+  const effectiveCountry = country || selectedTopic?.base_country || "CO";
 
   const toggleSlot = (day, hourIdx) => {
     const key = slotKey(day, hourIdx);
@@ -448,7 +615,13 @@ function FormView({ topics, loadingTopics, showToast }) {
     });
   };
 
-  const canSubmit = topicId && name.trim() && /\S+@\S+\.\S+/.test(email) && slots.size > 0 && (!requiresCaptcha || turnstileToken);
+  const phoneOk = fc.phone !== "required" || !!phone.trim();
+  const ageOk = fc.age !== "required" || !!age;
+  const notesOk = fc.notes !== "required" || !!notes.trim();
+
+  const canSubmit =
+    topicId && name.trim() && /\S+@\S+\.\S+/.test(email) && slots.size > 0 &&
+    acceptedTerms && phoneOk && ageOk && notesOk && (!requiresCaptcha || turnstileToken);
 
   const handleSubmit = async () => {
     if (!canSubmit || submitting) return;
@@ -461,7 +634,11 @@ function FormView({ topics, loadingTopics, showToast }) {
           topic_id: topicId,
           name: name.trim(),
           email: email.trim(),
-          notes: notes.trim() || null,
+          notes: fc.notes !== "hidden" ? notes.trim() || null : null,
+          phone: fc.phone !== "hidden" ? phone.trim() || null : null,
+          country: fc.phone !== "hidden" ? effectiveCountry : null,
+          age: fc.age !== "hidden" && age ? Number(age) : null,
+          acceptedTerms,
           slots: Array.from(slots),
           turnstileToken,
         }),
@@ -472,6 +649,9 @@ function FormView({ topics, loadingTopics, showToast }) {
       setName("");
       setEmail("");
       setNotes("");
+      setPhone("");
+      setAge("");
+      setAcceptedTerms(false);
       setSlots(new Set());
       setTurnstileToken("");
       setResetCounter((c) => c + 1);
@@ -492,6 +672,7 @@ function FormView({ topics, loadingTopics, showToast }) {
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
+      {termsOpen && <TermsModal onClose={() => setTermsOpen(false)} />}
       <Card>
         <FieldLabel>Asunto de la reunión</FieldLabel>
         <p style={{ margin: "0 0 10px", fontSize: 13, color: COLORS.inkSoft }}>Elige el tema por el cual te están consultando disponibilidad.</p>
@@ -504,26 +685,47 @@ function FormView({ topics, loadingTopics, showToast }) {
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre completo" style={{ ...inputStyle, flex: "1 1 220px" }} />
           <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Correo electrónico" type="email" style={{ ...inputStyle, flex: "1 1 220px" }} />
         </div>
-        <div style={{ marginTop: 12 }}>
-          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>
-            <MessageSquare size={13} /> Observación (opcional)
-          </label>
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Ej: solo puedo de forma virtual, o tengo un compromiso a partir de las 5pm…"
-            rows={2}
-            style={{ ...inputStyle, width: "100%", resize: "vertical", fontFamily: "Inter, sans-serif" }}
-          />
-        </div>
+
+        {fc.phone !== "hidden" && (
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={`Teléfono${fc.phone === "required" ? " *" : " (opcional)"}`} type="tel" style={{ ...inputStyle, flex: "1 1 180px" }} />
+            <div style={{ flex: "1 1 200px" }}>
+              <SelectBox value={effectiveCountry} onChange={setCountry} options={COUNTRIES.map((c) => ({ value: c.code, label: c.label }))} />
+            </div>
+          </div>
+        )}
+
+        {fc.age !== "hidden" && (
+          <div style={{ marginTop: 12 }}>
+            <input value={age} onChange={(e) => setAge(e.target.value.replace(/\D/g, ""))} placeholder={`Edad${fc.age === "required" ? " *" : " (opcional)"}`} type="number" min="0" max="120" style={{ ...inputStyle, maxWidth: 140 }} />
+          </div>
+        )}
+
+        {fc.notes !== "hidden" && (
+          <div style={{ marginTop: 12 }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>
+              <MessageSquare size={13} /> Observación{fc.notes === "required" ? " (obligatoria)" : " (opcional)"}
+            </label>
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej: solo puedo de forma virtual, o tengo un compromiso a partir de las 5pm…" rows={2} style={{ ...inputStyle, width: "100%", resize: "vertical", fontFamily: "Inter, sans-serif" }} />
+          </div>
+        )}
       </Card>
 
       <Card>
         <FieldLabel>Marca los días y horas en que podrías reunirte</FieldLabel>
         <p style={{ margin: "0 0 14px", fontSize: 13, color: COLORS.inkSoft }}>Clic en una celda para marcarla. Clic en un día o una hora para marcar toda la columna o fila.</p>
         <AvailabilityGrid selected={slots} onToggleCell={toggleSlot} onToggleColumn={toggleColumn} onToggleRow={toggleRow} mode="edit" />
+
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 16, fontSize: 12.8, color: COLORS.inkSoft }}>
+          <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} style={{ marginTop: 2 }} />
+          <span>
+            He leído y acepto el <button type="button" onClick={() => setTermsOpen(true)} style={{ background: "none", border: "none", padding: 0, color: COLORS.moss, textDecoration: "underline", cursor: "pointer", fontSize: "inherit" }}>tratamiento de mis datos personales</button> para coordinar este horario.
+          </span>
+        </label>
+
         <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetCounter} />
-        <div style={{ marginTop: 16, display: "flex", alignItems: "center", gap: 14 }}>
+
+        <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 14 }}>
           <button onClick={handleSubmit} disabled={!canSubmit || submitting} style={{ ...primaryButtonStyle, opacity: !canSubmit || submitting ? 0.5 : 1, cursor: !canSubmit || submitting ? "not-allowed" : "pointer", padding: "11px 22px", fontSize: 14.5 }}>
             {submitting ? "Enviando…" : "Enviar disponibilidad"}
           </button>
@@ -536,28 +738,261 @@ function FormView({ topics, loadingTopics, showToast }) {
   );
 }
 
+/* ---------------------------- modal: crear asunto ---------------------------- */
+
+function FieldModeSelector({ label, value, onChange }) {
+  const options = [
+    { v: "hidden", label: "Ocultar" },
+    { v: "optional", label: "Opcional" },
+    { v: "required", label: "Obligatorio" },
+  ];
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>{label}</div>
+      <div style={{ display: "flex", gap: 6 }}>
+        {options.map((o) => (
+          <button key={o.v} onClick={() => onChange(o.v)} style={{ flex: 1, padding: "7px 8px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: value === o.v ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "rgba(255,255,255,0.4)", color: value === o.v ? "#fff" : COLORS.ink }}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function NewTopicModal({ onCreate, onClose }) {
+  const [name, setName] = useState("");
+  const [country, setCountry] = useState("CO");
+  const [phoneMode, setPhoneMode] = useState("optional");
+  const [ageMode, setAgeMode] = useState("hidden");
+  const [notesMode, setNotesMode] = useState("optional");
+  const [saving, setSaving] = useState(false);
+
+  const handleCreate = async () => {
+    if (!name.trim()) return;
+    setSaving(true);
+    await onCreate({ name, base_country: country, fields_config: { phone: phoneMode, age: ageMode, notes: notesMode } });
+    setSaving(false);
+  };
+
+  return (
+    <ModalOverlay onClose={onClose}>
+      <FieldLabel>Nuevo asunto</FieldLabel>
+      <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "4px 0 14px" }}>Define el nombre, la zona horaria de referencia y qué datos adicionales pedir a quienes respondan.</p>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Nombre del asunto</div>
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej: Semillero de investigación en IA" style={{ ...inputStyle, width: "100%" }} />
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>País base (define la zona horaria de referencia del mapa de calor)</div>
+        <SelectBox value={country} onChange={setCountry} options={COUNTRIES.map((c) => ({ value: c.code, label: c.label }))} />
+      </div>
+
+      <FieldModeSelector label="Teléfono + país" value={phoneMode} onChange={setPhoneMode} />
+      <FieldModeSelector label="Edad" value={ageMode} onChange={setAgeMode} />
+      <FieldModeSelector label="Observación" value={notesMode} onChange={setNotesMode} />
+
+      <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
+        <button onClick={handleCreate} disabled={saving || !name.trim()} style={{ ...primaryButtonStyle, opacity: saving || !name.trim() ? 0.6 : 1 }}>
+          <Check size={15} /> {saving ? "Creando…" : "Crear asunto"}
+        </button>
+        <button onClick={onClose} style={ghostButtonStyle}>Cancelar</button>
+      </div>
+    </ModalOverlay>
+  );
+}
+
+/* ---------------------------- modal: cerrar asunto ---------------------------- */
+
+function CloseTopicModal({ topic, responses, onConfirm, onClose }) {
+  const [mode, setMode] = useState("none");
+  const [selected, setSelected] = useState(() => new Set());
+  const [closing, setClosing] = useState(false);
+
+  const toggle = (email) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(email)) next.delete(email);
+      else next.add(email);
+      return next;
+    });
+  };
+
+  const handleConfirm = async () => {
+    setClosing(true);
+    let notifyEmails = [];
+    if (mode === "all") notifyEmails = Array.from(new Set(responses.map((r) => r.email)));
+    else if (mode === "selected") notifyEmails = Array.from(selected);
+    await onConfirm(notifyEmails);
+    setClosing(false);
+  };
+
+  return (
+    <ModalOverlay onClose={onClose}>
+      <FieldLabel>Cerrar "{topic.name}"</FieldLabel>
+      <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 14px" }}>
+        Se calculará el mejor horario y se enviará un reporte a tu correo de notificaciones. El formulario público dejará de aceptar respuestas.
+      </p>
+
+      <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5 }}>
+          <input type="radio" checked={mode === "none"} onChange={() => setMode("none")} /> No enviar copia a nadie más (solo a mi correo de reportes)
+        </label>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5 }}>
+          <input type="radio" checked={mode === "all"} onChange={() => setMode("all")} /> Enviar también el horario final a todos los que respondieron ({responses.length})
+        </label>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5 }}>
+          <input type="radio" checked={mode === "selected"} onChange={() => setMode("selected")} /> Elegir personas específicas
+        </label>
+      </div>
+
+      {mode === "selected" && (
+        <div style={{ display: "grid", gap: 5, maxHeight: 200, overflowY: "auto", marginBottom: 12, padding: 10, borderRadius: 10, background: "rgba(255,255,255,0.35)" }}>
+          {responses.map((r) => (
+            <label key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+              <input type="checkbox" checked={selected.has(r.email)} onChange={() => toggle(r.email)} />
+              {r.name} — {r.email}
+            </label>
+          ))}
+          {responses.length === 0 && <span style={{ fontSize: 12.5, color: COLORS.slate }}>Sin respuestas todavía.</span>}
+        </div>
+      )}
+
+      <div style={{ display: "flex", gap: 10 }}>
+        <button onClick={handleConfirm} disabled={closing} style={{ ...primaryButtonStyle, opacity: closing ? 0.6 : 1 }}>
+          <Send size={15} /> {closing ? "Cerrando…" : "Confirmar cierre"}
+        </button>
+        <button onClick={onClose} style={ghostButtonStyle}>Cancelar</button>
+      </div>
+    </ModalOverlay>
+  );
+}
+
+/* =========================================================================
+   HISTORY VIEW (matriz histórica, solo admin)
+========================================================================= */
+
+const histCellStyle = { padding: "7px 9px", borderBottom: "1px solid rgba(255,255,255,0.4)", whiteSpace: "nowrap" };
+
+function HistoryView({ onBack }) {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [onlyClosed, setOnlyClosed] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const { data, error } = await supabase.from("responses").select("*, topic:topics(name, status)").order("created_at", { ascending: false });
+    if (!error) setRows(data || []);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const filtered = useMemo(() => {
+    let r = rows;
+    if (onlyClosed) r = r.filter((x) => x.topic?.status === "closed");
+    const q = search.trim().toLowerCase();
+    if (q) r = r.filter((x) => x.name.toLowerCase().includes(q) || x.email.toLowerCase().includes(q) || (x.topic?.name || "").toLowerCase().includes(q));
+    return r;
+  }, [rows, search, onlyClosed]);
+
+  const exportAll = () => {
+    downloadCSVFile(
+      "historial_agendate.csv",
+      ["asunto", "estado_asunto", "fecha", "nombre", "correo", "telefono", "pais", "edad", "observacion"],
+      filtered.map((r) => [r.topic?.name || "", r.topic?.status === "closed" ? "cerrado" : "abierto", new Date(r.created_at).toLocaleString("es-CO"), r.name, r.email, r.phone || "", countryLabel(r.country), r.age || "", r.notes || ""])
+    );
+  };
+
+  return (
+    <Card>
+      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button onClick={onBack} style={iconButtonStyle}><ArrowLeft size={18} /></button>
+          <FieldLabel noMargin>Historial completo de datos recolectados</FieldLabel>
+        </div>
+        <button onClick={exportAll} style={ghostButtonStyle}><Download size={15} /> Exportar todo (CSV)</button>
+      </div>
+      <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 14px" }}>
+        Todas las respuestas de todos los asuntos. Esta información solo es visible para ti como administrador.
+      </p>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+        <div style={{ position: "relative", flex: "1 1 260px" }}>
+          <Search size={15} style={{ position: "absolute", left: 11, top: 11, color: COLORS.slate }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nombre, correo o asunto…" style={{ ...inputStyle, paddingLeft: 34, width: "100%" }} />
+        </div>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+          <input type="checkbox" checked={onlyClosed} onChange={(e) => setOnlyClosed(e.target.checked)} /> Solo asuntos cerrados
+        </label>
+      </div>
+      {loading ? (
+        <p style={{ color: COLORS.slate }}>Cargando…</p>
+      ) : (
+        <div style={{ overflowX: "auto", borderRadius: 14, border: "1px solid rgba(255,255,255,0.5)" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+            <thead>
+              <tr>
+                {["Asunto", "Estado", "Fecha", "Nombre", "Correo", "Teléfono", "País", "Edad", "Observación"].map((h) => (
+                  <th key={h} style={{ textAlign: "left", padding: "8px 9px", borderBottom: "1px solid rgba(255,255,255,0.6)", color: COLORS.inkSoft, background: "rgba(255,255,255,0.3)" }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((r) => (
+                <tr key={r.id}>
+                  <td style={histCellStyle}>{r.topic?.name}</td>
+                  <td style={histCellStyle}>{r.topic?.status === "closed" ? "Cerrado" : "Abierto"}</td>
+                  <td style={histCellStyle}>{new Date(r.created_at).toLocaleString("es-CO")}</td>
+                  <td style={histCellStyle}>{r.name}</td>
+                  <td style={histCellStyle}>{r.email}</td>
+                  <td style={histCellStyle}>{r.phone || "—"}</td>
+                  <td style={histCellStyle}>{r.country ? countryLabel(r.country) : "—"}</td>
+                  <td style={histCellStyle}>{r.age || "—"}</td>
+                  <td style={histCellStyle}>{r.notes || "—"}</td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr><td colSpan={9} style={{ padding: 14, color: COLORS.slate }}>Sin datos.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 /* =========================================================================
    DASHBOARD VIEW (solo admin)
 ========================================================================= */
 
-function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeTopic, showToast }) {
+function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeTopic, reopenTopic, showToast }) {
+  const [subView, setSubView] = useState("topic"); // 'topic' | 'history'
   const [topicId, setTopicId] = useState("");
   const [responses, setResponses] = useState([]);
   const [loadingResponses, setLoadingResponses] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
   const [search, setSearch] = useState("");
-  const [newTopicMode, setNewTopicMode] = useState(false);
-  const [newTopicName, setNewTopicName] = useState("");
+  const [showNewTopicModal, setShowNewTopicModal] = useState(false);
+  const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [notifyEmail, setNotifyEmail] = useState("");
   const [savingEmail, setSavingEmail] = useState(false);
   const [liveFlash, setLiveFlash] = useState(false);
+
   const [invitees, setInvitees] = useState([]);
+  const [inviteMethod, setInviteMethod] = useState("paste"); // 'single' | 'paste' | 'file'
   const [inviteesText, setInviteesText] = useState("");
+  const [inviteeName, setInviteeName] = useState("");
+  const [inviteeEmail, setInviteeEmail] = useState("");
   const [addingInvitees, setAddingInvitees] = useState(false);
   const [sendingReminders, setSendingReminders] = useState(false);
-  const topicIdRef = useRef(topicId);
-  topicIdRef.current = topicId;
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     if (!topicId && topics.length > 0) setTopicId(topics[0].id);
@@ -588,7 +1023,6 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     loadInvitees(topicId);
   }, [topicId, loadResponses, loadInvitees]);
 
-  // --- Tiempo real: escucha nuevas respuestas, ediciones y borrados del asunto activo ---
   useEffect(() => {
     if (!topicId) return;
     const channel = supabase
@@ -606,23 +1040,43 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
         setResponses((prev) => prev.map((r) => (r.id === payload.new.id ? payload.new : r)));
       })
       .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return () => supabase.removeChannel(channel);
   }, [topicId, showToast]);
+
+  const selectedTopic = topics.find((t) => t.id === topicId);
+  const baseOffset = countryOffset(selectedTopic?.base_country || "CO");
+
+  // Ajustar cada respuesta a la zona horaria base del asunto
+  const shiftedResponses = useMemo(() => {
+    return responses.map((r) => {
+      const respOffset = countryOffset(r.country || selectedTopic?.base_country || "CO");
+      const diff = respOffset - baseOffset;
+      const shifted = new Set();
+      let dropped = 0;
+      (r.slots || []).forEach((s) => {
+        const [day, idxStr] = s.split("_");
+        const localHour = START_HOUR + Number(idxStr);
+        const baseHour = localHour - diff;
+        if (baseHour >= START_HOUR && baseHour <= END_HOUR - 1) shifted.add(`${day}_${baseHour - START_HOUR}`);
+        else dropped++;
+      });
+      return { ...r, shiftedSlots: shifted, droppedCount: dropped };
+    });
+  }, [responses, selectedTopic, baseOffset]);
+
+  const outOfRangeTotal = useMemo(() => shiftedResponses.reduce((sum, r) => sum + r.droppedCount, 0), [shiftedResponses]);
 
   const counts = useMemo(() => {
     const c = {};
     DAYS.forEach((d) => (c[d.key] = HOURS.map(() => 0)));
-    responses.forEach((r) => {
-      (r.slots || []).forEach((s) => {
+    shiftedResponses.forEach((r) => {
+      r.shiftedSlots.forEach((s) => {
         const [day, idx] = s.split("_");
         if (c[day]) c[day][Number(idx)]++;
       });
     });
     return c;
-  }, [responses]);
+  }, [shiftedResponses]);
 
   const total = responses.length;
 
@@ -647,44 +1101,109 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     return responses.filter((r) => r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q));
   }, [responses, search]);
 
-  const selectedTopic = topics.find((t) => t.id === topicId);
-
   const slotDetail = useMemo(() => {
     if (!selectedSlot) return null;
     const key = slotKey(selectedSlot.day, selectedSlot.hourIdx);
-    const available = responses.filter((r) => (r.slots || []).includes(key));
-    const unavailable = responses.filter((r) => !(r.slots || []).includes(key));
+    const available = shiftedResponses.filter((r) => r.shiftedSlots.has(key));
+    const unavailable = shiftedResponses.filter((r) => !r.shiftedSlots.has(key));
     return { available, unavailable };
-  }, [selectedSlot, responses]);
+  }, [selectedSlot, shiftedResponses]);
 
   const highlightSlots = useMemo(() => {
     if (!highlightId) return null;
-    const r = responses.find((x) => x.id === highlightId);
-    return r ? new Set(r.slots || []) : null;
-  }, [highlightId, responses]);
+    const r = shiftedResponses.find((x) => x.id === highlightId);
+    return r ? r.shiftedSlots : null;
+  }, [highlightId, shiftedResponses]);
 
   const pendingInvitees = useMemo(() => {
     const responded = new Set(responses.map((r) => r.email.trim().toLowerCase()));
     return invitees.filter((i) => !responded.has(i.email.trim().toLowerCase()));
   }, [invitees, responses]);
-
   const respondedCount = invitees.length - pendingInvitees.length;
 
-  const handleAddInvitees = async () => {
-    const lines = inviteesText.split(/[\n,]+/).map((l) => l.trim()).filter(Boolean);
-    if (lines.length === 0) return;
-    const rows = lines
-      .map((line) => {
-        const match = line.match(/^(.*)<(.+@.+)>$/) || line.match(/^(.*?)[\s,]+(\S+@\S+)$/);
-        let name = "";
-        let email = line;
-        if (match) {
-          name = match[1].trim();
-          email = match[2].trim();
-        }
-        return { topic_id: topicId, name: name || null, email: email.toLowerCase() };
-      })
-      .filter((r) => /\S+@\S+\.\S+/.test(r.email));
+  const allContactEmails = useMemo(() => {
+    const set = new Set();
+    responses.forEach((r) => set.add(r.email.trim().toLowerCase()));
+    invitees.forEach((i) => set.add(i.email.trim().toLowerCase()));
+    return Array.from(set);
+  }, [responses, invitees]);
+
+  const deleteResponse = async (r) => {
+    const confirmed = window.confirm(`¿Eliminar la respuesta de ${r.name}?`);
+    if (!confirmed) return;
+    await supabase.from("responses").delete().eq("id", r.id);
+    setResponses((prev) => prev.filter((x) => x.id !== r.id));
+    showToast("Respuesta eliminada.");
+  };
+
+  const handleCreateTopic = async (payload) => {
+    const created = await createTopic(payload);
+    if (created) {
+      setTopicId(created.id);
+      setShowNewTopicModal(false);
+      showToast(`Asunto "${created.name}" creado.`);
+    }
+  };
+
+  const handleSaveEmail = async () => {
+    if (!/\S+@\S+\.\S+/.test(notifyEmail)) {
+      showToast("Correo inválido.", "error");
+      return;
+    }
+    setSavingEmail(true);
+    const { error } = await supabase.from("admin_settings").upsert({ id: 1, notify_email: notifyEmail });
+    setSavingEmail(false);
+    showToast(error ? "No se pudo guardar el correo." : "Correo de notificaciones actualizado.", error ? "error" : "success");
+  };
+
+  const clearResponses = async () => {
+    if (!selectedTopic) return;
+    const confirmed = window.confirm(`¿Borrar TODAS las ${total} respuesta(s) de "${selectedTopic.name}"? El asunto se mantiene, solo se eliminan sus respuestas. No se puede deshacer.`);
+    if (!confirmed) return;
+    const { error } = await supabase.from("responses").delete().eq("topic_id", selectedTopic.id);
+    if (error) {
+      showToast("No se pudieron borrar las respuestas.", "error");
+      return;
+    }
+    showToast("Respuestas eliminadas.");
+    loadResponses(topicId);
+  };
+
+  const exportCSV = () => {
+    if (!selectedTopic) return;
+    downloadCSVFile(
+      `${selectedTopic.name.replace(/\s+/g, "_")}_respuestas.csv`,
+      ["nombre", "correo", "telefono", "pais", "edad", "fecha_envio", "bloques_marcados", "observacion"],
+      responses.map((r) => [
+        r.name, r.email, r.phone || "", r.country ? countryLabel(r.country) : "", r.age || "",
+        new Date(r.created_at).toLocaleString("es-CO"),
+        (r.slots || []).map((s) => { const [day, idx] = s.split("_"); return `${DAYS.find((d) => d.key === day)?.label} ${HOURS[Number(idx)]}`; }).join(" | "),
+        r.notes || "",
+      ])
+    );
+  };
+
+  // --- invitados ---
+  const addSingleInvitee = async () => {
+    if (!/\S+@\S+\.\S+/.test(inviteeEmail)) {
+      showToast("Correo inválido.", "error");
+      return;
+    }
+    setAddingInvitees(true);
+    const { error } = await supabase.from("invitees").upsert([{ topic_id: topicId, name: inviteeName.trim() || null, email: inviteeEmail.trim().toLowerCase() }], { onConflict: "topic_id,email" });
+    setAddingInvitees(false);
+    if (error) {
+      showToast("No se pudo agregar.", "error");
+      return;
+    }
+    setInviteeName("");
+    setInviteeEmail("");
+    loadInvitees(topicId);
+    showToast("Invitado agregado.");
+  };
+
+  const handleAddInviteesPaste = async () => {
+    const rows = parseInviteeLines(inviteesText, topicId);
     if (rows.length === 0) {
       showToast("No se reconoció ningún correo válido.", "error");
       return;
@@ -699,6 +1218,46 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     setInviteesText("");
     loadInvitees(topicId);
     showToast(`${rows.length} invitado(s) agregado(s).`);
+  };
+
+  const handleFileImport = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAddingInvitees(true);
+    try {
+      let rows = [];
+      if (file.name.endsWith(".csv") || file.name.endsWith(".txt")) {
+        const text = await file.text();
+        rows = parseInviteeLines(text, topicId);
+      } else {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: "array" });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const data = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+        rows = data
+          .map((row) => {
+            const cells = (row || []).map((c) => String(c ?? "").trim());
+            const emailCell = cells.find((c) => /\S+@\S+\.\S+/.test(c));
+            if (!emailCell) return null;
+            const nameCell = cells.find((c) => c !== emailCell) || "";
+            return { topic_id: topicId, name: nameCell || null, email: emailCell.toLowerCase() };
+          })
+          .filter(Boolean);
+      }
+      if (rows.length === 0) {
+        showToast("No se encontraron correos válidos en el archivo.", "error");
+        return;
+      }
+      const { error } = await supabase.from("invitees").upsert(rows, { onConflict: "topic_id,email" });
+      if (error) throw error;
+      loadInvitees(topicId);
+      showToast(`${rows.length} invitado(s) importado(s).`);
+    } catch (err) {
+      showToast("No se pudo leer el archivo.", "error");
+    } finally {
+      setAddingInvitees(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
   };
 
   const deleteInvitee = async (inv) => {
@@ -726,112 +1285,72 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     }
   };
 
-  const deleteResponse = async (r) => {
-    const confirmed = window.confirm(`¿Eliminar la respuesta de ${r.name}?`);
-    if (!confirmed) return;
-    await supabase.from("responses").delete().eq("id", r.id);
-    setResponses((prev) => prev.filter((x) => x.id !== r.id));
-    showToast("Respuesta eliminada.");
-  };
-
-  const handleCreateTopic = async () => {
-    const created = await createTopic(newTopicName);
-    if (created) {
-      setTopicId(created.id);
-      setNewTopicName("");
-      setNewTopicMode(false);
-      showToast(`Asunto "${created.name}" creado.`);
+  const copyEmails = async () => {
+    try {
+      await navigator.clipboard.writeText(allContactEmails.join(", "));
+      showToast(`${allContactEmails.length} correo(s) copiado(s) al portapapeles.`);
+    } catch {
+      showToast("No se pudo copiar. Hazlo manualmente.", "error");
     }
   };
 
-  const handleSaveEmail = async () => {
-    if (!/\S+@\S+\.\S+/.test(notifyEmail)) {
-      showToast("Correo inválido.", "error");
-      return;
-    }
-    setSavingEmail(true);
-    const { error } = await supabase.from("admin_settings").upsert({ id: 1, notify_email: notifyEmail });
-    setSavingEmail(false);
-    showToast(error ? "No se pudo guardar el correo." : "Correo de notificaciones actualizado.", error ? "error" : "success");
-  };
+  if (subView === "history") {
+    return <HistoryView onBack={() => setSubView("topic")} />;
+  }
 
-  const exportCSV = () => {
-    if (!selectedTopic) return;
-    const header = ["nombre", "correo", "fecha_envio", "bloques_marcados", "observacion"];
-    const rows = responses.map((r) => [
-      r.name,
-      r.email,
-      new Date(r.created_at).toLocaleString("es-CO"),
-      (r.slots || []).map((s) => {
-        const [day, idx] = s.split("_");
-        return `${DAYS.find((d) => d.key === day)?.label} ${HOURS[Number(idx)]}`;
-      }).join(" | "),
-      r.notes || "",
-    ]);
-    const csv = [header, ...rows].map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${selectedTopic.name.replace(/\s+/g, "_")}_respuestas.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  if (!loadingTopics && topics.length === 0 && !newTopicMode) {
+  if (!loadingTopics && topics.length === 0) {
     return (
-      <Card>
-        <EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title="Todavía no hay asuntos" text="Crea tu primer asunto para empezar a recibir respuestas de disponibilidad." />
-        <div style={{ textAlign: "center", marginTop: 12 }}>
-          <button onClick={() => setNewTopicMode(true)} style={primaryButtonStyle}>
-            <Plus size={15} /> Crear asunto
-          </button>
-        </div>
-      </Card>
+      <>
+        {showNewTopicModal && <NewTopicModal onCreate={handleCreateTopic} onClose={() => setShowNewTopicModal(false)} />}
+        <Card>
+          <EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title="Todavía no hay asuntos" text="Crea tu primer asunto para empezar a recibir respuestas de disponibilidad." />
+          <div style={{ textAlign: "center", marginTop: 12 }}>
+            <button onClick={() => setShowNewTopicModal(true)} style={primaryButtonStyle}><Plus size={15} /> Crear asunto</button>
+          </div>
+        </Card>
+      </>
     );
   }
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
+      {showNewTopicModal && <NewTopicModal onCreate={handleCreateTopic} onClose={() => setShowNewTopicModal(false)} />}
+      {closeModalOpen && selectedTopic && (
+        <CloseTopicModal
+          topic={selectedTopic}
+          responses={responses}
+          onClose={() => setCloseModalOpen(false)}
+          onConfirm={async (notifyEmails) => {
+            await closeTopic(selectedTopic, notifyEmails);
+            setCloseModalOpen(false);
+          }}
+        />
+      )}
+
       <Card>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <FieldLabel noMargin>Asunto</FieldLabel>
-            {!newTopicMode ? (
-              <>
-                <SelectBox value={topicId} onChange={setTopicId} disabled={loadingTopics} options={topics.map((t) => ({ value: t.id, label: `${t.name}${t.status === "closed" ? " (cerrado)" : ""}` }))} />
-                <button onClick={() => setNewTopicMode(true)} style={ghostButtonStyle}>
-                  <Plus size={15} /> Nuevo asunto
-                </button>
-                {selectedTopic && selectedTopic.status === "open" && (
-                  <button onClick={() => closeTopic(selectedTopic)} style={{ ...ghostButtonStyle, color: COLORS.ochre }}>
-                    <Send size={15} /> Cerrar y enviar reporte
-                  </button>
-                )}
-                {selectedTopic && (
-                  <button title="Eliminar asunto" onClick={() => deleteTopic(selectedTopic)} style={{ ...iconButtonStyle, color: COLORS.alert }}>
-                    <Trash2 size={15} />
-                  </button>
-                )}
-                {selectedTopic && total > 0 && (
-                  <button onClick={exportCSV} style={ghostButtonStyle}>
-                    <Download size={15} /> Exportar CSV
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <input autoFocus value={newTopicName} onChange={(e) => setNewTopicName(e.target.value)} placeholder="Ej: Semillero de investigación en IA" style={inputStyle} onKeyDown={(e) => e.key === "Enter" && handleCreateTopic()} />
-                <button onClick={handleCreateTopic} style={primaryButtonStyle}>
-                  <Check size={15} /> Crear
-                </button>
-                <button onClick={() => { setNewTopicMode(false); setNewTopicName(""); }} style={ghostButtonStyle}>
-                  <X size={15} /> Cancelar
-                </button>
-              </>
+            <SelectBox value={topicId} onChange={setTopicId} disabled={loadingTopics} options={topics.map((t) => ({ value: t.id, label: `${t.name}${t.status === "closed" ? " (cerrado)" : ""}` }))} />
+            <button onClick={() => setShowNewTopicModal(true)} style={ghostButtonStyle}><Plus size={15} /> Nuevo asunto</button>
+            {selectedTopic && selectedTopic.status === "open" && (
+              <button onClick={() => setCloseModalOpen(true)} style={{ ...ghostButtonStyle, color: COLORS.ochre }}><Send size={15} /> Cerrar y enviar reporte</button>
+            )}
+            {selectedTopic && selectedTopic.status === "closed" && (
+              <button onClick={() => reopenTopic(selectedTopic)} style={{ ...ghostButtonStyle, color: COLORS.moss }}><RotateCcw size={15} /> Reabrir</button>
+            )}
+            {selectedTopic && total > 0 && (
+              <button onClick={clearResponses} style={{ ...ghostButtonStyle, color: COLORS.alert }}><Eraser size={15} /> Limpiar respuestas</button>
+            )}
+            {selectedTopic && (
+              <button title="Eliminar asunto" onClick={() => deleteTopic(selectedTopic)} style={{ ...iconButtonStyle, color: COLORS.alert }}><Trash2 size={15} /></button>
+            )}
+            {selectedTopic && total > 0 && (
+              <button onClick={exportCSV} style={ghostButtonStyle}><Download size={15} /> Exportar CSV</button>
             )}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <button onClick={() => setSubView("history")} style={ghostButtonStyle}><ClipboardList size={15} /> Historial completo</button>
             <LiveBadge active={liveFlash} />
             <div style={{ display: "flex", alignItems: "center", gap: 8, fontFamily: "IBM Plex Mono, monospace", fontSize: 13, color: COLORS.inkSoft, ...glassPanelStyle("6px 12px") }}>
               <Users size={14} />
@@ -839,46 +1358,63 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             </div>
           </div>
         </div>
+        {selectedTopic && (
+          <div style={{ marginTop: 10, fontSize: 12, color: COLORS.slate, fontFamily: "IBM Plex Mono, monospace" }}>
+            Zona horaria base: {countryLabel(selectedTopic.base_country)} (UTC{baseOffset >= 0 ? "+" : ""}{baseOffset})
+            {outOfRangeTotal > 0 && ` · ${outOfRangeTotal} bloque(s) de otro país fuera del horario visible (${START_HOUR}h-${END_HOUR}h) no se cuentan`}
+          </div>
+        )}
       </Card>
 
       <Card>
         <FieldLabel>Correo para recibir reportes</FieldLabel>
-        <p style={{ margin: "0 0 10px", fontSize: 13, color: COLORS.inkSoft }}>A esta dirección se envía el resumen y la recomendación de horario cuando cierras un asunto.</p>
+        <p style={{ margin: "0 0 10px", fontSize: 13, color: COLORS.inkSoft }}>A esta dirección se envía siempre el resumen y la recomendación de horario cuando cierras un asunto.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <div style={{ position: "relative", flex: "1 1 260px", minWidth: 0 }}>
             <Mail size={15} style={{ position: "absolute", left: 11, top: 11, color: COLORS.slate }} />
             <input value={notifyEmail} onChange={(e) => setNotifyEmail(e.target.value)} placeholder="tu-correo@ejemplo.com" style={{ ...inputStyle, paddingLeft: 34, width: "100%", boxSizing: "border-box" }} />
           </div>
-          <button onClick={handleSaveEmail} disabled={savingEmail} style={{ ...primaryButtonStyle, opacity: savingEmail ? 0.6 : 1 }}>
-            {savingEmail ? "Guardando…" : "Guardar"}
-          </button>
+          <button onClick={handleSaveEmail} disabled={savingEmail} style={{ ...primaryButtonStyle, opacity: savingEmail ? 0.6 : 1 }}>{savingEmail ? "Guardando…" : "Guardar"}</button>
         </div>
       </Card>
 
       <Card>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <FieldLabel noMargin>Invitados</FieldLabel>
-          {invitees.length > 0 && (
-            <span style={{ fontSize: 12, fontFamily: "IBM Plex Mono, monospace", color: COLORS.slate }}>
-              {respondedCount} de {invitees.length} respondieron
-            </span>
-          )}
+          {invitees.length > 0 && <span style={{ fontSize: 12, fontFamily: "IBM Plex Mono, monospace", color: COLORS.slate }}>{respondedCount} de {invitees.length} respondieron</span>}
         </div>
-        <p style={{ margin: "6px 0 10px", fontSize: 13, color: COLORS.inkSoft }}>
-          Agrega quién debe responder este asunto para saber a quién le falta. Un correo por línea (o separados por coma); opcionalmente "Nombre &lt;correo&gt;".
-        </p>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-start" }}>
-          <textarea
-            value={inviteesText}
-            onChange={(e) => setInviteesText(e.target.value)}
-            placeholder={"Ej:\nMaría Pérez <maria@correo.com>\njuan@correo.com"}
-            rows={3}
-            style={{ ...inputStyle, flex: "1 1 260px", fontFamily: "Inter, sans-serif", resize: "vertical" }}
-          />
-          <button onClick={handleAddInvitees} disabled={addingInvitees} style={{ ...primaryButtonStyle, opacity: addingInvitees ? 0.6 : 1 }}>
-            <UserPlus size={15} /> {addingInvitees ? "Agregando…" : "Agregar"}
-          </button>
+        <p style={{ margin: "6px 0 10px", fontSize: 13, color: COLORS.inkSoft }}>Agrega quién debe responder este asunto para saber a quién le falta.</p>
+
+        <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
+          <button onClick={() => setInviteMethod("single")} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5, ...(inviteMethod === "single" ? { background: "linear-gradient(135deg,#2F7D64,#1E2A44)", color: "#fff" } : {}) }}>Uno por uno</button>
+          <button onClick={() => setInviteMethod("paste")} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5, ...(inviteMethod === "paste" ? { background: "linear-gradient(135deg,#2F7D64,#1E2A44)", color: "#fff" } : {}) }}>Pegar varios</button>
+          <button onClick={() => setInviteMethod("file")} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5, ...(inviteMethod === "file" ? { background: "linear-gradient(135deg,#2F7D64,#1E2A44)", color: "#fff" } : {}) }}>Importar archivo</button>
         </div>
+
+        {inviteMethod === "single" && (
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <input value={inviteeName} onChange={(e) => setInviteeName(e.target.value)} placeholder="Nombre (opcional)" style={{ ...inputStyle, flex: "1 1 160px" }} />
+            <input value={inviteeEmail} onChange={(e) => setInviteeEmail(e.target.value)} placeholder="correo@ejemplo.com" style={{ ...inputStyle, flex: "1 1 200px" }} onKeyDown={(e) => e.key === "Enter" && addSingleInvitee()} />
+            <button onClick={addSingleInvitee} disabled={addingInvitees} style={{ ...primaryButtonStyle, opacity: addingInvitees ? 0.6 : 1 }}><UserPlus size={15} /> Agregar</button>
+          </div>
+        )}
+
+        {inviteMethod === "paste" && (
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-start" }}>
+            <textarea value={inviteesText} onChange={(e) => setInviteesText(e.target.value)} placeholder={"Ej:\nMaría Pérez <maria@correo.com>\njuan@correo.com"} rows={3} style={{ ...inputStyle, flex: "1 1 260px", fontFamily: "Inter, sans-serif", resize: "vertical" }} />
+            <button onClick={handleAddInviteesPaste} disabled={addingInvitees} style={{ ...primaryButtonStyle, opacity: addingInvitees ? 0.6 : 1 }}><UserPlus size={15} /> Agregar</button>
+          </div>
+        )}
+
+        {inviteMethod === "file" && (
+          <div>
+            <input ref={fileInputRef} type="file" accept=".csv,.txt,.xlsx,.xls" onChange={handleFileImport} style={{ display: "none" }} />
+            <button onClick={() => fileInputRef.current?.click()} disabled={addingInvitees} style={{ ...primaryButtonStyle, opacity: addingInvitees ? 0.6 : 1 }}>
+              <FileSpreadsheet size={15} /> {addingInvitees ? "Importando…" : "Elegir archivo .csv / .xlsx"}
+            </button>
+            <p style={{ fontSize: 12, color: COLORS.slate, marginTop: 6 }}>Debe tener el correo en alguna columna; si hay otra columna con texto, se toma como nombre.</p>
+          </div>
+        )}
 
         {invitees.length > 0 && (
           <>
@@ -889,16 +1425,14 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
                   <div key={inv.id} style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 20, fontSize: 12.5, background: responded ? "rgba(220,240,230,0.6)" : "rgba(240,220,220,0.5)", color: responded ? COLORS.moss : COLORS.alert, border: `1px solid ${responded ? "rgba(47,125,100,0.25)" : "rgba(176,82,79,0.25)"}` }}>
                     {responded ? <Check size={12} /> : <AlertCircle size={12} />}
                     {inv.name || inv.email}
-                    <button onClick={() => deleteInvitee(inv)} style={{ ...iconButtonStyle, padding: 0, color: "inherit", opacity: 0.6 }}>
-                      <X size={12} />
-                    </button>
+                    <button onClick={() => deleteInvitee(inv)} style={{ ...iconButtonStyle, padding: 0, color: "inherit", opacity: 0.6 }}><X size={12} /></button>
                   </div>
                 );
               })}
             </div>
             {pendingInvitees.length > 0 && (
               <button onClick={handleSendReminders} disabled={sendingReminders} style={{ ...ghostButtonStyle, marginTop: 12, opacity: sendingReminders ? 0.6 : 1 }}>
-                <BellRing size={15} /> {sendingReminders ? "Enviando…" : `Enviar recordatorio a ${pendingInvitees.length} pendiente(s)`}
+                <BellRing size={15} /> {sendingReminders ? "Enviando…" : `Enviar invitación / recordatorio a ${pendingInvitees.length} pendiente(s)`}
               </button>
             )}
           </>
@@ -915,30 +1449,17 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", ...glassPanelStyle("10px 16px"), background: "rgba(220,240,230,0.55)", fontSize: 14, color: COLORS.moss }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <Sparkles size={16} />
-                <span>
-                  <strong>Mejor horario:</strong> {DAYS.find((d) => d.key === best.day).label} · {HOURS[best.hourIdx]} — {best.count} de {total} personas disponibles ({Math.round((best.count / total) * 100)}%)
-                </span>
+                <span><strong>Mejor horario:</strong> {DAYS.find((d) => d.key === best.day).label} · {HOURS[best.hourIdx]} — {best.count} de {total} personas disponibles ({total > 0 ? Math.round((best.count / total) * 100) : 0}%)</span>
               </div>
-              <div style={{ display: "flex", gap: 8, marginLeft: "auto" }}>
-                <button
-                  onClick={() => {
-                    const { start, end } = nextOccurrence(best.day, best.hourIdx);
-                    const title = `${selectedTopic?.name || "Reunión"} (${DAYS.find((d) => d.key === best.day).label} · ${HOURS[best.hourIdx]})`;
-                    window.open(buildGoogleCalendarUrl(title, start, end), "_blank");
-                  }}
-                  style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}
-                >
+              <div style={{ display: "flex", gap: 8, marginLeft: "auto", flexWrap: "wrap" }}>
+                <button onClick={() => { const { start, end } = nextOccurrence(best.day, best.hourIdx); const title = `${selectedTopic?.name || "Reunión"} (${DAYS.find((d) => d.key === best.day).label} · ${HOURS[best.hourIdx]})`; window.open(buildGoogleCalendarUrl(title, start, end, allContactEmails), "_blank"); }} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
                   <CalendarPlus size={14} /> Google Calendar
                 </button>
-                <button
-                  onClick={() => {
-                    const { start, end } = nextOccurrence(best.day, best.hourIdx);
-                    const title = `${selectedTopic?.name || "Reunión"} (${DAYS.find((d) => d.key === best.day).label} · ${HOURS[best.hourIdx]})`;
-                    downloadICS(title, start, end);
-                  }}
-                  style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}
-                >
+                <button onClick={() => { const { start, end } = nextOccurrence(best.day, best.hourIdx); const title = `${selectedTopic?.name || "Reunión"} (${DAYS.find((d) => d.key === best.day).label} · ${HOURS[best.hourIdx]})`; downloadICS(title, start, end); }} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
                   <Download size={14} /> .ics
+                </button>
+                <button onClick={copyEmails} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
+                  <Copy size={14} /> Copiar correos ({allContactEmails.length})
                 </button>
               </div>
             </div>
@@ -987,13 +1508,13 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                       <div>
                         <div style={{ fontSize: 13.5, fontWeight: 600 }}>{r.name}</div>
-                        <div style={{ fontSize: 12, color: COLORS.slate }}>{r.email}</div>
+                        <div style={{ fontSize: 12, color: COLORS.slate }}>
+                          {r.email}{r.phone ? ` · ${r.phone}` : ""}{r.country ? ` · ${countryLabel(r.country)}` : ""}{r.age ? ` · ${r.age} años` : ""}
+                        </div>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                         <span style={{ fontSize: 11.5, fontFamily: "IBM Plex Mono, monospace", color: COLORS.slate }}>{(r.slots || []).length} bloques</span>
-                        <button title="Eliminar respuesta" onClick={(e) => { e.stopPropagation(); deleteResponse(r); }} style={{ ...iconButtonStyle, color: COLORS.alert }}>
-                          <Trash2 size={14} />
-                        </button>
+                        <button title="Eliminar respuesta" onClick={(e) => { e.stopPropagation(); deleteResponse(r); }} style={{ ...iconButtonStyle, color: COLORS.alert }}><Trash2 size={14} /></button>
                       </div>
                     </div>
                     {r.notes && (
@@ -1016,16 +1537,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
 
 function LiveBadge({ active }) {
   return (
-    <div
-      style={{
-        display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontFamily: "IBM Plex Mono, monospace",
-        color: active ? "#fff" : COLORS.moss, padding: "6px 10px", borderRadius: 20,
-        background: active ? "linear-gradient(135deg, #2F7D64, #4EA085)" : "rgba(220,240,230,0.5)",
-        border: `1px solid ${active ? "transparent" : "rgba(47,125,100,0.25)"}`,
-        transition: "all 0.3s ease",
-      }}
-      title="El panel se actualiza automáticamente cuando llega una respuesta nueva"
-    >
+    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontFamily: "IBM Plex Mono, monospace", color: active ? "#fff" : COLORS.moss, padding: "6px 10px", borderRadius: 20, background: active ? "linear-gradient(135deg, #2F7D64, #4EA085)" : "rgba(220,240,230,0.5)", border: `1px solid ${active ? "transparent" : "rgba(47,125,100,0.25)"}`, transition: "all 0.3s ease" }} title="El panel se actualiza automáticamente cuando llega una respuesta nueva">
       <Radio size={11} />
       en vivo
     </div>
@@ -1097,9 +1609,7 @@ function AvailabilityGrid({ mode, selected, onToggleCell, onToggleColumn, onTogg
           <tr>
             <th style={cornerCellStyle}></th>
             {DAYS.map((d) => (
-              <th key={d.key} onClick={mode === "edit" ? () => onToggleColumn(d.key) : undefined} style={{ ...headerCellStyle, cursor: mode === "edit" ? "pointer" : "default" }} title={mode === "edit" ? `Marcar/desmarcar todo ${d.label}` : d.label}>
-                {d.short}
-              </th>
+              <th key={d.key} onClick={mode === "edit" ? () => onToggleColumn(d.key) : undefined} style={{ ...headerCellStyle, cursor: mode === "edit" ? "pointer" : "default" }} title={mode === "edit" ? `Marcar/desmarcar todo ${d.label}` : d.label}>{d.short}</th>
             ))}
           </tr>
         </thead>
@@ -1189,4 +1699,4 @@ const headerCellStyle = { fontFamily: "IBM Plex Mono, monospace", fontSize: 12, 
 
 const hourCellStyle = { fontFamily: "IBM Plex Mono, monospace", fontSize: 11.5, color: COLORS.inkSoft, padding: "5px 8px", whiteSpace: "nowrap", borderRight: "1px solid rgba(255,255,255,0.5)" };
 
-const gridCellStyle = { width: 62, height: 34, textAlign: "center", border: "1px solid rgba(255,255,255,0.4)", transition: "background 0.15s ease" };
+const gridCellStyle = { width: 62, height: 34, textAlign: "center", border: "1px solid rgba(30,42,68,0.18)", transition: "background 0.15s ease" };
