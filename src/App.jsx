@@ -214,30 +214,58 @@ Esta plantilla es una guía general y no constituye asesoría legal certificada.
 
 const DOW_MAP = { L: 1, M: 2, X: 3, J: 4, V: 5, S: 6, D: 0 };
 
-function nextOccurrence(dayKey, hourIdx) {
+// IMPORTANTE (corrección de zona horaria): el día/hora de un asunto (dayKey,
+// hourIdx) siempre representa una hora local en la ZONA DEL PAÍS BASE del
+// asunto (topic.base_country), no la hora local de quien esté usando el
+// navegador. Antes se armaba la fecha con `new Date(...).setHours(...)`, lo
+// cual usa el reloj/zona horaria de la máquina que ejecuta el código (el
+// navegador de quien mira el reporte) — por eso el evento de calendario
+// podía salir corrido si esa persona está en otra zona horaria distinta a
+// la del país base. Ahora se construye el instante UTC explícitamente a
+// partir del offset del país base, así el resultado es el mismo sin
+// importar en qué zona horaria esté el navegador de quien lo genera.
+function nextOccurrenceUTC(dayKey, hourIdx, offsetHours) {
   const targetDow = DOW_MAP[dayKey];
-  const startHour = START_HOUR + hourIdx;
-  const now = new Date();
-  let d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), startHour, 0, 0, 0);
+  const localHour = START_HOUR + hourIdx;
+  const nowUTCms = Date.now();
+  // "Hoy" en el calendario del país base (no el del navegador)
+  const localNow = new Date(nowUTCms + offsetHours * 60 * 60 * 1000);
+  let y = localNow.getUTCFullYear();
+  let m = localNow.getUTCMonth();
+  let d = localNow.getUTCDate();
   let guard = 0;
-  while ((d.getDay() !== targetDow || d < now) && guard < 14) {
-    d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, startHour, 0, 0, 0);
+  while (guard < 14) {
+    const dow = new Date(Date.UTC(y, m, d)).getUTCDay();
+    const candidateUTCms = Date.UTC(y, m, d, localHour - offsetHours, 0, 0);
+    if (dow === targetDow && candidateUTCms >= nowUTCms) {
+      return new Date(candidateUTCms);
+    }
+    const next = new Date(Date.UTC(y, m, d));
+    next.setUTCDate(next.getUTCDate() + 1);
+    y = next.getUTCFullYear();
+    m = next.getUTCMonth();
+    d = next.getUTCDate();
     guard++;
   }
-  const end = new Date(d.getTime() + 60 * 60 * 1000);
-  return { start: d, end };
+  return new Date(Date.UTC(y, m, d, localHour - offsetHours, 0, 0));
 }
 
-// Igual que nextOccurrence, pero respeta el modo del asunto: si es de
-// fecha específica, usa esa fecha calendario real en vez de "el próximo
-// día de la semana que coincida"; y permite una duración distinta a 1h.
+function specificDateUTC(specificDate, hourIdx, offsetHours) {
+  const [y, m, d] = specificDate.split("-").map(Number);
+  const localHour = START_HOUR + hourIdx;
+  return new Date(Date.UTC(y, m - 1, d, localHour - offsetHours, 0, 0));
+}
+
+// Igual que antes, pero respeta el modo del asunto (fecha específica o
+// semanal) y siempre usa el offset del país base del asunto para que la
+// hora del evento sea correcta sin importar la zona horaria del navegador.
 function meetingOccurrence(topic, dayKey, hourIdx, durationHours = 1) {
+  const offsetHours = countryOffset(topic?.base_country || "CO");
   let start;
   if (topic?.mode === "specific_date" && topic?.specific_date) {
-    start = new Date(`${topic.specific_date}T00:00:00`);
-    start.setHours(START_HOUR + hourIdx, 0, 0, 0);
+    start = specificDateUTC(topic.specific_date, hourIdx, offsetHours);
   } else {
-    start = nextOccurrence(dayKey, hourIdx).start;
+    start = nextOccurrenceUTC(dayKey, hourIdx, offsetHours);
   }
   const end = new Date(start.getTime() + durationHours * 60 * 60 * 1000);
   return { start, end };
@@ -953,7 +981,7 @@ function NewTopicModal({ onCreate, onClose }) {
 
 /* ---------------------------- modal: cerrar asunto ---------------------------- */
 
-function CloseTopicModal({ topic, responses, rankedWindows, durationHours, onConfirm, onClose }) {
+function CloseTopicModal({ topic, responses, rankedWindows, durationHours, isReschedule, onConfirm, onClose }) {
   const [mode, setMode] = useState("none");
   const [selected, setSelected] = useState(() => new Set());
   const [closing, setClosing] = useState(false);
@@ -987,9 +1015,11 @@ function CloseTopicModal({ topic, responses, rankedWindows, durationHours, onCon
 
   return (
     <ModalOverlay onClose={onClose}>
-      <FieldLabel>Cerrar "{topic.name}"</FieldLabel>
+      <FieldLabel>{isReschedule ? `Reprogramar "${topic.name}"` : `Cerrar "${topic.name}"`}</FieldLabel>
       <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 14px" }}>
-        Elige el horario final: puedes aceptar la mejor recomendación del sistema o escoger otro bloque manualmente. Se enviará un reporte a tu correo de notificaciones y el formulario público dejará de aceptar respuestas.
+        {isReschedule
+          ? "Este asunto ya tenía un horario acordado. Elige el nuevo horario final: se les avisará a quienes notifiques que el horario cambió."
+          : "Elige el horario final: puedes aceptar la mejor recomendación del sistema o escoger otro bloque manualmente. Se enviará un reporte a tu correo de notificaciones y el formulario público dejará de aceptar respuestas."}
       </p>
 
       <div style={{ marginBottom: 14 }}>
@@ -1056,7 +1086,7 @@ function CloseTopicModal({ topic, responses, rankedWindows, durationHours, onCon
 
       <div style={{ display: "flex", gap: 10 }}>
         <button onClick={handleConfirm} disabled={closing} style={{ ...primaryButtonStyle, opacity: closing ? 0.6 : 1 }}>
-          <Send size={15} /> {closing ? "Cerrando…" : "Confirmar cierre"}
+          <Send size={15} /> {closing ? (isReschedule ? "Reprogramando…" : "Cerrando…") : (isReschedule ? "Confirmar reprogramación" : "Confirmar cierre")}
         </button>
         <button onClick={onClose} style={ghostButtonStyle}>Cancelar</button>
       </div>
@@ -1321,6 +1351,20 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
 
   const best = rankedWindows[0] || null;
 
+  // Fase 1: si el asunto está abierto (fue reabierto) y ya tenía un horario
+  // elegido de un cierre anterior, comparamos contra el mejor horario
+  // recalculado con las respuestas actuales. Si difieren, se avisa al
+  // admin para que decida si reprogramar.
+  const hasPreviousWinner = !!(selectedTopic?.winner_day && Number.isInteger(selectedTopic?.winner_hour_idx));
+  const scheduleChanged =
+    selectedTopic?.status === "open" &&
+    hasPreviousWinner &&
+    !!best &&
+    (best.day !== selectedTopic.winner_day || best.hourIdx !== selectedTopic.winner_hour_idx);
+  const previousWinnerLabel = hasPreviousWinner
+    ? `${DAYS.find((d) => d.key === selectedTopic.winner_day)?.label || selectedTopic.winner_day} · ${HOURS[selectedTopic.winner_hour_idx] || ""}`
+    : null;
+
   const filteredRespondents = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return responses;
@@ -1557,6 +1601,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
           responses={responses}
           rankedWindows={rankedWindows}
           durationHours={durationHours}
+          isReschedule={hasPreviousWinner}
           onClose={() => setCloseModalOpen(false)}
           onConfirm={async (notifyEmails, manualPick) => {
             await closeTopic(selectedTopic, notifyEmails, manualPick);
@@ -1572,7 +1617,9 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             <SelectBox value={topicId} onChange={setTopicId} disabled={loadingTopics} options={topics.map((t) => ({ value: t.id, label: `${t.name}${t.status === "closed" ? " (cerrado)" : ""}` }))} />
             <button onClick={() => setShowNewTopicModal(true)} style={ghostButtonStyle}><Plus size={15} /> Nuevo asunto</button>
             {selectedTopic && selectedTopic.status === "open" && (
-              <button onClick={() => setCloseModalOpen(true)} style={{ ...ghostButtonStyle, color: COLORS.ochre }}><Send size={15} /> Cerrar y enviar reporte</button>
+              <button onClick={() => setCloseModalOpen(true)} style={{ ...ghostButtonStyle, color: scheduleChanged ? COLORS.alert : COLORS.ochre }}>
+                <Send size={15} /> {hasPreviousWinner ? "Reprogramar y notificar" : "Cerrar y enviar reporte"}
+              </button>
             )}
             {selectedTopic && selectedTopic.status === "closed" && (
               <button onClick={() => reopenTopic(selectedTopic)} style={{ ...ghostButtonStyle, color: COLORS.moss }}><RotateCcw size={15} /> Reabrir</button>
@@ -1605,6 +1652,18 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             {durationHours > 1 && ` · Duración: ${durationHours}h por bloque`}
             {selectedTopic.mode === "specific_date" && selectedTopic.specific_date && ` · Fecha: ${new Date(`${selectedTopic.specific_date}T00:00:00`).toLocaleDateString("es-CO")}`}
             {outOfRangeTotal > 0 && ` · ${outOfRangeTotal} bloque(s) de otro país fuera del horario visible (${START_HOUR}h-${END_HOUR}h) no se cuentan`}
+            {hasPreviousWinner && ` · Horario acordado: ${previousWinnerLabel}`}
+          </div>
+        )}
+        {scheduleChanged && (
+          <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 14px", borderRadius: 12, background: "rgba(240,220,220,0.5)", border: `1px solid rgba(176,82,79,0.3)` }}>
+            <AlertCircle size={16} color={COLORS.alert} />
+            <span style={{ fontSize: 13, color: COLORS.alert, flex: "1 1 260px" }}>
+              El horario acordado anteriormente (<strong>{previousWinnerLabel}</strong>) ya no es el óptimo con las respuestas actuales. Ahora el mejor es <strong>{best ? `${DAYS.find((d) => d.key === best.day)?.label} · ${HOURS[best.hourIdx]}` : "—"}</strong>.
+            </span>
+            <button onClick={() => setCloseModalOpen(true)} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5, color: COLORS.alert }}>
+              <Send size={13} /> Reprogramar ahora
+            </button>
           </div>
         )}
       </Card>

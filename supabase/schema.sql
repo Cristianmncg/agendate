@@ -252,3 +252,64 @@ grant select, insert, update, delete on table invitees to authenticated;
 -- =========================================================
 drop policy if exists "public puede enviar disponibilidad" on responses;
 revoke insert on table responses from anon;
+
+-- =========================================================
+-- FASE 1 — Reprogramar sin perder historial + aviso si el mejor
+-- horario cambia tras reabrir un asunto ya cerrado.
+--
+-- Se guarda el horario ganador (día/hora/instante UTC exacto) en la
+-- propia tabla topics, para poder comparar contra el mejor horario
+-- recalculado cuando llegan respuestas nuevas después de reabrir.
+-- =========================================================
+alter table topics add column if not exists winner_day text;
+alter table topics add column if not exists winner_hour_idx int;
+alter table topics add column if not exists meeting_start timestamptz;
+alter table topics add column if not exists meeting_end timestamptz;
+
+-- =========================================================
+-- FASE 2 — Recordatorio automático 24h antes de la reunión.
+--
+-- reminder_sent evita que el recordatorio se mande más de una vez
+-- para el mismo horario; se reinicia a false cada vez que el asunto
+-- se (re)cierra o se reprograma (ver close-topic-email).
+-- =========================================================
+alter table topics add column if not exists reminder_sent boolean not null default false;
+
+-- Habilita las extensiones necesarias para programar el cron.
+-- En algunos proyectos de Supabase estas extensiones se activan desde
+-- Database > Extensions en vez de por SQL; si el "create extension" de
+-- abajo falla por permisos, actívalas ahí manualmente y corre el resto.
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+
+-- =========================================================
+-- Cron Job: cada hora revisa si hay reuniones dentro de las próximas
+-- ~25 horas y dispara la Edge Function "send-event-reminder".
+--
+-- IMPORTANTE — antes de correr este bloque, reemplaza:
+--   <PROJECT_REF>        -> el ID de tu proyecto (está en la URL de tu
+--                            dashboard de Supabase, o en Project Settings > API)
+--   <SERVICE_ROLE_KEY>   -> tu Service Role Key (Project Settings > API;
+--                            NO la anon key, esta debe ser la secreta)
+--
+-- Alternativa sin tocar SQL: en el dashboard de Supabase ve a
+-- Database > Cron Jobs > "Create a new cron job", elige la Edge
+-- Function "send-event-reminder" y el horario "0 * * * *" (cada hora).
+-- Esa opción arma este mismo bloque por ti, sin pegar la key a mano.
+-- =========================================================
+do $$
+begin
+  if not exists (select 1 from cron.job where jobname = 'agendate-recordatorio-24h') then
+    perform cron.schedule(
+      'agendate-recordatorio-24h',
+      '0 * * * *',
+      $cron$
+      select net.http_post(
+        url := 'https://<PROJECT_REF>.supabase.co/functions/v1/send-event-reminder',
+        headers := '{"Content-Type": "application/json", "Authorization": "Bearer <SERVICE_ROLE_KEY>"}'::jsonb,
+        body := '{}'::jsonb
+      );
+      $cron$
+    );
+  end if;
+end $$;

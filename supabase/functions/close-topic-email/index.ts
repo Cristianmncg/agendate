@@ -74,29 +74,57 @@ function corsHeaders() {
 // Domingo=0 ... Sábado=6, igual que Date.prototype.getDay()
 const DOW_MAP: Record<string, number> = { D: 0, L: 1, M: 2, X: 3, J: 4, V: 5, S: 6 };
 
-function nextWeekdayOccurrence(dayKey: string, hourIdx: number) {
+// IMPORTANTE (corrección de zona horaria): dayKey/hourIdx representan una
+// hora local en la ZONA DEL PAÍS BASE del asunto (topic.base_country), no
+// la hora del servidor donde corre esta Edge Function (que normalmente
+// corre en UTC). Antes se armaba la fecha con `new Date(...).setHours(...)`,
+// que usa la zona horaria del servidor — por eso el evento de calendario
+// salía corrido (ej. si el país base es UTC-5, el evento aparecía 5 horas
+// más tarde de lo debido). Ahora se construye el instante UTC explícitamente
+// a partir del offset del país base, para que el resultado sea correcto sin
+// importar en qué zona horaria corra el servidor.
+function nextWeekdayOccurrenceUTC(dayKey: string, hourIdx: number, offsetHours: number) {
   const targetDow = DOW_MAP[dayKey];
-  const startHour = START_HOUR + hourIdx;
-  const now = new Date();
-  let d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), startHour, 0, 0, 0);
+  const localHour = START_HOUR + hourIdx;
+  const nowUTCms = Date.now();
+  // "Hoy" en el calendario del país base (no el del servidor)
+  const localNow = new Date(nowUTCms + offsetHours * 60 * 60 * 1000);
+  let y = localNow.getUTCFullYear();
+  let m = localNow.getUTCMonth();
+  let d = localNow.getUTCDate();
   let guard = 0;
-  while ((d.getDay() !== targetDow || d < now) && guard < 14) {
-    d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, startHour, 0, 0, 0);
+  while (guard < 14) {
+    const dow = new Date(Date.UTC(y, m, d)).getUTCDay();
+    const candidateUTCms = Date.UTC(y, m, d, localHour - offsetHours, 0, 0);
+    if (dow === targetDow && candidateUTCms >= nowUTCms) {
+      return new Date(candidateUTCms);
+    }
+    const next = new Date(Date.UTC(y, m, d));
+    next.setUTCDate(next.getUTCDate() + 1);
+    y = next.getUTCFullYear();
+    m = next.getUTCMonth();
+    d = next.getUTCDate();
     guard++;
   }
-  return d;
+  return new Date(Date.UTC(y, m, d, localHour - offsetHours, 0, 0));
+}
+
+function specificDateUTC(specificDate: string, hourIdx: number, offsetHours: number) {
+  const [y, m, d] = specificDate.split("-").map(Number);
+  const localHour = START_HOUR + hourIdx;
+  return new Date(Date.UTC(y, m - 1, d, localHour - offsetHours, 0, 0));
 }
 
 // Calcula el inicio real de la reunión según el modo del asunto:
 // - 'specific_date': la fecha calendario exacta guardada en el asunto
 // - 'weekly' (default): la próxima ocurrencia futura de ese día de la semana
+// En ambos casos, respetando la hora local del país base del asunto.
 function meetingStart(topic: any, dayKey: string, hourIdx: number) {
+  const offsetHours = countryOffset(topic.base_country);
   if (topic.mode === "specific_date" && topic.specific_date) {
-    const d = new Date(`${topic.specific_date}T00:00:00`);
-    d.setHours(START_HOUR + hourIdx, 0, 0, 0);
-    return d;
+    return specificDateUTC(topic.specific_date, hourIdx, offsetHours);
   }
-  return nextWeekdayOccurrence(dayKey, hourIdx);
+  return nextWeekdayOccurrenceUTC(dayKey, hourIdx, offsetHours);
 }
 
 function fmtICSDate(d: Date) {
@@ -158,14 +186,24 @@ Deno.serve(async (req) => {
 
     const supabase = createClient(supabaseUrl!, serviceKey!);
 
-    // 1. Marcar el asunto como cerrado
-    const { data: topic, error: topicErr } = await supabase
+    // 1. Leer el asunto ANTES de tocar nada. Esto permite detectar si esta
+    // llamada es un cierre por primera vez o una REPROGRAMACIÓN (el asunto
+    // ya estaba cerrado antes, con un horario ganador guardado).
+    const { data: existingTopic, error: fetchErr } = await supabase
       .from("topics")
-      .update({ status: "closed", closed_at: new Date().toISOString() })
+      .select("*")
       .eq("id", topic_id)
-      .select()
       .single();
-    if (topicErr) throw topicErr;
+    if (fetchErr) throw fetchErr;
+
+    const wasAlreadyClosed = existingTopic.status === "closed";
+    const previousWinnerDay: string | null = existingTopic.winner_day || null;
+    const previousWinnerHourIdx: number | null =
+      existingTopic.winner_hour_idx !== null && existingTopic.winner_hour_idx !== undefined
+        ? Number(existingTopic.winner_hour_idx)
+        : null;
+
+    const topic = existingTopic;
 
     const baseOffset = countryOffset(topic.base_country);
     const durationHours = Math.max(1, Number(topic.duration_hours) || 1);
@@ -271,6 +309,44 @@ Deno.serve(async (req) => {
       icsAttachment = { filename: "horario.ics", content: btoa(unescape(encodeURIComponent(icsContent))) };
     }
 
+    // Es una REPROGRAMACIÓN si el asunto ya estaba cerrado antes y el
+    // horario ganador de esta vez es distinto al que ya tenía guardado
+    // (esto pasa cuando el admin reabre un asunto ya cerrado, llegan
+    // respuestas nuevas o cambia la selección manual, y vuelve a cerrarlo).
+    const isReschedule =
+      wasAlreadyClosed &&
+      previousWinnerDay !== null &&
+      previousWinnerHourIdx !== null &&
+      winner !== null &&
+      (winner.day !== previousWinnerDay || winner.hourIdx !== previousWinnerHourIdx);
+
+    const previousWinnerLabel =
+      previousWinnerDay !== null && previousWinnerHourIdx !== null && HOURS[previousWinnerHourIdx]
+        ? `${DAYS.find((d) => d.key === previousWinnerDay)?.label} · ${HOURS[previousWinnerHourIdx]}`
+        : null;
+
+    // 6b. Persistir el estado del asunto: se marca cerrado, se guarda el
+    // horario ganador (winner_day/winner_hour_idx/meeting_start/meeting_end)
+    // para poder reprogramar más adelante y para que el recordatorio
+    // automático (Edge Function send-event-reminder, disparada por Cron)
+    // sepa cuándo avisar. reminder_sent se reinicia a false porque, si el
+    // horario cambió, hay que poder volver a mandar el recordatorio.
+    const { data: updatedTopic, error: updateErr } = await supabase
+      .from("topics")
+      .update({
+        status: "closed",
+        closed_at: wasAlreadyClosed ? existingTopic.closed_at : new Date().toISOString(),
+        winner_day: winner?.day ?? null,
+        winner_hour_idx: winner ? winner.hourIdx : null,
+        meeting_start: winnerStart ? winnerStart.toISOString() : null,
+        meeting_end: winnerEnd ? winnerEnd.toISOString() : null,
+        reminder_sent: false,
+      })
+      .eq("id", topic_id)
+      .select()
+      .single();
+    if (updateErr) throw updateErr;
+
     // 7. Traer el correo de notificación configurado
     const { data: settings } = await supabase.from("admin_settings").select("notify_email").eq("id", 1).single();
     const notifyEmail = settings?.notify_email;
@@ -309,6 +385,11 @@ Deno.serve(async (req) => {
       ? `<p style="color:#4A5470;font-size:13px;">El horario final fue elegido manualmente por el organizador (no necesariamente coincide con la mejor recomendación automática).</p>`
       : "";
 
+    const rescheduleNoteHtml =
+      isReschedule && previousWinnerLabel
+        ? `<p style="background:#FBF1E4;border-radius:8px;padding:10px 14px;color:#C9862B;font-size:13.5px;">🔁 Este asunto fue <strong>reprogramado</strong>. Horario anterior: ${previousWinnerLabel}. Nuevo horario: ${winner ? `${DAYS.find((d) => d.key === winner!.day)?.label} · ${HOURS[winner.hourIdx]}` : "sin definir"}.</p>`
+        : "";
+
     // Descripción del asunto (opcional): se muestra tanto en el correo del
     // admin como, más abajo, en el correo final de los participantes.
     const descriptionHtml = topic.description
@@ -317,7 +398,8 @@ Deno.serve(async (req) => {
 
     const html = `
       <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:600px;margin:0 auto;">
-        <h2>Asunto cerrado: ${topic.name}</h2>
+        <h2>${isReschedule ? "Asunto reprogramado" : "Asunto cerrado"}: ${topic.name}</h2>
+        ${rescheduleNoteHtml}
         ${descriptionHtml}
         <p>Se registraron <strong>${total}</strong> respuestas de disponibilidad. Zona horaria base: ${topic.base_country} (UTC${baseOffset >= 0 ? "+" : ""}${baseOffset}).${durationHours > 1 ? ` Duración por bloque: ${durationHours} horas.` : ""}</p>
         ${selectionNoteHtml}
@@ -340,7 +422,7 @@ Deno.serve(async (req) => {
         ${outOfRangeNote}
         <h3>Participantes (${total})</h3>
         <ul>${respondentsHtml || "<li>Sin respuestas</li>"}</ul>
-        <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate al cerrar el asunto.</p>
+        <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate al ${isReschedule ? "reprogramar" : "cerrar"} el asunto.</p>
       </div>
     `;
 
@@ -349,7 +431,7 @@ Deno.serve(async (req) => {
       const emailPayload: any = {
         from: fromAddress,
         to: [notifyEmail],
-        subject: `Agéndate — Reporte de cierre: ${topic.name}`,
+        subject: `Agéndate — ${isReschedule ? "Asunto reprogramado" : "Reporte de cierre"}: ${topic.name}`,
         html,
       };
       if (icsAttachment) emailPayload.attachments = [icsAttachment];
@@ -369,9 +451,13 @@ Deno.serve(async (req) => {
       const dayLabel = DAYS.find((d) => d.key === winner!.day)?.label;
       const participantHtml = `
         <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
-          <h2>Horario definitivo: ${topic.name}</h2>
+          <h2>${isReschedule ? "Horario reprogramado" : "Horario definitivo"}: ${topic.name}</h2>
           ${descriptionHtml}
-          <p>Después de recopilar la disponibilidad de todos, quedamos en:</p>
+          ${
+            isReschedule && previousWinnerLabel
+              ? `<p style="background:#FBF1E4;border-radius:8px;padding:10px 14px;color:#C9862B;font-size:13.5px;">🔁 El horario cambió. Antes era <strong>${previousWinnerLabel}</strong>, ahora es:</p>`
+              : `<p>Después de recopilar la disponibilidad de todos, quedamos en:</p>`
+          }
           <p style="font-size:16px;"><strong>${dayLabel} · ${HOURS[winner.hourIdx]}${durationHours > 1 ? ` (${durationHours} horas)` : ""}</strong></p>
           <p><a href="${buildGoogleCalendarUrl(winnerTitle, winnerStart, winnerEnd)}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Agregar a mi Google Calendar</a></p>
           <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate.</p>
@@ -388,7 +474,7 @@ Deno.serve(async (req) => {
             body: JSON.stringify({
               from: fromAddress,
               to: [to],
-              subject: `Horario definitivo — ${topic.name}`,
+              subject: isReschedule ? `Horario reprogramado — ${topic.name}` : `Horario definitivo — ${topic.name}`,
               html: participantHtml,
               attachments: [participantAttachment],
             }),
@@ -400,7 +486,7 @@ Deno.serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ ok: true, topic, total, recommendations: top5, winner, manualSelection }),
+      JSON.stringify({ ok: true, topic: updatedTopic, total, recommendations: top5, winner, manualSelection, isReschedule, previousWinnerLabel }),
       { headers: { ...corsHeaders(), "Content-Type": "application/json" } }
     );
   } catch (err) {
