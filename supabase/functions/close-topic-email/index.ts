@@ -10,9 +10,6 @@
 // {
 //   topic_id: string,
 //   notify_emails?: string[],
-//   // NUEVO — selección manual/híbrida: si el admin elige un
-//   // horario específico en el panel (en vez de aceptar el que
-//   // recomienda el sistema), se pasa aquí explícitamente:
 //   selected_day?: string,        // "D","L","M","X","J","V","S"
 //   selected_hour_start?: number  // índice de hora (0 = primer bloque, START_HOUR)
 // }
@@ -21,6 +18,10 @@
 // horario mejor calculado automáticamente (comportamiento
 // anterior), excluyendo ventanas que no le sirvan a algún
 // invitado marcado como obligatorio.
+//
+// Actualización: si el asunto tiene una descripción (topics.description),
+// se incluye tanto en el correo del admin como en el correo final que
+// reciben los participantes notificados.
 //
 // Variables de entorno necesarias (supabase secrets set):
 //   RESEND_API_KEY   -> tu API key de https://resend.com
@@ -45,8 +46,6 @@ const END_HOUR = 23; // el último bloque es 22h-23h
 const HOURS = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => `${START_HOUR + i}h - ${START_HOUR + i + 1}h`);
 
 // Desfases UTC aproximados (sin ajuste de horario de verano/DST).
-// India, y otros países con desfase de media hora, se redondean a la hora completa
-// más cercana para encajar con los bloques de 1 hora del mapa de calor.
 const COUNTRY_OFFSETS: Record<string, number> = {
   // América
   CO: -5, MX: -6, MX_NO: -8, MX_SE: -5, GT: -6, BZ: -6, SV: -6, HN: -6, NI: -6,
@@ -132,6 +131,15 @@ function buildICS(title: string, start: Date, end: Date) {
   ].join("\r\n");
 }
 
+// Escapa HTML básico para insertar de forma segura texto libre (descripción) en el correo
+function escapeHtml(s: string) {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders() });
@@ -172,9 +180,7 @@ Deno.serve(async (req) => {
     const { data: invitees } = await supabase.from("invitees").select("email, name, is_required").eq("topic_id", topic_id);
     const requiredInvitees = (invitees || []).filter((i: any) => i.is_required);
 
-    // 4. Ajustar cada respuesta a la zona horaria base del asunto y guardar
-    //    su set de bloques de 1h ya desplazados (para poder evaluar ventanas
-    //    de varias horas consecutivas por persona).
+    // 4. Ajustar cada respuesta a la zona horaria base del asunto
     const respByEmail: Record<string, any> = {};
     (responses || []).forEach((r: any) => {
       const respOffset = countryOffset(r.country || topic.base_country);
@@ -223,8 +229,6 @@ Deno.serve(async (req) => {
       }
     });
 
-    // Para el ranking automático, descartamos ventanas que no le sirvan a
-    // algún invitado obligatorio que sí respondió (blockedBy.length > 0).
     const validRanked = ranked.filter((r) => r.blockedBy.length === 0);
     const sortedValid = [...validRanked].sort((a, b) => b.count - a.count);
     const top5 = sortedValid.slice(0, 5).filter((r) => r.count > 0);
@@ -305,9 +309,16 @@ Deno.serve(async (req) => {
       ? `<p style="color:#4A5470;font-size:13px;">El horario final fue elegido manualmente por el organizador (no necesariamente coincide con la mejor recomendación automática).</p>`
       : "";
 
+    // Descripción del asunto (opcional): se muestra tanto en el correo del
+    // admin como, más abajo, en el correo final de los participantes.
+    const descriptionHtml = topic.description
+      ? `<p style="background:#F4F6F5;border-radius:8px;padding:10px 14px;color:#4A5470;font-size:13.5px;white-space:pre-wrap;">${escapeHtml(topic.description)}</p>`
+      : "";
+
     const html = `
       <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:600px;margin:0 auto;">
         <h2>Asunto cerrado: ${topic.name}</h2>
+        ${descriptionHtml}
         <p>Se registraron <strong>${total}</strong> respuestas de disponibilidad. Zona horaria base: ${topic.base_country} (UTC${baseOffset >= 0 ? "+" : ""}${baseOffset}).${durationHours > 1 ? ` Duración por bloque: ${durationHours} horas.` : ""}</p>
         ${selectionNoteHtml}
         <h3>Horarios recomendados</h3>
@@ -359,6 +370,7 @@ Deno.serve(async (req) => {
       const participantHtml = `
         <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
           <h2>Horario definitivo: ${topic.name}</h2>
+          ${descriptionHtml}
           <p>Después de recopilar la disponibilidad de todos, quedamos en:</p>
           <p style="font-size:16px;"><strong>${dayLabel} · ${HOURS[winner.hourIdx]}${durationHours > 1 ? ` (${durationHours} horas)` : ""}</strong></p>
           <p><a href="${buildGoogleCalendarUrl(winnerTitle, winnerStart, winnerEnd)}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Agregar a mi Google Calendar</a></p>

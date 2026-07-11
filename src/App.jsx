@@ -94,92 +94,97 @@ function effectiveDays(topic) {
 
 const COUNTRIES = [
   //--- América ---
-  { code: "CO", label: "Colombia", offset: -5 },
-  { code: "MX", label: "México (Centro)", offset: -6 },
-  { code: "MX_NO", label: "México (Noroeste: Tijuana, Mexicali)", offset: -8 },
-  { code: "MX_SE", label: "México (Sureste: Cancún, Quintana Roo)", offset: -5 },
-  { code: "GT", label: "Guatemala", offset: -6 },
-  { code: "BZ", label: "Belice", offset: -6 },
-  { code: "SV", label: "El Salvador", offset: -6 },
-  { code: "HN", label: "Honduras", offset: -6 },
-  { code: "NI", label: "Nicaragua", offset: -6 },
-  { code: "CR", label: "Costa Rica", offset: -6 },
-  { code: "PA", label: "Panamá", offset: -5 },
-  { code: "CU", label: "Cuba", offset: -5 },
-  { code: "JM", label: "Jamaica", offset: -5 },
-  { code: "HT", label: "Haití", offset: -5 },
-  { code: "DO", label: "República Dominicana", offset: -4 },
-  { code: "PR", label: "Puerto Rico", offset: -4 },
-  { code: "BS", label: "Bahamas", offset: -5 },
-  { code: "TT", label: "Trinidad y Tobago", offset: -4 },
-  { code: "VE", label: "Venezuela", offset: -4 },
-  { code: "GY", label: "Guyana", offset: -4 },
-  { code: "SR", label: "Surinam", offset: -3 },
-  { code: "EC", label: "Ecuador", offset: -5 },
-  { code: "PE", label: "Perú", offset: -5 },
-  { code: "BO", label: "Bolivia", offset: -4 },
-  { code: "PY", label: "Paraguay", offset: -4 },
-  { code: "CL", label: "Chile", offset: -4 },
-  { code: "AR", label: "Argentina", offset: -3 },
-  { code: "UY", label: "Uruguay", offset: -3 },
-  { code: "BR", label: "Brasil (Brasília)", offset: -3 },
-  { code: "CA_E", label: "Canadá (Este: Toronto)", offset: -5 },
-  { code: "CA_P", label: "Canadá (Pacífico: Vancouver)", offset: -8 },
-  { code: "US_E", label: "Estados Unidos (Este)", offset: -5 },
-  { code: "US_C", label: "Estados Unidos (Centro)", offset: -6 },
-  { code: "US_M", label: "Estados Unidos (Montaña)", offset: -7 },
-  { code: "US_P", label: "Estados Unidos (Pacífico)", offset: -8 },
-  { code: "US_AK", label: "Estados Unidos (Alaska)", offset: -9 },
-  { code: "US_HI", label: "Estados Unidos (Hawái)", offset: -10 },
+  { code: "CO", label: "Colombia", offset: -5, dial: "+57" },
+  { code: "MX", label: "México (Centro)", offset: -6, dial: "+52" },
+  { code: "MX_NO", label: "México (Noroeste: Tijuana, Mexicali)", offset: -8, dial: "+52" },
+  { code: "MX_SE", label: "México (Sureste: Cancún, Quintana Roo)", offset: -5, dial: "+52" },
+  { code: "GT", label: "Guatemala", offset: -6, dial: "+502" },
+  { code: "BZ", label: "Belice", offset: -6, dial: "+501" },
+  { code: "SV", label: "El Salvador", offset: -6, dial: "+503" },
+  { code: "HN", label: "Honduras", offset: -6, dial: "+504" },
+  { code: "NI", label: "Nicaragua", offset: -6, dial: "+505" },
+  { code: "CR", label: "Costa Rica", offset: -6, dial: "+506" },
+  { code: "PA", label: "Panamá", offset: -5, dial: "+507" },
+  { code: "CU", label: "Cuba", offset: -5, dial: "+53" },
+  { code: "JM", label: "Jamaica", offset: -5, dial: "+1876" },
+  { code: "HT", label: "Haití", offset: -5, dial: "+509" },
+  { code: "DO", label: "República Dominicana", offset: -4, dial: "+1809" },
+  { code: "PR", label: "Puerto Rico", offset: -4, dial: "+1787" },
+  { code: "BS", label: "Bahamas", offset: -5, dial: "+1242" },
+  { code: "TT", label: "Trinidad y Tobago", offset: -4, dial: "+1868" },
+  { code: "VE", label: "Venezuela", offset: -4, dial: "+58" },
+  { code: "GY", label: "Guyana", offset: -4, dial: "+592" },
+  { code: "SR", label: "Surinam", offset: -3, dial: "+597" },
+  { code: "EC", label: "Ecuador", offset: -5, dial: "+593" },
+  { code: "PE", label: "Perú", offset: -5, dial: "+51" },
+  { code: "BO", label: "Bolivia", offset: -4, dial: "+591" },
+  { code: "PY", label: "Paraguay", offset: -4, dial: "+595" },
+  { code: "CL", label: "Chile", offset: -4, dial: "+56" },
+  { code: "AR", label: "Argentina", offset: -3, dial: "+54" },
+  { code: "UY", label: "Uruguay", offset: -3, dial: "+598" },
+  { code: "BR", label: "Brasil (Brasília)", offset: -3, dial: "+55" },
+  { code: "CA_E", label: "Canadá (Este: Toronto)", offset: -5, dial: "+1" },
+  { code: "CA_P", label: "Canadá (Pacífico: Vancouver)", offset: -8, dial: "+1" },
+  { code: "US_E", label: "Estados Unidos (Este)", offset: -5, dial: "+1" },
+  { code: "US_C", label: "Estados Unidos (Centro)", offset: -6, dial: "+1" },
+  { code: "US_M", label: "Estados Unidos (Montaña)", offset: -7, dial: "+1" },
+  { code: "US_P", label: "Estados Unidos (Pacífico)", offset: -8, dial: "+1" },
+  { code: "US_AK", label: "Estados Unidos (Alaska)", offset: -9, dial: "+1" },
+  { code: "US_HI", label: "Estados Unidos (Hawái)", offset: -10, dial: "+1" },
   // --- Europa ---
-  { code: "GB", label: "Reino Unido", offset: 0 },
-  { code: "PT", label: "Portugal", offset: 0 },
-  { code: "IE", label: "Irlanda", offset: 0 },
-  { code: "ES", label: "España (peninsular)", offset: 1 },
-  { code: "FR", label: "Francia", offset: 1 },
-  { code: "DE", label: "Alemania", offset: 1 },
-  { code: "IT", label: "Italia", offset: 1 },
-  { code: "NL", label: "Países Bajos", offset: 1 },
-  { code: "BE", label: "Bélgica", offset: 1 },
-  { code: "CH", label: "Suiza", offset: 1 },
-  { code: "AT", label: "Austria", offset: 1 },
-  { code: "SE", label: "Suecia", offset: 1 },
-  { code: "NO", label: "Noruega", offset: 1 },
-  { code: "DK", label: "Dinamarca", offset: 1 },
-  { code: "PL", label: "Polonia", offset: 1 },
-  { code: "CZ", label: "República Checa", offset: 1 },
-  { code: "GR", label: "Grecia", offset: 2 },
-  { code: "RO", label: "Rumania", offset: 2 },
-  { code: "FI", label: "Finlandia", offset: 2 },
-  { code: "UA", label: "Ucrania", offset: 2 },
-  { code: "RU", label: "Rusia (Moscú)", offset: 3 },
-  { code: "TR", label: "Turquía", offset: 3 },
+  { code: "GB", label: "Reino Unido", offset: 0, dial: "+44" },
+  { code: "PT", label: "Portugal", offset: 0, dial: "+351" },
+  { code: "IE", label: "Irlanda", offset: 0, dial: "+353" },
+  { code: "ES", label: "España (peninsular)", offset: 1, dial: "+34" },
+  { code: "FR", label: "Francia", offset: 1, dial: "+33" },
+  { code: "DE", label: "Alemania", offset: 1, dial: "+49" },
+  { code: "IT", label: "Italia", offset: 1, dial: "+39" },
+  { code: "NL", label: "Países Bajos", offset: 1, dial: "+31" },
+  { code: "BE", label: "Bélgica", offset: 1, dial: "+32" },
+  { code: "CH", label: "Suiza", offset: 1, dial: "+41" },
+  { code: "AT", label: "Austria", offset: 1, dial: "+43" },
+  { code: "SE", label: "Suecia", offset: 1, dial: "+46" },
+  { code: "NO", label: "Noruega", offset: 1, dial: "+47" },
+  { code: "DK", label: "Dinamarca", offset: 1, dial: "+45" },
+  { code: "PL", label: "Polonia", offset: 1, dial: "+48" },
+  { code: "CZ", label: "República Checa", offset: 1, dial: "+420" },
+  { code: "GR", label: "Grecia", offset: 2, dial: "+30" },
+  { code: "RO", label: "Rumania", offset: 2, dial: "+40" },
+  { code: "FI", label: "Finlandia", offset: 2, dial: "+358" },
+  { code: "UA", label: "Ucrania", offset: 2, dial: "+380" },
+  { code: "RU", label: "Rusia (Moscú)", offset: 3, dial: "+7" },
+  { code: "TR", label: "Turquía", offset: 3, dial: "+90" },
   // --- África y Medio Oriente ---
-  { code: "MA", label: "Marruecos", offset: 1 },
-  { code: "EG", label: "Egipto", offset: 2 },
-  { code: "ZA", label: "Sudáfrica", offset: 2 },
-  { code: "NG", label: "Nigeria", offset: 1 },
-  { code: "KE", label: "Kenia", offset: 3 },
-  { code: "IL", label: "Israel", offset: 2 },
-  { code: "SA", label: "Arabia Saudita", offset: 3 },
-  { code: "AE", label: "Emiratos Árabes Unidos", offset: 4 },
+  { code: "MA", label: "Marruecos", offset: 1, dial: "+212" },
+  { code: "EG", label: "Egipto", offset: 2, dial: "+20" },
+  { code: "ZA", label: "Sudáfrica", offset: 2, dial: "+27" },
+  { code: "NG", label: "Nigeria", offset: 1, dial: "+234" },
+  { code: "KE", label: "Kenia", offset: 3, dial: "+254" },
+  { code: "IL", label: "Israel", offset: 2, dial: "+972" },
+  { code: "SA", label: "Arabia Saudita", offset: 3, dial: "+966" },
+  { code: "AE", label: "Emiratos Árabes Unidos", offset: 4, dial: "+971" },
   // --- Asia y Oceanía ---
-  { code: "IN", label: "India", offset: 6 },
-  { code: "CN", label: "China", offset: 8 },
-  { code: "JP", label: "Japón", offset: 9 },
-  { code: "KR", label: "Corea del Sur", offset: 9 },
-  { code: "PH", label: "Filipinas", offset: 8 },
-  { code: "ID", label: "Indonesia (Yakarta)", offset: 7 },
-  { code: "VN", label: "Vietnam", offset: 7 },
-  { code: "TH", label: "Tailandia", offset: 7 },
-  { code: "MY", label: "Malasia", offset: 8 },
-  { code: "SG", label: "Singapur", offset: 8 },
-  { code: "AU_E", label: "Australia (Sídney)", offset: 10 },
-  { code: "AU_W", label: "Australia (Perth)", offset: 8 },
-  { code: "NZ", label: "Nueva Zelanda", offset: 12 },
+  { code: "IN", label: "India", offset: 6, dial: "+91" },
+  { code: "CN", label: "China", offset: 8, dial: "+86" },
+  { code: "JP", label: "Japón", offset: 9, dial: "+81" },
+  { code: "KR", label: "Corea del Sur", offset: 9, dial: "+82" },
+  { code: "PH", label: "Filipinas", offset: 8, dial: "+63" },
+  { code: "ID", label: "Indonesia (Yakarta)", offset: 7, dial: "+62" },
+  { code: "VN", label: "Vietnam", offset: 7, dial: "+84" },
+  { code: "TH", label: "Tailandia", offset: 7, dial: "+66" },
+  { code: "MY", label: "Malasia", offset: 8, dial: "+60" },
+  { code: "SG", label: "Singapur", offset: 8, dial: "+65" },
+  { code: "AU_E", label: "Australia (Sídney)", offset: 10, dial: "+61" },
+  { code: "AU_W", label: "Australia (Perth)", offset: 8, dial: "+61" },
+  { code: "NZ", label: "Nueva Zelanda", offset: 12, dial: "+64" },
 ];
 const countryOffset = (code) => COUNTRIES.find((c) => c.code === code)?.offset ?? -5;
 const countryLabel = (code) => COUNTRIES.find((c) => c.code === code)?.label ?? code ?? "Colombia";
+const countryDial = (code) => COUNTRIES.find((c) => c.code === code)?.dial ?? "+57";
+// Lista de prefijos únicos (algunos países comparten el mismo, ej. +1) para el selector del teléfono
+const DIAL_OPTIONS = Array.from(
+  new Map(COUNTRIES.map((c) => [c.dial, { value: c.dial, label: `${c.dial} · ${c.label}` }])).values()
+);
 
 const FONT_IMPORT = `
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
@@ -357,13 +362,14 @@ export default function App() {
   }, [loadTopics, isAdmin]);
 
   const createTopic = useCallback(
-    async ({ name, base_country, fields_config, mode, specific_date, duration_hours }) => {
+    async ({ name, description, base_country, fields_config, mode, specific_date, duration_hours }) => {
       const trimmed = name.trim();
       if (!trimmed) return null;
       const { data, error } = await supabase
         .from("topics")
         .insert({
           name: trimmed,
+          description: description && description.trim() ? description.trim() : null,
           status: "open",
           base_country,
           fields_config,
@@ -614,6 +620,7 @@ function FormView({ topics, loadingTopics, showToast }) {
   const [email, setEmail] = useState("");
   const [notes, setNotes] = useState("");
   const [phone, setPhone] = useState("");
+  const [phonePrefix, setPhonePrefix] = useState("+57");
   const [country, setCountry] = useState("");
   const [age, setAge] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -638,13 +645,31 @@ function FormView({ topics, loadingTopics, showToast }) {
   const effectiveCountry = country || selectedTopic?.base_country || "CO";
   const daysForGrid = useMemo(() => effectiveDays(selectedTopic), [selectedTopic]);
   const durationHours = Math.max(1, Number(selectedTopic?.duration_hours) || 1);
+  const maxStartIdx = HOURS.length - durationHours;
 
+  // El prefijo telefónico sigue al país elegido, pero el usuario puede
+  // cambiarlo aparte (por ejemplo, vive en un país y tiene número de otro).
+  const prefixTouchedRef = useRef(false);
+  useEffect(() => {
+    if (!prefixTouchedRef.current) setPhonePrefix(countryDial(effectiveCountry));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveCountry]);
+
+  // Selección por bloques: si el asunto dura más de 1 hora, marcar una celda
+  // marca/desmarca el bloque completo de `durationHours` horas consecutivas
+  // que empieza en esa celda (recortado para no salirse de la grilla), en vez
+  // de una sola hora suelta. Así la duración configurada sí se respeta al
+  // diligenciar, no solo al calcular el reporte.
   const toggleSlot = (day, hourIdx) => {
-    const key = slotKey(day, hourIdx);
+    const startIdx = Math.min(hourIdx, Math.max(0, maxStartIdx));
+    const keys = Array.from({ length: durationHours }, (_, i) => slotKey(day, startIdx + i)).filter((k) => {
+      const idx = Number(k.split("_")[1]);
+      return idx >= 0 && idx < HOURS.length;
+    });
     setSlots((prev) => {
+      const allOn = keys.every((k) => prev.has(k));
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      keys.forEach((k) => (allOn ? next.delete(k) : next.add(k)));
       return next;
     });
   };
@@ -681,6 +706,7 @@ function FormView({ topics, loadingTopics, showToast }) {
     if (!canSubmit || submitting) return;
     setSubmitting(true);
     try {
+      const fullPhone = fc.phone !== "hidden" && phone.trim() ? `${phonePrefix} ${phone.trim()}` : null;
       const res = await fetch(`${FUNCTIONS_URL}/submit-response`, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
@@ -689,8 +715,8 @@ function FormView({ topics, loadingTopics, showToast }) {
           name: name.trim(),
           email: email.trim(),
           notes: fc.notes !== "hidden" ? notes.trim() || null : null,
-          phone: fc.phone !== "hidden" ? phone.trim() || null : null,
-          country: fc.phone !== "hidden" ? effectiveCountry : null,
+          phone: fullPhone,
+          country: effectiveCountry,
           age: fc.age !== "hidden" && age ? Number(age) : null,
           acceptedTerms,
           slots: Array.from(slots),
@@ -731,13 +757,16 @@ function FormView({ topics, loadingTopics, showToast }) {
         <FieldLabel>Asunto de la reunión</FieldLabel>
         <p style={{ margin: "0 0 10px", fontSize: 13, color: COLORS.inkSoft }}>Elige el tema por el cual te están consultando disponibilidad.</p>
         <SelectBox value={topicId} onChange={setTopicId} disabled={loadingTopics} placeholder={loadingTopics ? "Cargando asuntos…" : "Selecciona un asunto"} options={topics.map((t) => ({ value: t.id, label: t.name }))} />
+        {selectedTopic?.description && (
+          <p style={{ margin: "10px 0 0", fontSize: 13, color: COLORS.inkSoft, background: "rgba(255,255,255,0.4)", padding: "10px 12px", borderRadius: 10, whiteSpace: "pre-wrap" }}>{selectedTopic.description}</p>
+        )}
         {selectedTopic?.mode === "specific_date" && selectedTopic?.specific_date && (
           <p style={{ margin: "10px 0 0", fontSize: 12.5, color: COLORS.moss, display: "flex", alignItems: "center", gap: 6 }}>
             <Calendar size={13} /> Este asunto es para una fecha específica: {new Date(`${selectedTopic.specific_date}T00:00:00`).toLocaleDateString("es-CO", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}. Por eso solo se habilita ese día en la grilla.
           </p>
         )}
         {durationHours > 1 && (
-          <p style={{ margin: "6px 0 0", fontSize: 12.5, color: COLORS.inkSoft }}>Cada reunión dura {durationHours} horas seguidas. Marca todas las horas en las que estarías disponible; el sistema arma bloques de {durationHours}h con esa información.</p>
+          <p style={{ margin: "6px 0 0", fontSize: 12.5, color: COLORS.inkSoft }}>Cada reunión dura {durationHours} horas seguidas. Al marcar una celda se selecciona automáticamente el bloque completo de {durationHours}h a partir de esa hora.</p>
         )}
       </Card>
 
@@ -748,11 +777,24 @@ function FormView({ topics, loadingTopics, showToast }) {
           <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Correo electrónico" type="email" style={{ ...inputStyle, flex: "1 1 220px" }} />
         </div>
 
+        {/* País: independiente del teléfono, define la zona horaria de referencia de esta respuesta */}
+        <div style={{ marginTop: 12 }}>
+          <label style={{ display: "block", fontSize: 12, color: COLORS.slate, marginBottom: 5 }}>País (para ajustar tu disponibilidad a la zona horaria correcta)</label>
+          <SelectBox value={effectiveCountry} onChange={setCountry} options={COUNTRIES.map((c) => ({ value: c.code, label: c.label }))} />
+        </div>
+
         {fc.phone !== "hidden" && (
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={`Teléfono${fc.phone === "required" ? " *" : " (opcional)"}`} type="tel" style={{ ...inputStyle, flex: "1 1 180px" }} />
-            <div style={{ flex: "1 1 200px" }}>
-              <SelectBox value={effectiveCountry} onChange={setCountry} options={COUNTRIES.map((c) => ({ value: c.code, label: c.label }))} />
+          <div style={{ marginTop: 12 }}>
+            <label style={{ display: "block", fontSize: 12, color: COLORS.slate, marginBottom: 5 }}>Teléfono{fc.phone === "required" ? " *" : " (opcional)"}</label>
+            <div style={{ display: "flex", gap: 8 }}>
+              <div style={{ flex: "0 0 128px" }}>
+                <SelectBox
+                  value={phonePrefix}
+                  onChange={(v) => { prefixTouchedRef.current = true; setPhonePrefix(v); }}
+                  options={DIAL_OPTIONS}
+                />
+              </div>
+              <input value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d\s-]/g, ""))} placeholder="Número" type="tel" style={{ ...inputStyle, flex: "1 1 160px" }} />
             </div>
           </div>
         )}
@@ -824,6 +866,7 @@ function FieldModeSelector({ label, value, onChange }) {
 
 function NewTopicModal({ onCreate, onClose }) {
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [country, setCountry] = useState("CO");
   const [phoneMode, setPhoneMode] = useState("optional");
   const [ageMode, setAgeMode] = useState("hidden");
@@ -839,6 +882,7 @@ function NewTopicModal({ onCreate, onClose }) {
     setSaving(true);
     await onCreate({
       name,
+      description,
       base_country: country,
       fields_config: { phone: phoneMode, age: ageMode, notes: notesMode },
       mode: topicMode,
@@ -856,6 +900,11 @@ function NewTopicModal({ onCreate, onClose }) {
       <div style={{ marginBottom: 12 }}>
         <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Nombre del asunto</div>
         <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej: Semillero de investigación en IA" style={{ ...inputStyle, width: "100%" }} />
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Descripción del asunto (opcional, se muestra a quien diligencia y se incluye en el reporte final)</div>
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ej: Reunión de seguimiento del proyecto X, se espera que dure entre 1 y 2 horas…" rows={3} style={{ ...inputStyle, width: "100%", resize: "vertical", fontFamily: "Inter, sans-serif" }} />
       </div>
 
       <div style={{ marginBottom: 12 }}>
@@ -888,7 +937,7 @@ function NewTopicModal({ onCreate, onClose }) {
         <input type="number" min={1} max={12} value={durationHours} onChange={(e) => setDurationHours(e.target.value.replace(/\D/g, ""))} style={{ ...inputStyle, maxWidth: 100 }} />
       </div>
 
-      <FieldModeSelector label="Teléfono + país" value={phoneMode} onChange={setPhoneMode} />
+      <FieldModeSelector label="Teléfono" value={phoneMode} onChange={setPhoneMode} />
       <FieldModeSelector label="Edad" value={ageMode} onChange={setAgeMode} />
       <FieldModeSelector label="Observación" value={notesMode} onChange={setNotesMode} />
 
@@ -1547,6 +1596,9 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             </div>
           </div>
         </div>
+        {selectedTopic?.description && (
+          <p style={{ margin: "10px 0 0", fontSize: 13, color: COLORS.inkSoft, background: "rgba(255,255,255,0.35)", padding: "9px 12px", borderRadius: 10, whiteSpace: "pre-wrap" }}>{selectedTopic.description}</p>
+        )}
         {selectedTopic && (
           <div style={{ marginTop: 10, fontSize: 12, color: COLORS.slate, fontFamily: "IBM Plex Mono, monospace" }}>
             Zona horaria base: {countryLabel(selectedTopic.base_country)} (UTC{baseOffset >= 0 ? "+" : ""}{baseOffset})

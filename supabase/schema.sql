@@ -12,6 +12,9 @@ create extension if not exists "pgcrypto";
 create table if not exists topics (
   id uuid primary key default gen_random_uuid(),
   name text not null,
+  -- descripción libre y opcional del asunto: se muestra a quien diligencia
+  -- el formulario (si se llenó) y se incluye en el reporte final por correo
+  description text,
   status text not null default 'open' check (status in ('open', 'closed')),
   base_country text not null default 'CO',
   -- modo de cada campo opcional: 'hidden' | 'optional' | 'required'
@@ -196,7 +199,7 @@ alter table responses add column if not exists accepted_terms boolean not null d
 alter table topics add column if not exists base_country text not null default 'CO';
 alter table topics add column if not exists fields_config jsonb not null default '{"phone":"optional","age":"hidden","notes":"optional"}';
 
--- Nuevas columnas de esta actualización:
+-- Columnas de la actualización anterior (duración, fecha específica, obligatorios):
 alter table topics add column if not exists mode text not null default 'weekly';
 do $$
 begin
@@ -217,6 +220,9 @@ begin
   end if;
 end $$;
 alter table invitees add column if not exists is_required boolean not null default false;
+
+-- Columna nueva de esta actualización: descripción del asunto
+alter table topics add column if not exists description text;
 
 -- Habilitar Realtime en la tabla responses (para que el panel
 -- admin se actualice solo cuando llega una respuesta nueva).
