@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, Fragment } from "react";
 import {
   PenLine,
   BarChart3,
@@ -33,6 +33,7 @@ import {
   Wand2,
 } from "lucide-react";
 import * as XLSX from "xlsx";
+import jsPDF from "jspdf";
 import { supabase, FUNCTIONS_URL, SUPABASE_ANON_KEY } from "./lib/supabaseClient";
 
 /* ---------------------------------------------------------------
@@ -185,6 +186,105 @@ const countryDial = (code) => COUNTRIES.find((c) => c.code === code)?.dial ?? "+
 const DIAL_OPTIONS = Array.from(
   new Map(COUNTRIES.map((c) => [c.dial, { value: c.dial, label: `${c.dial} · ${c.label}` }])).values()
 );
+
+// Mapeo de zonas horarias IANA (las que reporta el navegador) a los códigos
+// de país de COUNTRIES. Solo se usa para SUGERIR el país inicial de quien
+// diligencia el formulario; la persona siempre puede cambiarlo a mano.
+// No es exhaustivo (cubre las zonas más comunes), y si no encuentra
+// coincidencia simplemente no sugiere nada y se queda con el valor por
+// defecto (el país base del asunto).
+const TZ_TO_COUNTRY = {
+  "America/Bogota": "CO",
+  "America/Mexico_City": "MX",
+  "America/Tijuana": "MX_NO",
+  "America/Hermosillo": "MX_NO",
+  "America/Cancun": "MX_SE",
+  "America/Guatemala": "GT",
+  "America/Belize": "BZ",
+  "America/El_Salvador": "SV",
+  "America/Tegucigalpa": "HN",
+  "America/Managua": "NI",
+  "America/Costa_Rica": "CR",
+  "America/Panama": "PA",
+  "America/Havana": "CU",
+  "America/Jamaica": "JM",
+  "America/Port-au-Prince": "HT",
+  "America/Santo_Domingo": "DO",
+  "America/Puerto_Rico": "PR",
+  "America/Nassau": "BS",
+  "America/Port_of_Spain": "TT",
+  "America/Caracas": "VE",
+  "America/Guyana": "GY",
+  "America/Paramaribo": "SR",
+  "America/Guayaquil": "EC",
+  "America/Lima": "PE",
+  "America/La_Paz": "BO",
+  "America/Asuncion": "PY",
+  "America/Santiago": "CL",
+  "America/Argentina/Buenos_Aires": "AR",
+  "America/Montevideo": "UY",
+  "America/Sao_Paulo": "BR",
+  "America/Toronto": "CA_E",
+  "America/Vancouver": "CA_P",
+  "America/New_York": "US_E",
+  "America/Chicago": "US_C",
+  "America/Denver": "US_M",
+  "America/Los_Angeles": "US_P",
+  "America/Anchorage": "US_AK",
+  "Pacific/Honolulu": "US_HI",
+  "Europe/London": "GB",
+  "Europe/Lisbon": "PT",
+  "Europe/Dublin": "IE",
+  "Europe/Madrid": "ES",
+  "Europe/Paris": "FR",
+  "Europe/Berlin": "DE",
+  "Europe/Rome": "IT",
+  "Europe/Amsterdam": "NL",
+  "Europe/Brussels": "BE",
+  "Europe/Zurich": "CH",
+  "Europe/Vienna": "AT",
+  "Europe/Stockholm": "SE",
+  "Europe/Oslo": "NO",
+  "Europe/Copenhagen": "DK",
+  "Europe/Warsaw": "PL",
+  "Europe/Prague": "CZ",
+  "Europe/Athens": "GR",
+  "Europe/Bucharest": "RO",
+  "Europe/Helsinki": "FI",
+  "Europe/Kyiv": "UA",
+  "Europe/Moscow": "RU",
+  "Europe/Istanbul": "TR",
+  "Africa/Casablanca": "MA",
+  "Africa/Cairo": "EG",
+  "Africa/Johannesburg": "ZA",
+  "Africa/Lagos": "NG",
+  "Africa/Nairobi": "KE",
+  "Asia/Jerusalem": "IL",
+  "Asia/Riyadh": "SA",
+  "Asia/Dubai": "AE",
+  "Asia/Kolkata": "IN",
+  "Asia/Shanghai": "CN",
+  "Asia/Tokyo": "JP",
+  "Asia/Seoul": "KR",
+  "Asia/Manila": "PH",
+  "Asia/Jakarta": "ID",
+  "Asia/Ho_Chi_Minh": "VN",
+  "Asia/Bangkok": "TH",
+  "Asia/Kuala_Lumpur": "MY",
+  "Asia/Singapore": "SG",
+  "Australia/Sydney": "AU_E",
+  "Australia/Perth": "AU_W",
+  "Pacific/Auckland": "NZ",
+};
+
+function guessCountryFromBrowser() {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return TZ_TO_COUNTRY[tz] || null;
+  } catch {
+    return null;
+  }
+}
 
 const FONT_IMPORT = `
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
@@ -358,6 +458,10 @@ function ModalOverlay({ children, onClose }) {
 ========================================================================= */
 
 export default function App() {
+  // Enlace público de solo lectura (Fase 4, #8): si la URL trae ?result=ID,
+  // se muestra únicamente ese resultado, sin login y sin cargar nada más.
+  const [resultId] = useState(() => new URLSearchParams(window.location.search).get("result"));
+
   const [view, setView] = useState("form");
   const [session, setSession] = useState(undefined);
   const [topics, setTopics] = useState([]);
@@ -477,6 +581,21 @@ export default function App() {
     setView("form");
   };
 
+  if (resultId) {
+    return (
+      <div style={{ fontFamily: "Inter, sans-serif", minHeight: "100%", color: COLORS.ink, position: "relative" }}>
+        <style>{FONT_IMPORT}</style>
+        <GlassBackground />
+        <div style={{ maxWidth: 560, margin: "0 auto", padding: "60px 20px", position: "relative", zIndex: 1 }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 20, justifyContent: "center" }}>
+            <h1 style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 28, margin: 0, color: COLORS.ink }}>Agéndate</h1>
+          </div>
+          <PublicResultView topicId={resultId} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ fontFamily: "Inter, sans-serif", minHeight: "100%", color: COLORS.ink, position: "relative" }}>
       <style>{FONT_IMPORT}</style>
@@ -548,6 +667,86 @@ function TabButton({ active, onClick, icon, label }) {
 /* =========================================================================
    ADMIN LOGIN
 ========================================================================= */
+
+/* =========================================================================
+   PUBLIC RESULT VIEW (Fase 4, #8) — enlace de solo lectura, sin login
+========================================================================= */
+
+function PublicResultView({ topicId }) {
+  const [topic, setTopic] = useState(undefined); // undefined = cargando, null = no encontrado
+
+  useEffect(() => {
+    supabase
+      .from("public_topic_results")
+      .select("*")
+      .eq("id", topicId)
+      .single()
+      .then(({ data, error }) => setTopic(error ? null : data));
+  }, [topicId]);
+
+  if (topic === undefined) {
+    return (
+      <Card>
+        <p style={{ color: COLORS.slate, fontSize: 14, textAlign: "center" }}>Cargando resultado…</p>
+      </Card>
+    );
+  }
+
+  if (!topic) {
+    return (
+      <Card>
+        <EmptyState
+          icon={<Calendar size={28} color={COLORS.slate} />}
+          title="Resultado no disponible"
+          text="Este enlace no es válido, o el asunto todavía no tiene un horario definitivo."
+        />
+      </Card>
+    );
+  }
+
+  const offset = countryOffset(topic.base_country);
+  const start = topic.meeting_start ? new Date(topic.meeting_start) : null;
+  const end = topic.meeting_end ? new Date(topic.meeting_end) : null;
+  const dayLabel = topic.winner_day ? DAYS.find((d) => d.key === topic.winner_day)?.label : null;
+  let timeLabel = null;
+  if (start) {
+    const shifted = new Date(start.getTime() + offset * 60 * 60 * 1000);
+    timeLabel = `${String(shifted.getUTCHours()).padStart(2, "0")}:${String(shifted.getUTCMinutes()).padStart(2, "0")}`;
+  }
+
+  return (
+    <Card>
+      <FieldLabel>{topic.name}</FieldLabel>
+      {topic.description && (
+        <p style={{ margin: "10px 0 0", fontSize: 13.5, color: COLORS.inkSoft, background: "rgba(255,255,255,0.4)", padding: "10px 12px", borderRadius: 10, whiteSpace: "pre-wrap" }}>{topic.description}</p>
+      )}
+
+      {dayLabel && timeLabel ? (
+        <>
+          <div style={{ marginTop: 18, textAlign: "center" }}>
+            <div style={{ fontFamily: "IBM Plex Mono, monospace", fontSize: 12, color: COLORS.slate, marginBottom: 4 }}>Horario acordado</div>
+            <div style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 24, color: COLORS.moss }}>
+              {dayLabel} · {timeLabel}
+            </div>
+            <div style={{ fontSize: 12.5, color: COLORS.slate, marginTop: 4 }}>Hora de {countryLabel(topic.base_country)}{topic.duration_hours > 1 ? ` · dura ${topic.duration_hours} horas` : ""}</div>
+          </div>
+          {start && end && (
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18, flexWrap: "wrap" }}>
+              <button onClick={() => window.open(buildGoogleCalendarUrl(topic.name, start, end), "_blank")} style={primaryButtonStyle}>
+                <CalendarPlus size={15} /> Agregar a Google Calendar
+              </button>
+              <button onClick={() => downloadICS(topic.name, start, end)} style={ghostButtonStyle}>
+                <Download size={15} /> Descargar .ics
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <p style={{ marginTop: 16, color: COLORS.slate, textAlign: "center" }}>Este asunto todavía no tiene un horario definitivo.</p>
+      )}
+    </Card>
+  );
+}
 
 function AdminLogin({ showToast }) {
   const [email, setEmail] = useState("");
@@ -683,6 +882,18 @@ function FormView({ topics, loadingTopics, showToast }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveCountry]);
 
+  // Zona horaria automática (Fase 3): al cargar el asunto, si la persona
+  // todavía no ha tocado el selector de país, se intenta adivinar su país
+  // a partir de la zona horaria que reporta su navegador. Si no se puede
+  // adivinar, o si la persona ya cambió el país manualmente, no se toca.
+  const countryTouchedRef = useRef(false);
+  useEffect(() => {
+    if (countryTouchedRef.current || country) return;
+    const guessed = guessCountryFromBrowser();
+    if (guessed) setCountry(guessed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTopic]);
+
   // Selección por bloques: si el asunto dura más de 1 hora, marcar una celda
   // marca/desmarca el bloque completo de `durationHours` horas consecutivas
   // que empieza en esa celda (recortado para no salirse de la grilla), en vez
@@ -808,7 +1019,10 @@ function FormView({ topics, loadingTopics, showToast }) {
         {/* País: independiente del teléfono, define la zona horaria de referencia de esta respuesta */}
         <div style={{ marginTop: 12 }}>
           <label style={{ display: "block", fontSize: 12, color: COLORS.slate, marginBottom: 5 }}>País (para ajustar tu disponibilidad a la zona horaria correcta)</label>
-          <SelectBox value={effectiveCountry} onChange={setCountry} options={COUNTRIES.map((c) => ({ value: c.code, label: c.label }))} />
+          <SelectBox value={effectiveCountry} onChange={(v) => { countryTouchedRef.current = true; setCountry(v); }} options={COUNTRIES.map((c) => ({ value: c.code, label: c.label }))} />
+          {!countryTouchedRef.current && country && (
+            <p style={{ margin: "5px 0 0", fontSize: 11.5, color: COLORS.slate }}>Detectamos tu país automáticamente según tu navegador — cámbialo si no es correcto.</p>
+          )}
         </div>
 
         {fc.phone !== "hidden" && (
@@ -904,15 +1118,74 @@ function NewTopicModal({ onCreate, onClose }) {
   const [durationHours, setDurationHours] = useState(1);
   const [saving, setSaving] = useState(false);
 
+  // Plantillas reutilizables (Fase 3): guardan país, campos, duración y
+  // descripción para no tener que reconfigurar todo cada vez que se crea
+  // un asunto parecido a uno anterior.
+  const [templates, setTemplates] = useState([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(true);
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [saveAsTemplate, setSaveAsTemplate] = useState(false);
+  const [templateName, setTemplateName] = useState("");
+
+  useEffect(() => {
+    supabase
+      .from("topic_templates")
+      .select("*")
+      .order("created_at", { ascending: true })
+      .then(({ data }) => {
+        setTemplates(data || []);
+        setLoadingTemplates(false);
+      });
+  }, []);
+
+  const applyTemplate = (id) => {
+    setSelectedTemplateId(id);
+    const t = templates.find((x) => x.id === id);
+    if (!t) return;
+    setDescription(t.description || "");
+    setCountry(t.base_country || "CO");
+    const fc = t.fields_config || {};
+    setPhoneMode(fc.phone || "optional");
+    setAgeMode(fc.age || "hidden");
+    setNotesMode(fc.notes || "optional");
+    setDurationHours(t.duration_hours || 1);
+  };
+
+  const deleteSelectedTemplate = async () => {
+    const t = templates.find((x) => x.id === selectedTemplateId);
+    if (!t) return;
+    const confirmed = window.confirm(`¿Eliminar la plantilla "${t.name}"? Esto no afecta a los asuntos ya creados con ella.`);
+    if (!confirmed) return;
+    await supabase.from("topic_templates").delete().eq("id", t.id);
+    setTemplates((prev) => prev.filter((x) => x.id !== t.id));
+    setSelectedTemplateId("");
+  };
+
   const handleCreate = async () => {
     if (!name.trim()) return;
     if (topicMode === "specific_date" && !specificDate) return;
+    if (saveAsTemplate && !templateName.trim()) return;
     setSaving(true);
+    const fields_config = { phone: phoneMode, age: ageMode, notes: notesMode };
+    if (saveAsTemplate && templateName.trim()) {
+      const { data: newTemplate } = await supabase
+        .from("topic_templates")
+        .insert({
+          name: templateName.trim(),
+          description: description.trim() || null,
+          base_country: country,
+          fields_config,
+          duration_hours: Math.max(1, Number(durationHours) || 1),
+        })
+        .select()
+        .single();
+      if (newTemplate) setTemplates((prev) => [...prev, newTemplate]);
+    }
     await onCreate({
       name,
       description,
       base_country: country,
-      fields_config: { phone: phoneMode, age: ageMode, notes: notesMode },
+      fields_config,
       mode: topicMode,
       specific_date: specificDate || null,
       duration_hours: Math.max(1, Number(durationHours) || 1),
@@ -929,6 +1202,25 @@ function NewTopicModal({ onCreate, onClose }) {
         <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Nombre del asunto</div>
         <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej: Semillero de investigación en IA" style={{ ...inputStyle, width: "100%" }} />
       </div>
+
+      {!loadingTemplates && templates.length > 0 && (
+        <div style={{ marginBottom: 12 }}>
+          <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Empezar desde una plantilla (opcional)</div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <SelectBox
+              value={selectedTemplateId}
+              onChange={applyTemplate}
+              options={[{ value: "", label: "Sin plantilla — en blanco" }, ...templates.map((t) => ({ value: t.id, label: t.name }))]}
+            />
+            {selectedTemplateId && (
+              <button type="button" title="Eliminar esta plantilla" onClick={deleteSelectedTemplate} style={{ ...iconButtonStyle, color: COLORS.alert }}>
+                <Trash2 size={15} />
+              </button>
+            )}
+          </div>
+          <p style={{ fontSize: 11.5, color: COLORS.slate, margin: "5px 0 0" }}>Precarga país, campos, duración y descripción; el nombre del asunto y la fecha las escribes tú cada vez.</p>
+        </div>
+      )}
 
       <div style={{ marginBottom: 12 }}>
         <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Descripción del asunto (opcional, se muestra a quien diligencia y se incluye en el reporte final)</div>
@@ -969,8 +1261,20 @@ function NewTopicModal({ onCreate, onClose }) {
       <FieldModeSelector label="Edad" value={ageMode} onChange={setAgeMode} />
       <FieldModeSelector label="Observación" value={notesMode} onChange={setNotesMode} />
 
+      <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 10 }}>
+        <input type="checkbox" checked={saveAsTemplate} onChange={(e) => setSaveAsTemplate(e.target.checked)} style={{ marginTop: 2 }} />
+        <span>Guardar esta configuración (país, campos, duración, descripción) como plantilla reutilizable para futuros asuntos</span>
+      </label>
+      {saveAsTemplate && (
+        <input value={templateName} onChange={(e) => setTemplateName(e.target.value)} placeholder="Nombre de la plantilla (ej: Reunión semanal de equipo)" style={{ ...inputStyle, width: "100%", marginBottom: 12 }} />
+      )}
+
       <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
-        <button onClick={handleCreate} disabled={saving || !name.trim() || (topicMode === "specific_date" && !specificDate)} style={{ ...primaryButtonStyle, opacity: saving || !name.trim() || (topicMode === "specific_date" && !specificDate) ? 0.6 : 1 }}>
+        <button
+          onClick={handleCreate}
+          disabled={saving || !name.trim() || (topicMode === "specific_date" && !specificDate) || (saveAsTemplate && !templateName.trim())}
+          style={{ ...primaryButtonStyle, opacity: saving || !name.trim() || (topicMode === "specific_date" && !specificDate) || (saveAsTemplate && !templateName.trim()) ? 0.6 : 1 }}
+        >
           <Check size={15} /> {saving ? "Creando…" : "Crear asunto"}
         </button>
         <button onClick={onClose} style={ghostButtonStyle}>Cancelar</button>
@@ -1208,6 +1512,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
   const [notifyEmail, setNotifyEmail] = useState("");
   const [savingEmail, setSavingEmail] = useState(false);
   const [liveFlash, setLiveFlash] = useState(false);
+  const [viewMode, setViewMode] = useState("heatmap"); // 'heatmap' | 'calendar' (Fase 3)
 
   const [invitees, setInvitees] = useState([]);
   const [inviteMethod, setInviteMethod] = useState("paste"); // 'single' | 'paste' | 'file'
@@ -1453,6 +1758,84 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     );
   };
 
+  // Exportar reporte en PDF (Fase 4, #5): resumen del asunto, horario
+  // elegido (si ya se cerró), horarios recomendados y lista de participantes.
+  const exportPDF = () => {
+    if (!selectedTopic) return;
+    const doc = new jsPDF();
+    const marginLeft = 14;
+    const pageBottom = 280;
+    let y = 20;
+
+    const ensureSpace = (needed = 6) => {
+      if (y + needed > pageBottom) {
+        doc.addPage();
+        y = 20;
+      }
+    };
+
+    doc.setFontSize(16);
+    doc.text(selectedTopic.name, marginLeft, y);
+    y += 8;
+
+    if (selectedTopic.description) {
+      doc.setFontSize(10);
+      doc.setTextColor(74, 84, 112);
+      const lines = doc.splitTextToSize(selectedTopic.description, 180);
+      doc.text(lines, marginLeft, y);
+      y += lines.length * 5 + 4;
+      doc.setTextColor(30, 42, 68);
+    }
+
+    doc.setFontSize(11);
+    doc.text(`Zona horaria base: ${countryLabel(selectedTopic.base_country)} (UTC${baseOffset >= 0 ? "+" : ""}${baseOffset})`, marginLeft, y);
+    y += 6;
+    if (durationHours > 1) {
+      doc.text(`Duración por bloque: ${durationHours} horas`, marginLeft, y);
+      y += 6;
+    }
+    doc.text(`Respuestas registradas: ${total}`, marginLeft, y);
+    y += 8;
+
+    if (selectedTopic.status === "closed" && selectedTopic.winner_day) {
+      const dayLabel = DAYS.find((d) => d.key === selectedTopic.winner_day)?.label;
+      doc.setFontSize(13);
+      doc.text(`Horario elegido: ${dayLabel} · ${HOURS[selectedTopic.winner_hour_idx] || ""}`, marginLeft, y);
+      y += 10;
+    }
+
+    ensureSpace(10);
+    doc.setFontSize(12);
+    doc.text("Horarios recomendados:", marginLeft, y);
+    y += 6;
+    doc.setFontSize(10);
+    if (rankedWindows.length === 0) {
+      doc.text("No hay suficientes datos para recomendar un horario.", marginLeft + 2, y);
+      y += 6;
+    } else {
+      rankedWindows.slice(0, 5).forEach((r, i) => {
+        ensureSpace();
+        const dayLabel = DAYS.find((d) => d.key === r.day)?.label;
+        doc.text(`${i + 1}. ${dayLabel} · ${HOURS[r.hourIdx]} — ${r.count}/${total} (${total > 0 ? Math.round(r.pct * 100) : 0}%)`, marginLeft + 2, y);
+        y += 6;
+      });
+    }
+
+    y += 4;
+    ensureSpace(10);
+    doc.setFontSize(12);
+    doc.text(`Participantes (${total}):`, marginLeft, y);
+    y += 6;
+    doc.setFontSize(9);
+    responses.forEach((r) => {
+      ensureSpace(5);
+      doc.text(`- ${r.name} — ${r.email}${r.phone ? " · " + r.phone : ""}`, marginLeft + 2, y);
+      y += 5;
+    });
+
+    doc.save(`${selectedTopic.name.replace(/\s+/g, "_")}_reporte.pdf`);
+  };
+
   // --- invitados ---
   const addSingleInvitee = async () => {
     if (!/\S+@\S+\.\S+/.test(inviteeEmail)) {
@@ -1574,6 +1957,19 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     }
   };
 
+  // Enlace público de solo lectura del resultado (Fase 4, #8). No requiere
+  // login; muestra únicamente el horario elegido, sin datos de participantes
+  // (ver la vista pública "public_topic_results" y PublicResultView).
+  const copyResultLink = async (id) => {
+    const url = `${window.location.origin}${window.location.pathname}?result=${id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast("Enlace del resultado copiado al portapapeles.");
+    } catch {
+      showToast(`No se pudo copiar automáticamente. Aquí está el enlace: ${url}`, "error");
+    }
+  };
+
   if (subView === "history") {
     return <HistoryView onBack={() => setSubView("topic")} />;
   }
@@ -1632,6 +2028,12 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             )}
             {selectedTopic && total > 0 && (
               <button onClick={exportCSV} style={ghostButtonStyle}><Download size={15} /> Exportar CSV</button>
+            )}
+            {selectedTopic && total > 0 && (
+              <button onClick={exportPDF} style={ghostButtonStyle}><Download size={15} /> Exportar PDF</button>
+            )}
+            {selectedTopic && selectedTopic.status === "closed" && selectedTopic.winner_day && (
+              <button onClick={() => copyResultLink(selectedTopic.id)} style={ghostButtonStyle}><Copy size={15} /> Compartir resultado</button>
             )}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -1776,11 +2178,20 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 20 }}>
             <Card>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-                <FieldLabel noMargin>Mapa de calor de disponibilidad</FieldLabel>
-                <Legend />
+                <FieldLabel noMargin>{viewMode === "calendar" ? "Vista de calendario" : "Mapa de calor de disponibilidad"}</FieldLabel>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <button onClick={() => setViewMode(viewMode === "heatmap" ? "calendar" : "heatmap")} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
+                    <Calendar size={13} /> {viewMode === "heatmap" ? "Ver como calendario" : "Ver como mapa de calor"}
+                  </button>
+                  <Legend />
+                </div>
               </div>
               <div style={{ marginTop: 14 }}>
-                <AvailabilityGrid days={daysForGrid} mode="heatmap" counts={counts} total={total} selectedSlot={selectedSlot} onSelectSlot={(day, hourIdx) => setSelectedSlot({ day, hourIdx })} highlightSlots={highlightSlots} />
+                {viewMode === "calendar" ? (
+                  <CalendarGridView days={daysForGrid} counts={counts} total={total} best={best} durationHours={durationHours} selectedSlot={selectedSlot} onSelectSlot={(day, hourIdx) => setSelectedSlot({ day, hourIdx })} />
+                ) : (
+                  <AvailabilityGrid days={daysForGrid} mode="heatmap" counts={counts} total={total} selectedSlot={selectedSlot} onSelectSlot={(day, hourIdx) => setSelectedSlot({ day, hourIdx })} highlightSlots={highlightSlots} />
+                )}
               </div>
               {highlightId && (
                 <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: COLORS.inkSoft }}>
@@ -1907,6 +2318,71 @@ function bucketColor(pct) {
   if (pct < 0.45) return { bg: "rgba(201,134,43,0.75)", fg: "#fff" };
   if (pct < 0.7) return { bg: "rgba(78,160,133,0.8)", fg: "#fff" };
   return { bg: "rgba(47,125,100,0.9)", fg: "#fff" };
+}
+
+/* ---------------------------- vista de calendario (Fase 3) ---------------------------- */
+// Alternativa visual al mapa de calor: en vez de una tabla con porcentajes,
+// se ve más como un calendario semanal (días en columnas, horas en filas
+// continuas), con el mejor bloque marcado con una estrella. Usa los mismos
+// datos (counts/total) que el mapa de calor, solo cambia la presentación.
+function CalendarGridView({ days, counts, total, best, durationHours, selectedSlot, onSelectSlot }) {
+  const gridDays = days || DAYS;
+  return (
+    <div style={{ overflowX: "auto", borderRadius: 16, border: "1px solid rgba(255,255,255,0.5)", background: "rgba(255,255,255,0.25)" }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: `70px repeat(${gridDays.length}, minmax(84px, 1fr))`,
+          minWidth: gridDays.length <= 1 ? 220 : 560,
+        }}
+      >
+        <div />
+        {gridDays.map((d) => (
+          <div key={d.key} style={{ textAlign: "center", fontFamily: "IBM Plex Mono, monospace", fontSize: 12, fontWeight: 600, color: COLORS.inkSoft, padding: "8px 4px", borderBottom: "1px solid rgba(255,255,255,0.5)" }}>
+            {d.short}
+          </div>
+        ))}
+        {HOURS.map((hourLabel, hourIdx) => (
+          <Fragment key={hourIdx}>
+            <div style={{ fontFamily: "IBM Plex Mono, monospace", fontSize: 10.5, color: COLORS.slate, padding: "4px 6px", borderRight: "1px solid rgba(255,255,255,0.5)", display: "flex", alignItems: "center" }}>
+              {hourLabel.split(" - ")[0]}
+            </div>
+            {gridDays.map((d) => {
+              const cnt = (counts[d.key] || [])[hourIdx] || 0;
+              const pct = total > 0 ? cnt / total : 0;
+              const { bg, fg } = bucketColor(pct);
+              const isBest = best && best.day === d.key && hourIdx >= best.hourIdx && hourIdx < best.hourIdx + durationHours;
+              const isSelected = selectedSlot && selectedSlot.day === d.key && selectedSlot.hourIdx === hourIdx;
+              return (
+                <div
+                  key={`${d.key}-${hourIdx}`}
+                  onClick={() => onSelectSlot(d.key, hourIdx)}
+                  title={`${cnt}/${total} disponibles (${Math.round(pct * 100)}%)`}
+                  style={{
+                    background: bg,
+                    color: fg,
+                    minHeight: 32,
+                    borderBottom: "1px solid rgba(255,255,255,0.25)",
+                    borderLeft: "1px solid rgba(255,255,255,0.25)",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    position: "relative",
+                    outline: isSelected ? `2px solid ${COLORS.ink}` : "none",
+                    outlineOffset: isSelected ? -2 : 0,
+                  }}
+                >
+                  {isBest && <Star size={11} color="#fff" fill="#fff" style={{ position: "absolute", top: 3, right: 3 }} />}
+                  <span style={{ fontFamily: "IBM Plex Mono, monospace", fontSize: 10.5, fontWeight: 600 }}>{Math.round(pct * 100)}%</span>
+                </div>
+              );
+            })}
+          </Fragment>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function AvailabilityGrid({ days, mode, selected, onToggleCell, onToggleColumn, onToggleRow, counts, total, selectedSlot, onSelectSlot, highlightSlots }) {

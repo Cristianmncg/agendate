@@ -313,3 +313,76 @@ begin
     );
   end if;
 end $$;
+
+-- =========================================================
+-- FASE 3 — Plantillas de asuntos reutilizables
+--
+-- Guardan país base, campos configurables, duración y descripción para
+-- poder reutilizarlos al crear un asunto nuevo parecido a uno anterior.
+-- No guardan nombre del asunto final ni fecha específica: eso se llena
+-- cada vez al crear el asunto.
+-- =========================================================
+create table if not exists topic_templates (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  description text,
+  base_country text not null default 'CO',
+  fields_config jsonb not null default '{"phone":"optional","age":"hidden","notes":"optional"}',
+  duration_hours int not null default 1 check (duration_hours >= 1 and duration_hours <= 12),
+  created_at timestamptz not null default now()
+);
+
+alter table topic_templates enable row level security;
+
+drop policy if exists "admin puede leer plantillas" on topic_templates;
+create policy "admin puede leer plantillas"
+  on topic_templates for select
+  to authenticated
+  using (true);
+
+drop policy if exists "admin puede crear plantillas" on topic_templates;
+create policy "admin puede crear plantillas"
+  on topic_templates for insert
+  to authenticated
+  with check (true);
+
+drop policy if exists "admin puede borrar plantillas" on topic_templates;
+create policy "admin puede borrar plantillas"
+  on topic_templates for delete
+  to authenticated
+  using (true);
+
+grant select, insert, delete on table topic_templates to authenticated;
+
+-- =========================================================
+-- FASE 4 — Enlace público de solo lectura del resultado (#8)
+--
+-- Esta vista expone SOLO lo necesario para mostrar el horario acordado
+-- de un asunto ya cerrado (nombre, descripción, horario, duración, país
+-- base) — nunca nombres, correos, teléfonos ni ninguna otra respuesta de
+-- los participantes. Se le da acceso de lectura a "anon" (público, sin
+-- login) únicamente sobre esta vista, no sobre la tabla "topics" completa.
+--
+-- Nota técnica: en Postgres, una vista se ejecuta por defecto con los
+-- permisos de quien la creó (aquí, tu usuario de la consola SQL), así que
+-- puede leer la tabla "topics" completa aunque las políticas RLS de esa
+-- tabla no dejarían al rol "anon" leer asuntos cerrados directamente. La
+-- vista actúa como una "ventana" controlada: solo deja pasar las columnas
+-- que se listan abajo, para las filas que ya tienen un horario definitivo.
+-- =========================================================
+create or replace view public_topic_results as
+select
+  id,
+  name,
+  description,
+  status,
+  base_country,
+  duration_hours,
+  winner_day,
+  winner_hour_idx,
+  meeting_start,
+  meeting_end
+from topics
+where status = 'closed' and winner_day is not null;
+
+grant select on public_topic_results to anon;
