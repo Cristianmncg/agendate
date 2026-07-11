@@ -12,9 +12,16 @@
 //   TURNSTILE_SECRET_KEY  -> Secret Key de Cloudflare Turnstile
 //   RESEND_API_KEY        -> ya la tienes de close-topic-email
 //   NOTIFY_FROM           -> ya la tienes de close-topic-email
+//
+// Actualización: ahora valida también que, si el asunto está en
+// modo "fecha específica", los bloques marcados correspondan al
+// día de la semana de esa fecha (incluye Domingo, clave "D").
 // =========================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+// Domingo=0 ... Sábado=6, igual que Date.prototype.getDay()
+const DOW_KEY_BY_INDEX = ["D", "L", "M", "X", "J", "V", "S"];
 
 function corsHeaders() {
   return {
@@ -36,6 +43,12 @@ async function verifyTurnstile(token: string, remoteIp: string | null) {
   });
   const data = await res.json();
   return !!data.success;
+}
+
+// Dado un string de fecha 'YYYY-MM-DD', devuelve la clave de día ("D".."S")
+function dayKeyForDate(dateStr: string) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  return DOW_KEY_BY_INDEX[d.getDay()];
 }
 
 Deno.serve(async (req) => {
@@ -63,7 +76,11 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl!, serviceKey!);
 
     // Solo se permite responder a asuntos abiertos
-    const { data: topic, error: topicErr } = await supabase.from("topics").select("id, name, status, fields_config").eq("id", topic_id).single();
+    const { data: topic, error: topicErr } = await supabase
+      .from("topics")
+      .select("id, name, status, fields_config, mode, specific_date")
+      .eq("id", topic_id)
+      .single();
     if (topicErr || !topic) {
       return new Response(JSON.stringify({ error: "El asunto no existe." }), { status: 404, headers: corsHeaders() });
     }
@@ -81,6 +98,16 @@ Deno.serve(async (req) => {
     }
     if (fc.notes === "required" && !notes) {
       return new Response(JSON.stringify({ error: "La observación es obligatoria para este asunto." }), { status: 400, headers: corsHeaders() });
+    }
+
+    // Si el asunto es de fecha específica, todos los bloques deben caer en el
+    // día de la semana que corresponde a esa fecha (anti-manipulación del formulario)
+    if (topic.mode === "specific_date" && topic.specific_date) {
+      const expectedDay = dayKeyForDate(topic.specific_date);
+      const invalid = slots.some((s: string) => s.split("_")[0] !== expectedDay);
+      if (invalid) {
+        return new Response(JSON.stringify({ error: "Los bloques marcados no corresponden al día de este asunto." }), { status: 400, headers: corsHeaders() });
+      }
     }
 
     const { data: inserted, error: insertErr } = await supabase

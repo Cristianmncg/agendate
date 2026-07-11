@@ -16,6 +16,11 @@ create table if not exists topics (
   base_country text not null default 'CO',
   -- modo de cada campo opcional: 'hidden' | 'optional' | 'required'
   fields_config jsonb not null default '{"phone":"optional","age":"hidden","notes":"optional"}',
+  -- modo del asunto: semana genérica sin fecha real, o una fecha calendario concreta
+  mode text not null default 'weekly' check (mode in ('weekly', 'specific_date')),
+  specific_date date,
+  -- duración de cada bloque de reunión, en horas continuas (1 = comportamiento anterior)
+  duration_hours int not null default 1 check (duration_hours >= 1 and duration_hours <= 12),
   created_at timestamptz not null default now(),
   closed_at timestamptz
 );
@@ -47,6 +52,9 @@ create table if not exists invitees (
   topic_id uuid not null references topics(id) on delete cascade,
   name text,
   email text not null,
+  -- si es true, este invitado es indispensable: un horario que no le sirva
+  -- se descarta (o se marca con advertencia) al calcular/cerrar el asunto
+  is_required boolean not null default false,
   created_at timestamptz not null default now(),
   unique (topic_id, email)
 );
@@ -145,7 +153,7 @@ create policy "admin puede actualizar settings"
   to authenticated
   using (true);
 
--- invitees: solo el admin autenticado puede leer/crear/borrar
+-- invitees: solo el admin autenticado puede leer/crear/borrar/actualizar
 drop policy if exists "admin puede leer invitados" on invitees;
 create policy "admin puede leer invitados"
   on invitees for select
@@ -164,6 +172,12 @@ create policy "admin puede borrar invitados"
   to authenticated
   using (true);
 
+drop policy if exists "admin puede actualizar invitados" on invitees;
+create policy "admin puede actualizar invitados"
+  on invitees for update
+  to authenticated
+  using (true);
+
 -- Fila inicial de configuración (cambia el correo tras crear tu usuario admin)
 insert into admin_settings (id, notify_email)
 values (1, 'tu-correo@ejemplo.com')
@@ -171,8 +185,8 @@ on conflict (id) do nothing;
 
 -- =========================================================
 -- MIGRACIÓN — corre esto si tu base de datos YA existía antes
--- de agregar la columna de observaciones (no hace daño
--- correrlo aunque la tabla sea nueva).
+-- de agregar las columnas nuevas (no hace daño correrlo aunque
+-- la tabla sea nueva).
 -- =========================================================
 alter table responses add column if not exists notes text;
 alter table responses add column if not exists phone text;
@@ -181,6 +195,28 @@ alter table responses add column if not exists age int;
 alter table responses add column if not exists accepted_terms boolean not null default false;
 alter table topics add column if not exists base_country text not null default 'CO';
 alter table topics add column if not exists fields_config jsonb not null default '{"phone":"optional","age":"hidden","notes":"optional"}';
+
+-- Nuevas columnas de esta actualización:
+alter table topics add column if not exists mode text not null default 'weekly';
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'topics_mode_check'
+  ) then
+    alter table topics add constraint topics_mode_check check (mode in ('weekly', 'specific_date'));
+  end if;
+end $$;
+alter table topics add column if not exists specific_date date;
+alter table topics add column if not exists duration_hours int not null default 1;
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'topics_duration_hours_check'
+  ) then
+    alter table topics add constraint topics_duration_hours_check check (duration_hours >= 1 and duration_hours <= 12);
+  end if;
+end $$;
+alter table invitees add column if not exists is_required boolean not null default false;
 
 -- Habilitar Realtime en la tabla responses (para que el panel
 -- admin se actualice solo cuando llega una respuesta nueva).
@@ -197,7 +233,7 @@ begin
 end $$;
 
 -- Permisos para la nueva tabla de invitados
-grant select, insert, delete on table invitees to authenticated;
+grant select, insert, update, delete on table invitees to authenticated;
 
 -- =========================================================
 -- ANTI-SPAM: a partir de ahora, el formulario público ya NO

@@ -29,6 +29,8 @@ import {
   ClipboardList,
   ShieldCheck,
   ArrowLeft,
+  Star,
+  Wand2,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { supabase, FUNCTIONS_URL, SUPABASE_ANON_KEY } from "./lib/supabaseClient";
@@ -51,6 +53,7 @@ const COLORS = {
   glassInput: "rgba(255,255,255,0.55)",
 };
 
+// Domingo agregado al final (misma clave "D" usada en el backend)
 const DAYS = [
   { key: "L", label: "Lunes", short: "Lun" },
   { key: "M", label: "Martes", short: "Mar" },
@@ -58,7 +61,11 @@ const DAYS = [
   { key: "J", label: "Jueves", short: "Jue" },
   { key: "V", label: "Viernes", short: "Vie" },
   { key: "S", label: "Sábado", short: "Sáb" },
+  { key: "D", label: "Domingo", short: "Dom" },
 ];
+
+// Domingo=0 ... Sábado=6, igual que Date.prototype.getDay()
+const DOW_KEY_BY_INDEX = ["D", "L", "M", "X", "J", "V", "S"];
 
 const START_HOUR = 6;
 const END_HOUR = 23; // el último bloque es 22h-23h
@@ -66,6 +73,24 @@ const END_HOUR = 23; // el último bloque es 22h-23h
 const HOURS = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => `${START_HOUR + i}h - ${START_HOUR + i + 1}h`);
 
 const slotKey = (day, hourIdx) => `${day}_${hourIdx}`;
+
+// Día de la semana (clave "D".."S") que corresponde a una fecha 'YYYY-MM-DD'
+function dayKeyForDate(dateStr) {
+  if (!dateStr) return null;
+  const d = new Date(`${dateStr}T00:00:00`);
+  return DOW_KEY_BY_INDEX[d.getDay()];
+}
+
+// Días efectivos a mostrar en la grilla según el modo del asunto:
+// en modo "fecha específica" solo se habilita/ilumina el día que
+// corresponde a esa fecha; en modo semanal se muestran todos.
+function effectiveDays(topic) {
+  if (topic?.mode === "specific_date" && topic?.specific_date) {
+    const key = dayKeyForDate(topic.specific_date);
+    return DAYS.filter((d) => d.key === key);
+  }
+  return DAYS;
+}
 
 const COUNTRIES = [
   //--- América ---
@@ -182,7 +207,7 @@ Esta plantilla es una guía general y no constituye asesoría legal certificada.
 
 9. Al marcar la casilla de aceptación, confirmas que leíste esta información y autorizas el tratamiento de tus datos para la finalidad aquí descrita.`;
 
-const DOW_MAP = { L: 1, M: 2, X: 3, J: 4, V: 5, S: 6 };
+const DOW_MAP = { L: 1, M: 2, X: 3, J: 4, V: 5, S: 6, D: 0 };
 
 function nextOccurrence(dayKey, hourIdx) {
   const targetDow = DOW_MAP[dayKey];
@@ -196,6 +221,21 @@ function nextOccurrence(dayKey, hourIdx) {
   }
   const end = new Date(d.getTime() + 60 * 60 * 1000);
   return { start: d, end };
+}
+
+// Igual que nextOccurrence, pero respeta el modo del asunto: si es de
+// fecha específica, usa esa fecha calendario real en vez de "el próximo
+// día de la semana que coincida"; y permite una duración distinta a 1h.
+function meetingOccurrence(topic, dayKey, hourIdx, durationHours = 1) {
+  let start;
+  if (topic?.mode === "specific_date" && topic?.specific_date) {
+    start = new Date(`${topic.specific_date}T00:00:00`);
+    start.setHours(START_HOUR + hourIdx, 0, 0, 0);
+  } else {
+    start = nextOccurrence(dayKey, hourIdx).start;
+  }
+  const end = new Date(start.getTime() + durationHours * 60 * 60 * 1000);
+  return { start, end };
 }
 
 function fmtICSDate(d) {
@@ -317,12 +357,20 @@ export default function App() {
   }, [loadTopics, isAdmin]);
 
   const createTopic = useCallback(
-    async ({ name, base_country, fields_config }) => {
+    async ({ name, base_country, fields_config, mode, specific_date, duration_hours }) => {
       const trimmed = name.trim();
       if (!trimmed) return null;
       const { data, error } = await supabase
         .from("topics")
-        .insert({ name: trimmed, status: "open", base_country, fields_config })
+        .insert({
+          name: trimmed,
+          status: "open",
+          base_country,
+          fields_config,
+          mode: mode || "weekly",
+          specific_date: mode === "specific_date" ? specific_date : null,
+          duration_hours: duration_hours || 1,
+        })
         .select()
         .single();
       if (error) {
@@ -366,14 +414,18 @@ export default function App() {
   );
 
   const closeTopic = useCallback(
-    async (topic, notifyEmails = []) => {
+    async (topic, notifyEmails = [], manualPick = null) => {
       showToast("Cerrando asunto y enviando el correo…");
       try {
         const { data: { session: currentSession } } = await supabase.auth.getSession();
         const res = await fetch(`${FUNCTIONS_URL}/close-topic-email`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${currentSession?.access_token}` },
-          body: JSON.stringify({ topic_id: topic.id, notify_emails: notifyEmails }),
+          body: JSON.stringify({
+            topic_id: topic.id,
+            notify_emails: notifyEmails,
+            ...(manualPick ? { selected_day: manualPick.day, selected_hour_start: manualPick.hourIdx } : {}),
+          }),
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Error desconocido");
@@ -584,6 +636,8 @@ function FormView({ topics, loadingTopics, showToast }) {
   const selectedTopic = topics.find((t) => t.id === topicId);
   const fc = selectedTopic?.fields_config || { phone: "optional", age: "hidden", notes: "optional" };
   const effectiveCountry = country || selectedTopic?.base_country || "CO";
+  const daysForGrid = useMemo(() => effectiveDays(selectedTopic), [selectedTopic]);
+  const durationHours = Math.max(1, Number(selectedTopic?.duration_hours) || 1);
 
   const toggleSlot = (day, hourIdx) => {
     const key = slotKey(day, hourIdx);
@@ -607,7 +661,7 @@ function FormView({ topics, loadingTopics, showToast }) {
 
   const toggleRow = (hourIdx) => {
     setSlots((prev) => {
-      const keys = DAYS.map((d) => slotKey(d.key, hourIdx));
+      const keys = daysForGrid.map((d) => slotKey(d.key, hourIdx));
       const allOn = keys.every((k) => prev.has(k));
       const next = new Set(prev);
       keys.forEach((k) => (allOn ? next.delete(k) : next.add(k)));
@@ -677,6 +731,14 @@ function FormView({ topics, loadingTopics, showToast }) {
         <FieldLabel>Asunto de la reunión</FieldLabel>
         <p style={{ margin: "0 0 10px", fontSize: 13, color: COLORS.inkSoft }}>Elige el tema por el cual te están consultando disponibilidad.</p>
         <SelectBox value={topicId} onChange={setTopicId} disabled={loadingTopics} placeholder={loadingTopics ? "Cargando asuntos…" : "Selecciona un asunto"} options={topics.map((t) => ({ value: t.id, label: t.name }))} />
+        {selectedTopic?.mode === "specific_date" && selectedTopic?.specific_date && (
+          <p style={{ margin: "10px 0 0", fontSize: 12.5, color: COLORS.moss, display: "flex", alignItems: "center", gap: 6 }}>
+            <Calendar size={13} /> Este asunto es para una fecha específica: {new Date(`${selectedTopic.specific_date}T00:00:00`).toLocaleDateString("es-CO", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}. Por eso solo se habilita ese día en la grilla.
+          </p>
+        )}
+        {durationHours > 1 && (
+          <p style={{ margin: "6px 0 0", fontSize: 12.5, color: COLORS.inkSoft }}>Cada reunión dura {durationHours} horas seguidas. Marca todas las horas en las que estarías disponible; el sistema arma bloques de {durationHours}h con esa información.</p>
+        )}
       </Card>
 
       <Card>
@@ -714,7 +776,7 @@ function FormView({ topics, loadingTopics, showToast }) {
       <Card>
         <FieldLabel>Marca los días y horas en que podrías reunirte</FieldLabel>
         <p style={{ margin: "0 0 14px", fontSize: 13, color: COLORS.inkSoft }}>Clic en una celda para marcarla. Clic en un día o una hora para marcar toda la columna o fila.</p>
-        <AvailabilityGrid selected={slots} onToggleCell={toggleSlot} onToggleColumn={toggleColumn} onToggleRow={toggleRow} mode="edit" />
+        <AvailabilityGrid days={daysForGrid} selected={slots} onToggleCell={toggleSlot} onToggleColumn={toggleColumn} onToggleRow={toggleRow} mode="edit" />
 
         <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 16, fontSize: 12.8, color: COLORS.inkSoft }}>
           <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} style={{ marginTop: 2 }} />
@@ -766,12 +828,23 @@ function NewTopicModal({ onCreate, onClose }) {
   const [phoneMode, setPhoneMode] = useState("optional");
   const [ageMode, setAgeMode] = useState("hidden");
   const [notesMode, setNotesMode] = useState("optional");
+  const [topicMode, setTopicMode] = useState("weekly"); // 'weekly' | 'specific_date'
+  const [specificDate, setSpecificDate] = useState("");
+  const [durationHours, setDurationHours] = useState(1);
   const [saving, setSaving] = useState(false);
 
   const handleCreate = async () => {
     if (!name.trim()) return;
+    if (topicMode === "specific_date" && !specificDate) return;
     setSaving(true);
-    await onCreate({ name, base_country: country, fields_config: { phone: phoneMode, age: ageMode, notes: notesMode } });
+    await onCreate({
+      name,
+      base_country: country,
+      fields_config: { phone: phoneMode, age: ageMode, notes: notesMode },
+      mode: topicMode,
+      specific_date: specificDate || null,
+      duration_hours: Math.max(1, Number(durationHours) || 1),
+    });
     setSaving(false);
   };
 
@@ -790,12 +863,37 @@ function NewTopicModal({ onCreate, onClose }) {
         <SelectBox value={country} onChange={setCountry} options={COUNTRIES.map((c) => ({ value: c.code, label: c.label }))} />
       </div>
 
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Modo del asunto</div>
+        <div style={{ display: "flex", gap: 6 }}>
+          <button onClick={() => setTopicMode("weekly")} style={{ flex: 1, padding: "8px 10px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12.5, fontWeight: 600, cursor: "pointer", background: topicMode === "weekly" ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "rgba(255,255,255,0.4)", color: topicMode === "weekly" ? "#fff" : COLORS.ink }}>
+            Semana genérica
+          </button>
+          <button onClick={() => setTopicMode("specific_date")} style={{ flex: 1, padding: "8px 10px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12.5, fontWeight: 600, cursor: "pointer", background: topicMode === "specific_date" ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "rgba(255,255,255,0.4)", color: topicMode === "specific_date" ? "#fff" : COLORS.ink }}>
+            Fecha específica
+          </button>
+        </div>
+        <p style={{ fontSize: 11.5, color: COLORS.slate, margin: "6px 0 0" }}>
+          {topicMode === "weekly"
+            ? "Se muestra una semana sin fecha real (Lunes a Domingo); sirve para encontrar un horario recurrente."
+            : "El formulario solo habilitará el día de la semana que corresponda a la fecha elegida."}
+        </p>
+        {topicMode === "specific_date" && (
+          <input type="date" value={specificDate} onChange={(e) => setSpecificDate(e.target.value)} style={{ ...inputStyle, width: "100%", marginTop: 8 }} />
+        )}
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Duración de cada reunión (horas continuas)</div>
+        <input type="number" min={1} max={12} value={durationHours} onChange={(e) => setDurationHours(e.target.value.replace(/\D/g, ""))} style={{ ...inputStyle, maxWidth: 100 }} />
+      </div>
+
       <FieldModeSelector label="Teléfono + país" value={phoneMode} onChange={setPhoneMode} />
       <FieldModeSelector label="Edad" value={ageMode} onChange={setAgeMode} />
       <FieldModeSelector label="Observación" value={notesMode} onChange={setNotesMode} />
 
       <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
-        <button onClick={handleCreate} disabled={saving || !name.trim()} style={{ ...primaryButtonStyle, opacity: saving || !name.trim() ? 0.6 : 1 }}>
+        <button onClick={handleCreate} disabled={saving || !name.trim() || (topicMode === "specific_date" && !specificDate)} style={{ ...primaryButtonStyle, opacity: saving || !name.trim() || (topicMode === "specific_date" && !specificDate) ? 0.6 : 1 }}>
           <Check size={15} /> {saving ? "Creando…" : "Crear asunto"}
         </button>
         <button onClick={onClose} style={ghostButtonStyle}>Cancelar</button>
@@ -806,10 +904,14 @@ function NewTopicModal({ onCreate, onClose }) {
 
 /* ---------------------------- modal: cerrar asunto ---------------------------- */
 
-function CloseTopicModal({ topic, responses, onConfirm, onClose }) {
+function CloseTopicModal({ topic, responses, rankedWindows, durationHours, onConfirm, onClose }) {
   const [mode, setMode] = useState("none");
   const [selected, setSelected] = useState(() => new Set());
   const [closing, setClosing] = useState(false);
+  const [pickMode, setPickMode] = useState("suggested"); // 'suggested' | 'custom'
+  const [suggestedIdx, setSuggestedIdx] = useState(0);
+  const [customDay, setCustomDay] = useState(effectiveDays(topic)[0]?.key || "L");
+  const [customHourIdx, setCustomHourIdx] = useState(0);
 
   const toggle = (email) => {
     setSelected((prev) => {
@@ -820,12 +922,17 @@ function CloseTopicModal({ topic, responses, onConfirm, onClose }) {
     });
   };
 
+  const daysForGrid = effectiveDays(topic);
+  const chosenWindow =
+    pickMode === "suggested" ? rankedWindows[suggestedIdx] : { day: customDay, hourIdx: customHourIdx };
+
   const handleConfirm = async () => {
     setClosing(true);
     let notifyEmails = [];
     if (mode === "all") notifyEmails = Array.from(new Set(responses.map((r) => r.email)));
     else if (mode === "selected") notifyEmails = Array.from(selected);
-    await onConfirm(notifyEmails);
+    const manualPick = chosenWindow ? { day: chosenWindow.day, hourIdx: chosenWindow.hourIdx } : null;
+    await onConfirm(notifyEmails, manualPick);
     setClosing(false);
   };
 
@@ -833,8 +940,46 @@ function CloseTopicModal({ topic, responses, onConfirm, onClose }) {
     <ModalOverlay onClose={onClose}>
       <FieldLabel>Cerrar "{topic.name}"</FieldLabel>
       <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 14px" }}>
-        Se calculará el mejor horario y se enviará un reporte a tu correo de notificaciones. El formulario público dejará de aceptar respuestas.
+        Elige el horario final: puedes aceptar la mejor recomendación del sistema o escoger otro bloque manualmente. Se enviará un reporte a tu correo de notificaciones y el formulario público dejará de aceptar respuestas.
       </p>
+
+      <div style={{ marginBottom: 14 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6, fontWeight: 600 }}>Horario final</div>
+
+        <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+          <button onClick={() => setPickMode("suggested")} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "7px 8px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: pickMode === "suggested" ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "rgba(255,255,255,0.4)", color: pickMode === "suggested" ? "#fff" : COLORS.ink }}>
+            <Sparkles size={13} /> Sugerido por el sistema
+          </button>
+          <button onClick={() => setPickMode("custom")} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "7px 8px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: pickMode === "custom" ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "rgba(255,255,255,0.4)", color: pickMode === "custom" ? "#fff" : COLORS.ink }}>
+            <Wand2 size={13} /> Elegir otro manualmente
+          </button>
+        </div>
+
+        {pickMode === "suggested" && (
+          rankedWindows.length > 0 ? (
+            <div style={{ display: "grid", gap: 6 }}>
+              {rankedWindows.slice(0, 5).map((w, i) => (
+                <label key={`${w.day}_${w.hourIdx}`} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "6px 8px", borderRadius: 8, background: suggestedIdx === i ? "rgba(220,240,230,0.6)" : "transparent" }}>
+                  <input type="radio" checked={suggestedIdx === i} onChange={() => setSuggestedIdx(i)} />
+                  {i === 0 && <Star size={13} color={COLORS.ochre} />}
+                  {DAYS.find((d) => d.key === w.day)?.label} · {HOURS[w.hourIdx]}{durationHours > 1 ? ` (${durationHours}h)` : ""} — {w.count}/{responses.length} disponibles
+                  {w.blockedBy?.length > 0 && <span style={{ color: COLORS.alert }}> · no le sirve a {w.blockedBy.join(", ")}</span>}
+                  {w.missingRequired?.length > 0 && <span style={{ color: COLORS.ochre }}> · falta responder: {w.missingRequired.join(", ")}</span>}
+                </label>
+              ))}
+            </div>
+          ) : (
+            <p style={{ fontSize: 12.5, color: COLORS.slate }}>Todavía no hay suficientes respuestas para recomendar un horario.</p>
+          )
+        )}
+
+        {pickMode === "custom" && (
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <SelectBox value={customDay} onChange={setCustomDay} options={daysForGrid.map((d) => ({ value: d.key, label: d.label }))} />
+            <SelectBox value={String(customHourIdx)} onChange={(v) => setCustomHourIdx(Number(v))} options={HOURS.map((h, i) => ({ value: String(i), label: h }))} />
+          </div>
+        )}
+      </div>
 
       <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
         <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5 }}>
@@ -990,6 +1135,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
   const [inviteesText, setInviteesText] = useState("");
   const [inviteeName, setInviteeName] = useState("");
   const [inviteeEmail, setInviteeEmail] = useState("");
+  const [inviteeRequired, setInviteeRequired] = useState(false);
   const [addingInvitees, setAddingInvitees] = useState(false);
   const [sendingReminders, setSendingReminders] = useState(false);
   const fileInputRef = useRef(null);
@@ -1045,6 +1191,9 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
 
   const selectedTopic = topics.find((t) => t.id === topicId);
   const baseOffset = countryOffset(selectedTopic?.base_country || "CO");
+  const daysForGrid = useMemo(() => effectiveDays(selectedTopic), [selectedTopic]);
+  const durationHours = Math.max(1, Number(selectedTopic?.duration_hours) || 1);
+  const maxStartIdx = HOURS.length - durationHours;
 
   // Ajustar cada respuesta a la zona horaria base del asunto
   const shiftedResponses = useMemo(() => {
@@ -1068,7 +1217,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
 
   const counts = useMemo(() => {
     const c = {};
-    DAYS.forEach((d) => (c[d.key] = HOURS.map(() => 0)));
+    daysForGrid.forEach((d) => (c[d.key] = HOURS.map(() => 0)));
     shiftedResponses.forEach((r) => {
       r.shiftedSlots.forEach((s) => {
         const [day, idx] = s.split("_");
@@ -1076,24 +1225,52 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
       });
     });
     return c;
-  }, [shiftedResponses]);
+  }, [shiftedResponses, daysForGrid]);
 
   const total = responses.length;
 
-  const best = useMemo(() => {
-    let bestSlot = null;
-    let bestCount = -1;
-    DAYS.forEach((d) => {
-      HOURS.forEach((_, idx) => {
-        const cnt = counts[d.key][idx];
-        if (cnt > bestCount) {
-          bestCount = cnt;
-          bestSlot = { day: d.key, hourIdx: idx };
-        }
-      });
+  const requiredInvitees = useMemo(() => invitees.filter((i) => i.is_required), [invitees]);
+
+  const windowAvailableFor = useCallback(
+    (shifted, day, startIdx) => {
+      for (let i = 0; i < durationHours; i++) {
+        if (!shifted.has(`${day}_${startIdx + i}`)) return false;
+      }
+      return true;
+    },
+    [durationHours]
+  );
+
+  // Ranking de ventanas de `durationHours` horas consecutivas, considerando
+  // invitados obligatorios (se descartan las que no le sirven a alguno que
+  // ya respondió; se advierte si algún obligatorio no ha respondido aún).
+  const rankedWindows = useMemo(() => {
+    if (maxStartIdx < 0) return [];
+    const respByEmail = {};
+    shiftedResponses.forEach((r) => (respByEmail[r.email.trim().toLowerCase()] = r));
+    const ranked = [];
+    daysForGrid.forEach((d) => {
+      for (let startIdx = 0; startIdx <= maxStartIdx; startIdx++) {
+        let count = 0;
+        shiftedResponses.forEach((r) => {
+          if (windowAvailableFor(r.shiftedSlots, d.key, startIdx)) count++;
+        });
+        const blockedBy = [];
+        const missingRequired = [];
+        requiredInvitees.forEach((inv) => {
+          const key = String(inv.email).trim().toLowerCase();
+          const r = respByEmail[key];
+          if (!r) missingRequired.push(inv.name || inv.email);
+          else if (!windowAvailableFor(r.shiftedSlots, d.key, startIdx)) blockedBy.push(inv.name || inv.email);
+        });
+        ranked.push({ day: d.key, hourIdx: startIdx, count, pct: total > 0 ? count / total : 0, blockedBy, missingRequired });
+      }
     });
-    return bestSlot ? { ...bestSlot, count: bestCount } : null;
-  }, [counts]);
+    const valid = ranked.filter((r) => r.blockedBy.length === 0);
+    return valid.sort((a, b) => b.count - a.count).filter((r) => r.count > 0);
+  }, [daysForGrid, maxStartIdx, shiftedResponses, requiredInvitees, total, windowAvailableFor]);
+
+  const best = rankedWindows[0] || null;
 
   const filteredRespondents = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1190,7 +1367,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
       return;
     }
     setAddingInvitees(true);
-    const { error } = await supabase.from("invitees").upsert([{ topic_id: topicId, name: inviteeName.trim() || null, email: inviteeEmail.trim().toLowerCase() }], { onConflict: "topic_id,email" });
+    const { error } = await supabase.from("invitees").upsert([{ topic_id: topicId, name: inviteeName.trim() || null, email: inviteeEmail.trim().toLowerCase(), is_required: inviteeRequired }], { onConflict: "topic_id,email" });
     setAddingInvitees(false);
     if (error) {
       showToast("No se pudo agregar.", "error");
@@ -1198,8 +1375,18 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     }
     setInviteeName("");
     setInviteeEmail("");
+    setInviteeRequired(false);
     loadInvitees(topicId);
     showToast("Invitado agregado.");
+  };
+
+  const toggleInviteeRequired = async (inv) => {
+    const { error } = await supabase.from("invitees").update({ is_required: !inv.is_required }).eq("id", inv.id);
+    if (error) {
+      showToast("No se pudo actualizar.", "error");
+      return;
+    }
+    setInvitees((prev) => prev.map((i) => (i.id === inv.id ? { ...i, is_required: !inv.is_required } : i)));
   };
 
   const handleAddInviteesPaste = async () => {
@@ -1319,9 +1506,11 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
         <CloseTopicModal
           topic={selectedTopic}
           responses={responses}
+          rankedWindows={rankedWindows}
+          durationHours={durationHours}
           onClose={() => setCloseModalOpen(false)}
-          onConfirm={async (notifyEmails) => {
-            await closeTopic(selectedTopic, notifyEmails);
+          onConfirm={async (notifyEmails, manualPick) => {
+            await closeTopic(selectedTopic, notifyEmails, manualPick);
             setCloseModalOpen(false);
           }}
         />
@@ -1361,6 +1550,8 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
         {selectedTopic && (
           <div style={{ marginTop: 10, fontSize: 12, color: COLORS.slate, fontFamily: "IBM Plex Mono, monospace" }}>
             Zona horaria base: {countryLabel(selectedTopic.base_country)} (UTC{baseOffset >= 0 ? "+" : ""}{baseOffset})
+            {durationHours > 1 && ` · Duración: ${durationHours}h por bloque`}
+            {selectedTopic.mode === "specific_date" && selectedTopic.specific_date && ` · Fecha: ${new Date(`${selectedTopic.specific_date}T00:00:00`).toLocaleDateString("es-CO")}`}
             {outOfRangeTotal > 0 && ` · ${outOfRangeTotal} bloque(s) de otro país fuera del horario visible (${START_HOUR}h-${END_HOUR}h) no se cuentan`}
           </div>
         )}
@@ -1383,7 +1574,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
           <FieldLabel noMargin>Invitados</FieldLabel>
           {invitees.length > 0 && <span style={{ fontSize: 12, fontFamily: "IBM Plex Mono, monospace", color: COLORS.slate }}>{respondedCount} de {invitees.length} respondieron</span>}
         </div>
-        <p style={{ margin: "6px 0 10px", fontSize: 13, color: COLORS.inkSoft }}>Agrega quién debe responder este asunto para saber a quién le falta.</p>
+        <p style={{ margin: "6px 0 10px", fontSize: 13, color: COLORS.inkSoft }}>Agrega quién debe responder este asunto para saber a quién le falta. Marca como "obligatorio" a quien sí o sí debe estar en el horario elegido.</p>
 
         <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
           <button onClick={() => setInviteMethod("single")} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5, ...(inviteMethod === "single" ? { background: "linear-gradient(135deg,#2F7D64,#1E2A44)", color: "#fff" } : {}) }}>Uno por uno</button>
@@ -1392,9 +1583,12 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
         </div>
 
         {inviteMethod === "single" && (
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
             <input value={inviteeName} onChange={(e) => setInviteeName(e.target.value)} placeholder="Nombre (opcional)" style={{ ...inputStyle, flex: "1 1 160px" }} />
             <input value={inviteeEmail} onChange={(e) => setInviteeEmail(e.target.value)} placeholder="correo@ejemplo.com" style={{ ...inputStyle, flex: "1 1 200px" }} onKeyDown={(e) => e.key === "Enter" && addSingleInvitee()} />
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: COLORS.inkSoft }}>
+              <input type="checkbox" checked={inviteeRequired} onChange={(e) => setInviteeRequired(e.target.checked)} /> Obligatorio
+            </label>
             <button onClick={addSingleInvitee} disabled={addingInvitees} style={{ ...primaryButtonStyle, opacity: addingInvitees ? 0.6 : 1 }}><UserPlus size={15} /> Agregar</button>
           </div>
         )}
@@ -1412,7 +1606,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             <button onClick={() => fileInputRef.current?.click()} disabled={addingInvitees} style={{ ...primaryButtonStyle, opacity: addingInvitees ? 0.6 : 1 }}>
               <FileSpreadsheet size={15} /> {addingInvitees ? "Importando…" : "Elegir archivo .csv / .xlsx"}
             </button>
-            <p style={{ fontSize: 12, color: COLORS.slate, marginTop: 6 }}>Debe tener el correo en alguna columna; si hay otra columna con texto, se toma como nombre.</p>
+            <p style={{ fontSize: 12, color: COLORS.slate, marginTop: 6 }}>Debe tener el correo en alguna columna; si hay otra columna con texto, se toma como nombre. Después de importar puedes marcar como "obligatorio" a quien haga falta desde la lista de abajo.</p>
           </div>
         )}
 
@@ -1425,6 +1619,9 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
                   <div key={inv.id} style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 20, fontSize: 12.5, background: responded ? "rgba(220,240,230,0.6)" : "rgba(240,220,220,0.5)", color: responded ? COLORS.moss : COLORS.alert, border: `1px solid ${responded ? "rgba(47,125,100,0.25)" : "rgba(176,82,79,0.25)"}` }}>
                     {responded ? <Check size={12} /> : <AlertCircle size={12} />}
                     {inv.name || inv.email}
+                    <button title={inv.is_required ? "Quitar obligatorio" : "Marcar como obligatorio"} onClick={() => toggleInviteeRequired(inv)} style={{ ...iconButtonStyle, padding: 0, color: inv.is_required ? COLORS.ochre : "inherit", opacity: inv.is_required ? 1 : 0.5 }}>
+                      <Star size={12} fill={inv.is_required ? COLORS.ochre : "none"} />
+                    </button>
                     <button onClick={() => deleteInvitee(inv)} style={{ ...iconButtonStyle, padding: 0, color: "inherit", opacity: 0.6 }}><X size={12} /></button>
                   </div>
                 );
@@ -1449,13 +1646,13 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", ...glassPanelStyle("10px 16px"), background: "rgba(220,240,230,0.55)", fontSize: 14, color: COLORS.moss }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <Sparkles size={16} />
-                <span><strong>Mejor horario:</strong> {DAYS.find((d) => d.key === best.day).label} · {HOURS[best.hourIdx]} — {best.count} de {total} personas disponibles ({total > 0 ? Math.round((best.count / total) * 100) : 0}%)</span>
+                <span><strong>Mejor horario:</strong> {DAYS.find((d) => d.key === best.day).label} · {HOURS[best.hourIdx]}{durationHours > 1 ? ` (${durationHours}h)` : ""} — {best.count} de {total} personas disponibles ({total > 0 ? Math.round((best.count / total) * 100) : 0}%)</span>
               </div>
               <div style={{ display: "flex", gap: 8, marginLeft: "auto", flexWrap: "wrap" }}>
-                <button onClick={() => { const { start, end } = nextOccurrence(best.day, best.hourIdx); const title = `${selectedTopic?.name || "Reunión"} (${DAYS.find((d) => d.key === best.day).label} · ${HOURS[best.hourIdx]})`; window.open(buildGoogleCalendarUrl(title, start, end, allContactEmails), "_blank"); }} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
+                <button onClick={() => { const { start, end } = meetingOccurrence(selectedTopic, best.day, best.hourIdx, durationHours); const title = `${selectedTopic?.name || "Reunión"} (${DAYS.find((d) => d.key === best.day).label} · ${HOURS[best.hourIdx]})`; window.open(buildGoogleCalendarUrl(title, start, end, allContactEmails), "_blank"); }} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
                   <CalendarPlus size={14} /> Google Calendar
                 </button>
-                <button onClick={() => { const { start, end } = nextOccurrence(best.day, best.hourIdx); const title = `${selectedTopic?.name || "Reunión"} (${DAYS.find((d) => d.key === best.day).label} · ${HOURS[best.hourIdx]})`; downloadICS(title, start, end); }} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
+                <button onClick={() => { const { start, end } = meetingOccurrence(selectedTopic, best.day, best.hourIdx, durationHours); const title = `${selectedTopic?.name || "Reunión"} (${DAYS.find((d) => d.key === best.day).label} · ${HOURS[best.hourIdx]})`; downloadICS(title, start, end); }} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
                   <Download size={14} /> .ics
                 </button>
                 <button onClick={copyEmails} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
@@ -1472,7 +1669,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
                 <Legend />
               </div>
               <div style={{ marginTop: 14 }}>
-                <AvailabilityGrid mode="heatmap" counts={counts} total={total} selectedSlot={selectedSlot} onSelectSlot={(day, hourIdx) => setSelectedSlot({ day, hourIdx })} highlightSlots={highlightSlots} />
+                <AvailabilityGrid days={daysForGrid} mode="heatmap" counts={counts} total={total} selectedSlot={selectedSlot} onSelectSlot={(day, hourIdx) => setSelectedSlot({ day, hourIdx })} highlightSlots={highlightSlots} />
               </div>
               {highlightId && (
                 <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: COLORS.inkSoft }}>
@@ -1601,14 +1798,15 @@ function bucketColor(pct) {
   return { bg: "rgba(47,125,100,0.9)", fg: "#fff" };
 }
 
-function AvailabilityGrid({ mode, selected, onToggleCell, onToggleColumn, onToggleRow, counts, total, selectedSlot, onSelectSlot, highlightSlots }) {
+function AvailabilityGrid({ days, mode, selected, onToggleCell, onToggleColumn, onToggleRow, counts, total, selectedSlot, onSelectSlot, highlightSlots }) {
+  const gridDays = days || DAYS;
   return (
     <div style={{ overflowX: "auto", borderRadius: 16, border: "1px solid rgba(255,255,255,0.5)", background: "rgba(255,255,255,0.25)" }}>
-      <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 560 }}>
+      <table style={{ borderCollapse: "collapse", width: "100%", minWidth: gridDays.length <= 1 ? 220 : 560 }}>
         <thead>
           <tr>
             <th style={cornerCellStyle}></th>
-            {DAYS.map((d) => (
+            {gridDays.map((d) => (
               <th key={d.key} onClick={mode === "edit" ? () => onToggleColumn(d.key) : undefined} style={{ ...headerCellStyle, cursor: mode === "edit" ? "pointer" : "default" }} title={mode === "edit" ? `Marcar/desmarcar todo ${d.label}` : d.label}>{d.short}</th>
             ))}
           </tr>
@@ -1617,7 +1815,7 @@ function AvailabilityGrid({ mode, selected, onToggleCell, onToggleColumn, onTogg
           {HOURS.map((hourLabel, hourIdx) => (
             <tr key={hourLabel}>
               <td onClick={mode === "edit" ? () => onToggleRow(hourIdx) : undefined} style={{ ...hourCellStyle, cursor: mode === "edit" ? "pointer" : "default" }}>{hourLabel}</td>
-              {DAYS.map((d) => {
+              {gridDays.map((d) => {
                 const key = slotKey(d.key, hourIdx);
                 if (mode === "edit") {
                   const isOn = selected.has(key);
@@ -1627,7 +1825,7 @@ function AvailabilityGrid({ mode, selected, onToggleCell, onToggleColumn, onTogg
                     </td>
                   );
                 }
-                const cnt = counts[d.key][hourIdx];
+                const cnt = (counts[d.key] || [])[hourIdx] || 0;
                 const pct = total > 0 ? cnt / total : 0;
                 const { bg, fg } = bucketColor(pct);
                 const isSelected = selectedSlot && selectedSlot.day === d.key && selectedSlot.hourIdx === hourIdx;

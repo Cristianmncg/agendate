@@ -1,12 +1,26 @@
 // =========================================================
 // Edge Function: close-topic-email
 // Se llama cuando el admin cierra un asunto. Calcula los
-// mejores horarios (ajustados por país/zona horaria) y envía
-// un correo con el resumen al admin. Opcionalmente, si se
-// pasa "notify_emails", también envía el horario final a esas
-// personas.
+// mejores horarios (ajustados por país/zona horaria y por la
+// duración configurada del asunto) y envía un correo con el
+// resumen al admin. Opcionalmente, si se pasa "notify_emails",
+// también envía el horario final a esas personas.
 //
-// Body esperado: { topic_id: string, notify_emails?: string[] }
+// Body esperado:
+// {
+//   topic_id: string,
+//   notify_emails?: string[],
+//   // NUEVO — selección manual/híbrida: si el admin elige un
+//   // horario específico en el panel (en vez de aceptar el que
+//   // recomienda el sistema), se pasa aquí explícitamente:
+//   selected_day?: string,        // "D","L","M","X","J","V","S"
+//   selected_hour_start?: number  // índice de hora (0 = primer bloque, START_HOUR)
+// }
+//
+// Si no se envían selected_day/selected_hour_start, se usa el
+// horario mejor calculado automáticamente (comportamiento
+// anterior), excluyendo ventanas que no le sirvan a algún
+// invitado marcado como obligatorio.
 //
 // Variables de entorno necesarias (supabase secrets set):
 //   RESEND_API_KEY   -> tu API key de https://resend.com
@@ -22,6 +36,7 @@ const DAYS = [
   { key: "J", label: "Jueves" },
   { key: "V", label: "Viernes" },
   { key: "S", label: "Sábado" },
+  { key: "D", label: "Domingo" },
 ];
 
 const START_HOUR = 6;
@@ -57,9 +72,10 @@ function corsHeaders() {
   };
 }
 
-const DOW_MAP: Record<string, number> = { L: 1, M: 2, X: 3, J: 4, V: 5, S: 6 };
+// Domingo=0 ... Sábado=6, igual que Date.prototype.getDay()
+const DOW_MAP: Record<string, number> = { D: 0, L: 1, M: 2, X: 3, J: 4, V: 5, S: 6 };
 
-function nextOccurrence(dayKey: string, hourIdx: number) {
+function nextWeekdayOccurrence(dayKey: string, hourIdx: number) {
   const targetDow = DOW_MAP[dayKey];
   const startHour = START_HOUR + hourIdx;
   const now = new Date();
@@ -69,8 +85,19 @@ function nextOccurrence(dayKey: string, hourIdx: number) {
     d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, startHour, 0, 0, 0);
     guard++;
   }
-  const end = new Date(d.getTime() + 60 * 60 * 1000);
-  return { start: d, end };
+  return d;
+}
+
+// Calcula el inicio real de la reunión según el modo del asunto:
+// - 'specific_date': la fecha calendario exacta guardada en el asunto
+// - 'weekly' (default): la próxima ocurrencia futura de ese día de la semana
+function meetingStart(topic: any, dayKey: string, hourIdx: number) {
+  if (topic.mode === "specific_date" && topic.specific_date) {
+    const d = new Date(`${topic.specific_date}T00:00:00`);
+    d.setHours(START_HOUR + hourIdx, 0, 0, 0);
+    return d;
+  }
+  return nextWeekdayOccurrence(dayKey, hourIdx);
 }
 
 function fmtICSDate(d: Date) {
@@ -111,7 +138,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { topic_id, notify_emails } = await req.json();
+    const { topic_id, notify_emails, selected_day, selected_hour_start } = await req.json();
     if (!topic_id) {
       return new Response(JSON.stringify({ error: "topic_id es requerido" }), { status: 400, headers: corsHeaders() });
     }
@@ -133,43 +160,92 @@ Deno.serve(async (req) => {
     if (topicErr) throw topicErr;
 
     const baseOffset = countryOffset(topic.base_country);
+    const durationHours = Math.max(1, Number(topic.duration_hours) || 1);
+    const maxStartIdx = HOURS.length - durationHours; // último índice de inicio válido para que la ventana quepa
 
     // 2. Traer respuestas del asunto
     const { data: responses, error: respErr } = await supabase.from("responses").select("*").eq("topic_id", topic_id);
     if (respErr) throw respErr;
-
     const total = responses?.length || 0;
 
-    // 3. Calcular conteos por slot, ajustando cada respuesta a la zona horaria base del asunto
-    const counts: Record<string, number[]> = {};
-    DAYS.forEach((d) => (counts[d.key] = HOURS.map(() => 0)));
-    let outOfRange = 0;
+    // 3. Traer invitados obligatorios
+    const { data: invitees } = await supabase.from("invitees").select("email, name, is_required").eq("topic_id", topic_id);
+    const requiredInvitees = (invitees || []).filter((i: any) => i.is_required);
+
+    // 4. Ajustar cada respuesta a la zona horaria base del asunto y guardar
+    //    su set de bloques de 1h ya desplazados (para poder evaluar ventanas
+    //    de varias horas consecutivas por persona).
+    const respByEmail: Record<string, any> = {};
     (responses || []).forEach((r: any) => {
       const respOffset = countryOffset(r.country || topic.base_country);
       const diff = respOffset - baseOffset;
+      const shifted = new Set<string>();
       (r.slots || []).forEach((s: string) => {
         const [day, idxStr] = s.split("_");
         const localHour = START_HOUR + Number(idxStr);
         const baseHour = localHour - diff;
         if (baseHour >= START_HOUR && baseHour <= END_HOUR - 1) {
-          counts[day][baseHour - START_HOUR]++;
-        } else {
-          outOfRange++;
+          shifted.add(`${day}_${baseHour - START_HOUR}`);
         }
       });
+      r._shifted = shifted;
+      respByEmail[r.email.trim().toLowerCase()] = r;
     });
 
-    // 4. Ordenar todos los slots por disponibilidad y quedarnos con el top 5
-    const ranked: { day: string; hourIdx: number; count: number; pct: number }[] = [];
+    // 5. Evaluar cada posible ventana de `durationHours` horas consecutivas
+    function windowAvailableFor(shifted: Set<string>, day: string, startIdx: number) {
+      for (let i = 0; i < durationHours; i++) {
+        if (!shifted.has(`${day}_${startIdx + i}`)) return false;
+      }
+      return true;
+    }
+
+    type Ranked = { day: string; hourIdx: number; count: number; pct: number; blockedBy: string[]; missingRequired: string[] };
+    const ranked: Ranked[] = [];
     DAYS.forEach((d) => {
-      HOURS.forEach((_, idx) => {
-        const count = counts[d.key][idx];
-        ranked.push({ day: d.key, hourIdx: idx, count, pct: total > 0 ? count / total : 0 });
-      });
+      for (let startIdx = 0; startIdx <= maxStartIdx; startIdx++) {
+        let count = 0;
+        (responses || []).forEach((r: any) => {
+          if (windowAvailableFor(r._shifted, d.key, startIdx)) count++;
+        });
+        const blockedBy: string[] = [];
+        const missingRequired: string[] = [];
+        requiredInvitees.forEach((inv: any) => {
+          const key = String(inv.email).trim().toLowerCase();
+          const r = respByEmail[key];
+          if (!r) {
+            missingRequired.push(inv.name || inv.email);
+          } else if (!windowAvailableFor(r._shifted, d.key, startIdx)) {
+            blockedBy.push(inv.name || inv.email);
+          }
+        });
+        ranked.push({ day: d.key, hourIdx: startIdx, count, pct: total > 0 ? count / total : 0, blockedBy, missingRequired });
+      }
     });
-    ranked.sort((a, b) => b.count - a.count);
-    const top5 = ranked.slice(0, 5).filter((r) => r.count > 0);
-    const winner = top5[0];
+
+    // Para el ranking automático, descartamos ventanas que no le sirvan a
+    // algún invitado obligatorio que sí respondió (blockedBy.length > 0).
+    const validRanked = ranked.filter((r) => r.blockedBy.length === 0);
+    const sortedValid = [...validRanked].sort((a, b) => b.count - a.count);
+    const top5 = sortedValid.slice(0, 5).filter((r) => r.count > 0);
+
+    // 6. Determinar el horario ganador: selección manual (si se envió) o el mejor automático
+    let winner: Ranked | null = null;
+    let manualSelection = false;
+    if (selected_day && Number.isInteger(selected_hour_start)) {
+      manualSelection = true;
+      winner =
+        ranked.find((r) => r.day === selected_day && r.hourIdx === selected_hour_start) || {
+          day: selected_day,
+          hourIdx: selected_hour_start,
+          count: 0,
+          pct: 0,
+          blockedBy: [],
+          missingRequired: [],
+        };
+    } else if (top5.length > 0) {
+      winner = top5[0];
+    }
 
     let calendarLinkHtml = "";
     let icsAttachment: any = null;
@@ -179,9 +255,10 @@ Deno.serve(async (req) => {
     const allEmails = Array.from(new Set((responses || []).map((r: any) => r.email)));
 
     if (winner) {
-      const dayLabel = DAYS.find((d) => d.key === winner.day)?.label;
-      winnerTitle = `${topic.name} (${dayLabel} · ${HOURS[winner.hourIdx]})`;
-      const { start, end } = nextOccurrence(winner.day, winner.hourIdx);
+      const dayLabel = DAYS.find((d) => d.key === winner!.day)?.label;
+      winnerTitle = `${topic.name} (${dayLabel} · ${HOURS[winner.hourIdx]}${durationHours > 1 ? ` · ${durationHours}h` : ""})`;
+      const start = meetingStart(topic, winner.day, winner.hourIdx);
+      const end = new Date(start.getTime() + durationHours * 60 * 60 * 1000);
       winnerStart = start;
       winnerEnd = end;
       const gcalUrl = buildGoogleCalendarUrl(winnerTitle, start, end, allEmails);
@@ -190,11 +267,11 @@ Deno.serve(async (req) => {
       icsAttachment = { filename: "horario.ics", content: btoa(unescape(encodeURIComponent(icsContent))) };
     }
 
-    // 5. Traer el correo de notificación configurado
+    // 7. Traer el correo de notificación configurado
     const { data: settings } = await supabase.from("admin_settings").select("notify_email").eq("id", 1).single();
     const notifyEmail = settings?.notify_email;
 
-    // 6. Construir el HTML del correo para el admin
+    // 8. Construir el HTML del correo para el admin
     const rowsHtml = top5
       .map((r, i) => {
         const dayLabel = DAYS.find((d) => d.key === r.day)?.label;
@@ -214,14 +291,25 @@ Deno.serve(async (req) => {
       })
       .join("");
 
-    const outOfRangeNote = outOfRange > 0
-      ? `<p style="color:#C9862B;font-size:13px;">Nota: ${outOfRange} bloque(s) marcados por personas en otro país cayeron fuera del horario visible (${START_HOUR}h-${END_HOUR}h en la zona base) y no se contaron.</p>`
+    const outOfRangeNote = "";
+
+    const winnerWarningHtml =
+      winner && (winner.blockedBy.length > 0 || winner.missingRequired.length > 0)
+        ? `<p style="color:#B0524F;font-size:13px;">
+            ${winner.blockedBy.length > 0 ? `⚠️ Este horario NO le sirve a: ${winner.blockedBy.join(", ")} (invitado(s) obligatorio(s)).` : ""}
+            ${winner.missingRequired.length > 0 ? `<br/>ℹ️ Todavía no responden estos invitados obligatorios: ${winner.missingRequired.join(", ")}.` : ""}
+          </p>`
+        : "";
+
+    const selectionNoteHtml = manualSelection
+      ? `<p style="color:#4A5470;font-size:13px;">El horario final fue elegido manualmente por el organizador (no necesariamente coincide con la mejor recomendación automática).</p>`
       : "";
 
     const html = `
       <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:600px;margin:0 auto;">
         <h2>Asunto cerrado: ${topic.name}</h2>
-        <p>Se registraron <strong>${total}</strong> respuestas de disponibilidad. Zona horaria base: ${topic.base_country} (UTC${baseOffset >= 0 ? "+" : ""}${baseOffset}).</p>
+        <p>Se registraron <strong>${total}</strong> respuestas de disponibilidad. Zona horaria base: ${topic.base_country} (UTC${baseOffset >= 0 ? "+" : ""}${baseOffset}).${durationHours > 1 ? ` Duración por bloque: ${durationHours} horas.` : ""}</p>
+        ${selectionNoteHtml}
         <h3>Horarios recomendados</h3>
         ${
           top5.length > 0
@@ -235,6 +323,8 @@ Deno.serve(async (req) => {
               </table>`
             : `<p>No hay suficientes datos para recomendar un horario.</p>`
         }
+        ${winner ? `<h3>Horario elegido</h3><p style="font-size:16px;"><strong>${DAYS.find((d) => d.key === winner!.day)?.label} · ${HOURS[winner.hourIdx]}</strong> — ${winner.count}/${total} disponibles</p>` : ""}
+        ${winnerWarningHtml}
         ${calendarLinkHtml}
         ${outOfRangeNote}
         <h3>Participantes (${total})</h3>
@@ -243,7 +333,7 @@ Deno.serve(async (req) => {
       </div>
     `;
 
-    // 7. Enviar el correo al admin vía Resend
+    // 9. Enviar el correo al admin vía Resend
     if (resendKey && notifyEmail) {
       const emailPayload: any = {
         from: fromAddress,
@@ -263,14 +353,14 @@ Deno.serve(async (req) => {
       }
     }
 
-    // 8. Si el admin eligió notificar a participantes específicos, enviarles el horario final
+    // 10. Si el admin eligió notificar a participantes específicos, enviarles el horario final
     if (resendKey && Array.isArray(notify_emails) && notify_emails.length > 0 && winner && winnerStart && winnerEnd) {
-      const dayLabel = DAYS.find((d) => d.key === winner.day)?.label;
+      const dayLabel = DAYS.find((d) => d.key === winner!.day)?.label;
       const participantHtml = `
         <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
           <h2>Horario definitivo: ${topic.name}</h2>
           <p>Después de recopilar la disponibilidad de todos, quedamos en:</p>
-          <p style="font-size:16px;"><strong>${dayLabel} · ${HOURS[winner.hourIdx]}</strong></p>
+          <p style="font-size:16px;"><strong>${dayLabel} · ${HOURS[winner.hourIdx]}${durationHours > 1 ? ` (${durationHours} horas)` : ""}</strong></p>
           <p><a href="${buildGoogleCalendarUrl(winnerTitle, winnerStart, winnerEnd)}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Agregar a mi Google Calendar</a></p>
           <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate.</p>
         </div>
@@ -298,7 +388,7 @@ Deno.serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ ok: true, topic, total, recommendations: top5, outOfRange }),
+      JSON.stringify({ ok: true, topic, total, recommendations: top5, winner, manualSelection }),
       { headers: { ...corsHeaders(), "Content-Type": "application/json" } }
     );
   } catch (err) {
