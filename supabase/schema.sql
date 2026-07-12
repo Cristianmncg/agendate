@@ -386,3 +386,231 @@ from topics
 where status = 'closed' and winner_day is not null;
 
 grant select on public_topic_results to anon;
+
+-- =========================================================
+-- FASE 5 — Anti-duplicados + editar mi propia respuesta (#1, #2)
+--
+-- Una misma persona (mismo correo) solo puede tener UNA respuesta por
+-- asunto. Si vuelve a enviar el formulario, submit-response hace un
+-- upsert que ACTUALIZA su respuesta anterior en vez de crear una nueva.
+-- =========================================================
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'responses_topic_email_unique'
+  ) then
+    alter table responses add constraint responses_topic_email_unique unique (topic_id, email);
+  end if;
+end $$;
+
+-- =========================================================
+-- FASE 5 — Modo cupos / inscripciones a cursos, eventos y talleres (#8)
+--
+-- Cuando capacity_enabled = true, el asunto deja de ser "marca todos los
+-- horarios en que puedes" y pasa a ser "elige UN horario para inscribirte,
+-- mientras haya cupo". slot_key identifica el bloque exacto elegido
+-- (día + hora de inicio), para poder contar cuántas inscripciones tiene
+-- cada horario sin importar la duración configurada.
+-- =========================================================
+alter table topics add column if not exists capacity_enabled boolean not null default false;
+alter table topics add column if not exists capacity_per_slot int;
+alter table responses add column if not exists slot_key text;
+
+create index if not exists idx_responses_topic_slotkey on responses(topic_id, slot_key);
+
+-- Vista pública (solo agregados, sin datos personales) para que el
+-- formulario público pueda mostrar "X/Y cupos ocupados" por horario en
+-- asuntos de modo cupos, sin necesitar leer la tabla responses completa.
+create or replace view public_slot_occupancy as
+select topic_id, slot_key, count(*) as taken
+from responses
+where slot_key is not null
+group by topic_id, slot_key;
+
+grant select on public_slot_occupancy to anon;
+
+-- =========================================================
+-- FASE 6 — Corrección de condición de carrera en el modo cupos
+--
+-- Antes, submit-response hacía dos pasos separados: (1) contar cuántas
+-- inscripciones ya había para ese horario, (2) si había cupo, insertar la
+-- respuesta. Entre esos dos pasos, dos personas podían "pasar" el conteo
+-- casi al mismo tiempo y ambas terminar inscritas en un horario con cupo
+-- para solo una — una condición de carrera clásica.
+--
+-- La solución: mover TODO (verificar cupo + guardar la respuesta) a una
+-- sola función de Postgres que corre como una única transacción, y usar
+-- un "advisory lock" (un bloqueo exclusivo de Postgres) exclusivo para
+-- ese asunto+horario mientras dura la verificación. Así, si dos personas
+-- intentan el mismo horario al mismo tiempo, la segunda simplemente
+-- espera unos milisegundos a que la primera termine, y ya ve el conteo
+-- actualizado — nunca pueden "pisarse".
+--
+-- El bloqueo es específico de (topic_id, slot_key): dos personas
+-- eligiendo horarios DISTINTOS del mismo asunto no se bloquean entre sí,
+-- solo se serializa a quienes compiten por el mismo horario exacto.
+--
+-- submit-response ahora llama a esta función (supabase.rpc) en vez de
+-- hacer el conteo y el insert por separado.
+-- =========================================================
+create or replace function register_response(
+  p_topic_id uuid,
+  p_name text,
+  p_email text,
+  p_notes text,
+  p_phone text,
+  p_country text,
+  p_age int,
+  p_slots text[],
+  p_slot_key text
+) returns responses
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_topic topics%rowtype;
+  v_existing responses%rowtype;
+  v_capacity int;
+  v_taken int;
+  v_result responses%rowtype;
+begin
+  select * into v_topic from topics where id = p_topic_id;
+  if not found then
+    raise exception 'TOPIC_NOT_FOUND';
+  end if;
+  if v_topic.status <> 'open' then
+    raise exception 'TOPIC_CLOSED';
+  end if;
+
+  if v_topic.capacity_enabled and p_slot_key is not null then
+    -- Bloqueo exclusivo SOLO para este asunto+horario (se libera solo al
+    -- terminar la transacción). Cualquier otra llamada que compita por el
+    -- mismo horario espera aquí su turno; llamadas para otros horarios no
+    -- se ven afectadas.
+    perform pg_advisory_xact_lock(hashtextextended(p_topic_id::text || ':' || p_slot_key, 0));
+
+    select count(*) into v_taken
+    from responses
+    where topic_id = p_topic_id and slot_key = p_slot_key and email <> p_email;
+
+    v_capacity := coalesce(v_topic.capacity_per_slot, 0);
+    if v_capacity > 0 and v_taken >= v_capacity then
+      raise exception 'SLOT_FULL';
+    end if;
+  end if;
+
+  insert into responses (topic_id, name, email, notes, phone, country, age, accepted_terms, slots, slot_key)
+  values (p_topic_id, p_name, p_email, p_notes, p_phone, p_country, p_age, true, p_slots, p_slot_key)
+  on conflict (topic_id, email) do update set
+    name = excluded.name,
+    notes = excluded.notes,
+    phone = excluded.phone,
+    country = excluded.country,
+    age = excluded.age,
+    slots = excluded.slots,
+    slot_key = excluded.slot_key
+  returning * into v_result;
+
+  return v_result;
+end;
+$$;
+
+grant execute on function register_response(uuid, text, text, text, text, text, int, text[], text) to anon, authenticated, service_role;
+
+-- =========================================================
+-- FASE 5 — Archivar en vez de borrar (#7)
+-- =========================================================
+alter table topics add column if not exists archived_at timestamptz;
+
+-- El formulario público deja de mostrar asuntos archivados, aunque
+-- sigan con status='open' (por si se archivó uno abierto por error).
+drop policy if exists "public puede leer asuntos abiertos" on topics;
+create policy "public puede leer asuntos abiertos"
+  on topics for select
+  to anon
+  using (status = 'open' and archived_at is null);
+
+-- =========================================================
+-- FASE 5 — Varios administradores con permisos (#5)
+--
+-- admin_roles asigna un rol a cada usuario de Supabase Auth:
+--   'owner'  -> puede crear/cerrar/borrar asuntos, gestionar invitados,
+--               cambiar configuración y administrar otros admins.
+--   'viewer' -> solo puede ver el panel y el historial, sin modificar nada.
+-- Un usuario SIN fila en admin_roles se trata como 'owner' por defecto
+-- (para no romper el acceso del admin que ya tenías antes de esta
+-- actualización).
+-- =========================================================
+create table if not exists admin_roles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  role text not null check (role in ('owner', 'viewer')),
+  created_at timestamptz not null default now()
+);
+
+alter table admin_roles enable row level security;
+
+drop policy if exists "admin puede leer roles" on admin_roles;
+create policy "admin puede leer roles"
+  on admin_roles for select
+  to authenticated
+  using (true);
+
+-- Solo el propio Edge Function (con service role, que salta RLS) escribe
+-- en esta tabla vía manage-admin-role; no se agrega policy de escritura
+-- para "authenticated" a propósito, así nadie puede auto-asignarse
+-- 'owner' llamando directo a la API de Supabase.
+
+grant select on table admin_roles to authenticated;
+
+-- Función auxiliar: ¿el usuario actual es 'owner'? (sin fila = owner)
+create or replace function is_admin_owner()
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    (select role from admin_roles where user_id = auth.uid()) = 'owner',
+    true
+  );
+$$;
+
+-- A partir de aquí, las acciones de ESCRITURA en las tablas de admin
+-- requieren rol 'owner'; la LECTURA se mantiene abierta a cualquier
+-- administrador autenticado (para que un 'viewer' pueda ver todo).
+drop policy if exists "admin puede crear asuntos" on topics;
+create policy "admin puede crear asuntos" on topics for insert to authenticated with check (is_admin_owner());
+drop policy if exists "admin puede actualizar asuntos" on topics;
+create policy "admin puede actualizar asuntos" on topics for update to authenticated using (is_admin_owner());
+drop policy if exists "admin puede borrar asuntos" on topics;
+create policy "admin puede borrar asuntos" on topics for delete to authenticated using (is_admin_owner());
+
+drop policy if exists "admin puede borrar respuestas" on responses;
+create policy "admin puede borrar respuestas" on responses for delete to authenticated using (is_admin_owner());
+
+drop policy if exists "admin puede escribir settings" on admin_settings;
+create policy "admin puede escribir settings" on admin_settings for insert to authenticated with check (is_admin_owner());
+drop policy if exists "admin puede actualizar settings" on admin_settings;
+create policy "admin puede actualizar settings" on admin_settings for update to authenticated using (is_admin_owner());
+
+drop policy if exists "admin puede crear invitados" on invitees;
+create policy "admin puede crear invitados" on invitees for insert to authenticated with check (is_admin_owner());
+drop policy if exists "admin puede borrar invitados" on invitees;
+create policy "admin puede borrar invitados" on invitees for delete to authenticated using (is_admin_owner());
+drop policy if exists "admin puede actualizar invitados" on invitees;
+create policy "admin puede actualizar invitados" on invitees for update to authenticated using (is_admin_owner());
+
+drop policy if exists "admin puede crear plantillas" on topic_templates;
+create policy "admin puede crear plantillas" on topic_templates for insert to authenticated with check (is_admin_owner());
+drop policy if exists "admin puede borrar plantillas" on topic_templates;
+create policy "admin puede borrar plantillas" on topic_templates for delete to authenticated using (is_admin_owner());
+
+-- =========================================================
+-- FASE 5 — Notas sobre el aviso por webhook (#6)
+--
+-- No requiere cambios de schema. Solo configura el secreto en Supabase:
+--   supabase secrets set NOTIFY_WEBHOOK_URL=https://hooks.slack.com/services/...
+-- (o la URL de un Webhook de Discord). Si no lo configuras, submit-response
+-- simplemente no manda ningún aviso — el resto sigue funcionando igual.
+-- =========================================================

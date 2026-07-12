@@ -429,6 +429,64 @@ function downloadCSVFile(filename, header, rows) {
   URL.revokeObjectURL(url);
 }
 
+// Dibuja una tabla sencilla con estilo (encabezado en color, filas
+// alternadas) en un documento jsPDF, manejando su propia paginación.
+// Devuelve la posición Y final, para que quien la llame siga dibujando
+// justo debajo. Usada por el reporte en PDF rediseñado (Fase 5).
+function drawSimpleTable(doc, { x, y, width, header, colWidths, rows, mossRGB, stripeRGB, inkRGB }) {
+  const rowHeight = 7;
+  const headerHeight = 8;
+  const pageBottom = 275;
+
+  const drawHeader = (yy) => {
+    doc.setFillColor(...mossRGB);
+    doc.rect(x, yy - 5, width, headerHeight, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(9.5);
+    doc.setFont(undefined, "bold");
+    let cx = x + 3;
+    header.forEach((h, i) => {
+      doc.text(String(h), cx, yy);
+      cx += colWidths[i];
+    });
+    doc.setFont(undefined, "normal");
+    return yy + headerHeight;
+  };
+
+  if (y + headerHeight + rowHeight > pageBottom) {
+    doc.addPage();
+    y = 20;
+  }
+  y = drawHeader(y);
+
+  rows.forEach((row, rIdx) => {
+    if (y + rowHeight > pageBottom) {
+      doc.addPage();
+      y = 20;
+      y = drawHeader(y);
+    }
+    if (rIdx % 2 === 1) {
+      doc.setFillColor(...stripeRGB);
+      doc.rect(x, y - 5, width, rowHeight, "F");
+    }
+    doc.setTextColor(...inkRGB);
+    doc.setFontSize(9);
+    let cx = x + 3;
+    row.forEach((cell, cIdx) => {
+      const cellWidth = colWidths[cIdx] - 4;
+      const truncated = doc.splitTextToSize(String(cell ?? ""), cellWidth)[0] || "";
+      doc.text(truncated, cx, y);
+      cx += colWidths[cIdx];
+    });
+    y += rowHeight;
+  });
+
+  doc.setDrawColor(220, 220, 220);
+  doc.line(x, y - 5, x + width, y - 5);
+
+  return y;
+}
+
 /* ---------------------------------- toast ---------------------------------- */
 
 function Toast({ toast }) {
@@ -482,6 +540,24 @@ export default function App() {
 
   const isAdmin = !!session;
 
+  // Rol del administrador actual (Fase 5, #5): 'owner' (todos los permisos)
+  // o 'viewer' (solo lectura). Sin fila en admin_roles = 'owner' por
+  // defecto, para no romper el acceso de quien ya usaba Agéndate antes.
+  const [adminRole, setAdminRole] = useState("owner");
+  useEffect(() => {
+    if (!session) {
+      setAdminRole("owner");
+      return;
+    }
+    supabase
+      .from("admin_roles")
+      .select("role")
+      .eq("user_id", session.user.id)
+      .maybeSingle()
+      .then(({ data }) => setAdminRole(data?.role || "owner"));
+  }, [session]);
+  const isViewer = isAdmin && adminRole === "viewer";
+
   const loadTopics = useCallback(async () => {
     setLoadingTopics(true);
     const { data, error } = await supabase.from("topics").select("*").order("created_at", { ascending: true });
@@ -532,6 +608,71 @@ export default function App() {
       }
       setTopics((prev) => prev.filter((t) => t.id !== topic.id));
       showToast(`Asunto "${topic.name}" eliminado.`);
+    },
+    [showToast]
+  );
+
+  // Archivar en vez de borrar (Fase 5, #7): oculta el asunto del selector
+  // principal y del formulario público, pero conserva todos sus datos —
+  // se puede desarchivar cuando quieras.
+  const archiveTopic = useCallback(
+    async (topic) => {
+      const { error } = await supabase.from("topics").update({ archived_at: new Date().toISOString() }).eq("id", topic.id);
+      if (error) {
+        showToast("No se pudo archivar el asunto.", "error");
+        return;
+      }
+      setTopics((prev) => prev.map((t) => (t.id === topic.id ? { ...t, archived_at: new Date().toISOString() } : t)));
+      showToast(`Asunto "${topic.name}" archivado.`);
+    },
+    [showToast]
+  );
+
+  const unarchiveTopic = useCallback(
+    async (topic) => {
+      const { error } = await supabase.from("topics").update({ archived_at: null }).eq("id", topic.id);
+      if (error) {
+        showToast("No se pudo desarchivar el asunto.", "error");
+        return;
+      }
+      setTopics((prev) => prev.map((t) => (t.id === topic.id ? { ...t, archived_at: null } : t)));
+      showToast(`Asunto "${topic.name}" desarchivado.`);
+    },
+    [showToast]
+  );
+
+  // Duplicar un asunto existente (Fase 5, #4): copia toda su configuración
+  // (país, campos, duración, descripción, modo) y también sus invitados,
+  // como un asunto nuevo, abierto y sin respuestas.
+  const duplicateTopic = useCallback(
+    async (topic) => {
+      const { data: newTopic, error } = await supabase
+        .from("topics")
+        .insert({
+          name: `${topic.name} (copia)`,
+          description: topic.description || null,
+          status: "open",
+          base_country: topic.base_country,
+          fields_config: topic.fields_config,
+          mode: topic.mode || "weekly",
+          specific_date: topic.mode === "specific_date" ? topic.specific_date : null,
+          duration_hours: topic.duration_hours || 1,
+          capacity_enabled: !!topic.capacity_enabled,
+          capacity_per_slot: topic.capacity_per_slot || null,
+        })
+        .select()
+        .single();
+      if (error || !newTopic) {
+        showToast("No se pudo duplicar el asunto.", "error");
+        return null;
+      }
+      const { data: sourceInvitees } = await supabase.from("invitees").select("name, email, is_required").eq("topic_id", topic.id);
+      if (sourceInvitees && sourceInvitees.length > 0) {
+        await supabase.from("invitees").insert(sourceInvitees.map((i) => ({ topic_id: newTopic.id, name: i.name, email: i.email, is_required: i.is_required })));
+      }
+      setTopics((prev) => [...prev, newTopic]);
+      showToast(`Asunto duplicado como "${newTopic.name}"${sourceInvitees?.length ? ` con ${sourceInvitees.length} invitado(s)` : ""}.`);
+      return newTopic;
     },
     [showToast]
   );
@@ -625,9 +766,22 @@ export default function App() {
         </div>
 
         {view === "form" ? (
-          <FormView topics={topics.filter((t) => t.status === "open")} loadingTopics={loadingTopics} showToast={showToast} />
+          <FormView topics={topics.filter((t) => t.status === "open" && !t.archived_at)} loadingTopics={loadingTopics} showToast={showToast} />
         ) : isAdmin ? (
-          <DashboardView topics={topics} loadingTopics={loadingTopics} createTopic={createTopic} deleteTopic={deleteTopic} closeTopic={closeTopic} reopenTopic={reopenTopic} showToast={showToast} />
+          <DashboardView
+            topics={topics}
+            loadingTopics={loadingTopics}
+            createTopic={createTopic}
+            deleteTopic={deleteTopic}
+            closeTopic={closeTopic}
+            reopenTopic={reopenTopic}
+            archiveTopic={archiveTopic}
+            unarchiveTopic={unarchiveTopic}
+            duplicateTopic={duplicateTopic}
+            isViewer={isViewer}
+            session={session}
+            showToast={showToast}
+          />
         ) : (
           <AdminLogin showToast={showToast} />
         )}
@@ -858,6 +1012,19 @@ function FormView({ topics, loadingTopics, showToast }) {
   const [resetCounter, setResetCounter] = useState(0);
   const requiresCaptcha = !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
 
+  // Modo cupos / inscripciones (Fase 5, #8): cuántos cupos ya están
+  // ocupados por horario (slot_key -> cantidad), leído de la vista pública
+  // agregada (sin datos personales de nadie más).
+  const [occupancy, setOccupancy] = useState({});
+  const [loadingOccupancy, setLoadingOccupancy] = useState(false);
+
+  // Editar mi propia respuesta (Fase 5, #1): buscar una respuesta ya
+  // enviada por correo, para precargarla y poder modificarla.
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [lookupEmail, setLookupEmail] = useState("");
+  const [lookingUp, setLookingUp] = useState(false);
+  const [editingExisting, setEditingExisting] = useState(false);
+
   useEffect(() => {
     if (initialApplied || topics.length === 0) return;
     const params = new URLSearchParams(window.location.search);
@@ -894,17 +1061,50 @@ function FormView({ topics, loadingTopics, showToast }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTopic]);
 
+  const loadOccupancy = useCallback(async () => {
+    if (!selectedTopic?.capacity_enabled) {
+      setOccupancy({});
+      return;
+    }
+    setLoadingOccupancy(true);
+    const { data } = await supabase.from("public_slot_occupancy").select("slot_key, taken").eq("topic_id", selectedTopic.id);
+    const map = {};
+    (data || []).forEach((row) => (map[row.slot_key] = row.taken));
+    setOccupancy(map);
+    setLoadingOccupancy(false);
+  }, [selectedTopic]);
+
+  useEffect(() => {
+    loadOccupancy();
+  }, [loadOccupancy]);
+
   // Selección por bloques: si el asunto dura más de 1 hora, marcar una celda
   // marca/desmarca el bloque completo de `durationHours` horas consecutivas
   // que empieza en esa celda (recortado para no salirse de la grilla), en vez
   // de una sola hora suelta. Así la duración configurada sí se respeta al
   // diligenciar, no solo al calcular el reporte.
+  //
+  // En modo cupos (capacity_enabled), la selección es de UN SOLO horario:
+  // clic en una celda reemplaza toda la selección anterior (no se acumula),
+  // y si ese horario ya está lleno, el clic no hace nada.
   const toggleSlot = (day, hourIdx) => {
     const startIdx = Math.min(hourIdx, Math.max(0, maxStartIdx));
     const keys = Array.from({ length: durationHours }, (_, i) => slotKey(day, startIdx + i)).filter((k) => {
       const idx = Number(k.split("_")[1]);
       return idx >= 0 && idx < HOURS.length;
     });
+
+    if (selectedTopic?.capacity_enabled) {
+      const startKey = slotKey(day, startIdx);
+      const taken = occupancy[startKey] || 0;
+      const capacity = Number(selectedTopic.capacity_per_slot) || 0;
+      const isFull = capacity > 0 && taken >= capacity;
+      const alreadySelected = keys.every((k) => slots.has(k));
+      if (isFull && !alreadySelected) return; // no dejar elegir un horario lleno
+      setSlots(alreadySelected ? new Set() : new Set(keys));
+      return;
+    }
+
     setSlots((prev) => {
       const allOn = keys.every((k) => prev.has(k));
       const next = new Set(prev);
@@ -932,6 +1132,33 @@ function FormView({ topics, loadingTopics, showToast }) {
       return next;
     });
   };
+
+  // Para el modo cupos: qué celdas ya están llenas (para deshabilitarlas
+  // visualmente) y qué texto de ocupación mostrar en cada una ("3/10").
+  const capacityFullKeys = useMemo(() => {
+    if (!selectedTopic?.capacity_enabled) return new Set();
+    const capacity = Number(selectedTopic.capacity_per_slot) || 0;
+    if (capacity <= 0) return new Set();
+    const full = new Set();
+    Object.entries(occupancy).forEach(([key, taken]) => {
+      if (taken >= capacity) full.add(key);
+    });
+    return full;
+  }, [selectedTopic, occupancy]);
+
+  const capacityLabels = useMemo(() => {
+    if (!selectedTopic?.capacity_enabled) return {};
+    const capacity = Number(selectedTopic.capacity_per_slot) || 0;
+    const labels = {};
+    daysForGrid.forEach((d) => {
+      for (let i = 0; i <= maxStartIdx; i++) {
+        const key = slotKey(d.key, i);
+        const taken = occupancy[key] || 0;
+        labels[key] = capacity > 0 ? `${taken}/${capacity}` : `${taken}`;
+      }
+    });
+    return labels;
+  }, [selectedTopic, occupancy, daysForGrid, maxStartIdx]);
 
   const phoneOk = fc.phone !== "required" || !!phone.trim();
   const ageOk = fc.age !== "required" || !!age;
@@ -963,8 +1190,16 @@ function FormView({ topics, loadingTopics, showToast }) {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "No se pudo enviar.");
-      showToast("¡Gracias! Tu disponibilidad quedó registrada.");
+      if (!res.ok) {
+        if (res.status === 409) {
+          // Cupo lleno justo cuando iba a enviar: refresca la ocupación y
+          // pide que elija otro horario, en vez de un error genérico.
+          loadOccupancy();
+          setSlots(new Set());
+        }
+        throw new Error(json.error || "No se pudo enviar.");
+      }
+      showToast(editingExisting ? "¡Listo! Actualizamos tu respuesta anterior." : "¡Gracias! Tu disponibilidad quedó registrada.");
       setName("");
       setEmail("");
       setNotes("");
@@ -974,10 +1209,52 @@ function FormView({ topics, loadingTopics, showToast }) {
       setSlots(new Set());
       setTurnstileToken("");
       setResetCounter((c) => c + 1);
+      setEditingExisting(false);
+      setLookupOpen(false);
+      loadOccupancy();
     } catch (e) {
       showToast(e.message || "No se pudo enviar. Revisa tu conexión e intenta de nuevo.", "error");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  // Editar mi propia respuesta (Fase 5, #1): busca una respuesta anterior
+  // por asunto + correo y, si la encuentra, precarga el formulario.
+  const handleLookup = async () => {
+    if (!topicId || !/\S+@\S+\.\S+/.test(lookupEmail)) {
+      showToast("Escribe el correo con el que respondiste antes.", "error");
+      return;
+    }
+    setLookingUp(true);
+    try {
+      const res = await fetch(`${FUNCTIONS_URL}/lookup-response`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
+        body: JSON.stringify({ topic_id: topicId, email: lookupEmail.trim() }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "No se pudo buscar tu respuesta.");
+      if (!json.found) {
+        showToast("No encontramos una respuesta anterior con ese correo para este asunto.", "error");
+        return;
+      }
+      const r = json.response;
+      setName(r.name || "");
+      setEmail(r.email || "");
+      setPhone((r.phone || "").replace(/^\+\d+\s*/, ""));
+      countryTouchedRef.current = true;
+      setCountry(r.country || "");
+      setAge(r.age ? String(r.age) : "");
+      setNotes(r.notes || "");
+      setSlots(new Set(r.slots || []));
+      setAcceptedTerms(true);
+      setEditingExisting(true);
+      showToast("Cargamos tu respuesta anterior. Puedes modificarla y enviarla de nuevo.");
+    } catch (e) {
+      showToast(e.message || "No se pudo buscar tu respuesta.", "error");
+    } finally {
+      setLookingUp(false);
     }
   };
 
@@ -1007,6 +1284,25 @@ function FormView({ topics, loadingTopics, showToast }) {
         {durationHours > 1 && (
           <p style={{ margin: "6px 0 0", fontSize: 12.5, color: COLORS.inkSoft }}>Cada reunión dura {durationHours} horas seguidas. Al marcar una celda se selecciona automáticamente el bloque completo de {durationHours}h a partir de esa hora.</p>
         )}
+        {selectedTopic?.capacity_enabled && (
+          <p style={{ margin: "10px 0 0", fontSize: 12.5, color: COLORS.moss, display: "flex", alignItems: "center", gap: 6 }}>
+            <Users size={13} /> Este es un asunto de inscripción con cupo limitado: elige un único horario disponible; si un horario ya está lleno, no podrás seleccionarlo.
+          </p>
+        )}
+
+        <div style={{ marginTop: 12 }}>
+          <button type="button" onClick={() => setLookupOpen((o) => !o)} style={{ background: "none", border: "none", padding: 0, color: COLORS.moss, textDecoration: "underline", cursor: "pointer", fontSize: 12.5 }}>
+            {lookupOpen ? "Ocultar" : "¿Ya respondiste este asunto? Edita tu respuesta"}
+          </button>
+          {lookupOpen && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+              <input value={lookupEmail} onChange={(e) => setLookupEmail(e.target.value)} placeholder="El correo con el que respondiste" type="email" style={{ ...inputStyle, flex: "1 1 220px" }} onKeyDown={(e) => e.key === "Enter" && handleLookup()} />
+              <button onClick={handleLookup} disabled={lookingUp} style={{ ...ghostButtonStyle, opacity: lookingUp ? 0.6 : 1 }}>
+                <Search size={14} /> {lookingUp ? "Buscando…" : "Buscar mi respuesta"}
+              </button>
+            </div>
+          )}
+        </div>
       </Card>
 
       <Card>
@@ -1058,9 +1354,23 @@ function FormView({ topics, loadingTopics, showToast }) {
       </Card>
 
       <Card>
-        <FieldLabel>Marca los días y horas en que podrías reunirte</FieldLabel>
-        <p style={{ margin: "0 0 14px", fontSize: 13, color: COLORS.inkSoft }}>Clic en una celda para marcarla. Clic en un día o una hora para marcar toda la columna o fila.</p>
-        <AvailabilityGrid days={daysForGrid} selected={slots} onToggleCell={toggleSlot} onToggleColumn={toggleColumn} onToggleRow={toggleRow} mode="edit" />
+        <FieldLabel>{selectedTopic?.capacity_enabled ? "Elige tu horario de inscripción" : "Marca los días y horas en que podrías reunirte"}</FieldLabel>
+        <p style={{ margin: "0 0 14px", fontSize: 13, color: COLORS.inkSoft }}>
+          {selectedTopic?.capacity_enabled
+            ? "Clic en el horario en el que quieres inscribirte (uno solo). El número muestra los cupos ocupados sobre el total."
+            : "Clic en una celda para marcarla. Clic en un día o una hora para marcar toda la columna o fila."}
+        </p>
+        <AvailabilityGrid
+          days={daysForGrid}
+          selected={slots}
+          onToggleCell={toggleSlot}
+          onToggleColumn={toggleColumn}
+          onToggleRow={toggleRow}
+          mode="edit"
+          singleSelect={!!selectedTopic?.capacity_enabled}
+          disabledKeys={capacityFullKeys}
+          cellLabels={selectedTopic?.capacity_enabled ? capacityLabels : null}
+        />
 
         <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 16, fontSize: 12.8, color: COLORS.inkSoft }}>
           <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} style={{ marginTop: 2 }} />
@@ -1116,6 +1426,8 @@ function NewTopicModal({ onCreate, onClose }) {
   const [topicMode, setTopicMode] = useState("weekly"); // 'weekly' | 'specific_date'
   const [specificDate, setSpecificDate] = useState("");
   const [durationHours, setDurationHours] = useState(1);
+  const [capacityEnabled, setCapacityEnabled] = useState(false);
+  const [capacityPerSlot, setCapacityPerSlot] = useState(10);
   const [saving, setSaving] = useState(false);
 
   // Plantillas reutilizables (Fase 3): guardan país, campos, duración y
@@ -1189,6 +1501,8 @@ function NewTopicModal({ onCreate, onClose }) {
       mode: topicMode,
       specific_date: specificDate || null,
       duration_hours: Math.max(1, Number(durationHours) || 1),
+      capacity_enabled: capacityEnabled,
+      capacity_per_slot: capacityEnabled ? Math.max(1, Number(capacityPerSlot) || 1) : null,
     });
     setSaving(false);
   };
@@ -1255,6 +1569,21 @@ function NewTopicModal({ onCreate, onClose }) {
       <div style={{ marginBottom: 12 }}>
         <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Duración de cada reunión (horas continuas)</div>
         <input type="number" min={1} max={12} value={durationHours} onChange={(e) => setDurationHours(e.target.value.replace(/\D/g, ""))} style={{ ...inputStyle, maxWidth: 100 }} />
+      </div>
+
+      <div style={{ marginBottom: 12, padding: 12, borderRadius: 12, background: "rgba(122,169,255,0.08)", border: "1px solid rgba(122,169,255,0.25)" }}>
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 12.5, color: COLORS.inkSoft, marginBottom: capacityEnabled ? 10 : 0 }}>
+          <input type="checkbox" checked={capacityEnabled} onChange={(e) => setCapacityEnabled(e.target.checked)} style={{ marginTop: 2 }} />
+          <span>
+            <strong>Modo cupos / inscripciones</strong> — úsalo para cursos, eventos o talleres con horarios de cupo limitado. En vez de "marca todas tus horas disponibles", cada persona elige UN solo horario para inscribirse, y ese horario deja de estar disponible cuando se llena.
+          </span>
+        </label>
+        {capacityEnabled && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 12.5, color: COLORS.inkSoft }}>Cupos por horario:</span>
+            <input type="number" min={1} value={capacityPerSlot} onChange={(e) => setCapacityPerSlot(e.target.value.replace(/\D/g, ""))} style={{ ...inputStyle, maxWidth: 90 }} />
+          </div>
+        )}
       </div>
 
       <FieldModeSelector label="Teléfono" value={phoneMode} onChange={setPhoneMode} />
@@ -1496,11 +1825,135 @@ function HistoryView({ onBack }) {
 }
 
 /* =========================================================================
+   ADMINS PANEL (Fase 5, #5 — múltiples administradores con roles)
+========================================================================= */
+
+function AdminsPanel({ onBack, session, isViewer, showToast }) {
+  const [admins, setAdmins] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [newEmail, setNewEmail] = useState("");
+  const [newRole, setNewRole] = useState("viewer");
+  const [saving, setSaving] = useState(false);
+
+  const callManageAdmin = useCallback(
+    async (payload) => {
+      const res = await fetch(`${FUNCTIONS_URL}/manage-admin-role`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Error");
+      return json;
+    },
+    [session]
+  );
+
+  const loadAdmins = useCallback(async () => {
+    setLoading(true);
+    try {
+      const json = await callManageAdmin({ action: "list" });
+      setAdmins(json.admins || []);
+    } catch (e) {
+      showToast(e.message || "No se pudo cargar la lista de administradores.", "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [callManageAdmin, showToast]);
+
+  useEffect(() => {
+    loadAdmins();
+  }, [loadAdmins]);
+
+  const handleAdd = async () => {
+    if (!/\S+@\S+\.\S+/.test(newEmail)) {
+      showToast("Correo inválido.", "error");
+      return;
+    }
+    setSaving(true);
+    try {
+      await callManageAdmin({ action: "set_role", email: newEmail.trim(), role: newRole });
+      setNewEmail("");
+      showToast("Rol asignado.");
+      loadAdmins();
+    } catch (e) {
+      showToast(e.message || "No se pudo asignar el rol.", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleChangeRole = async (email, role) => {
+    try {
+      await callManageAdmin({ action: "set_role", email, role });
+      showToast("Rol actualizado.");
+      loadAdmins();
+    } catch (e) {
+      showToast(e.message || "No se pudo actualizar el rol.", "error");
+    }
+  };
+
+  const handleRemove = async (email) => {
+    const confirmed = window.confirm(`¿Quitarle el rol de administrador a ${email}? (esto no borra su cuenta, solo su acceso a Agéndate)`);
+    if (!confirmed) return;
+    try {
+      await callManageAdmin({ action: "remove", email });
+      showToast("Administrador removido.");
+      loadAdmins();
+    } catch (e) {
+      showToast(e.message || "No se pudo remover.", "error");
+    }
+  };
+
+  return (
+    <Card>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <button onClick={onBack} style={iconButtonStyle}><ArrowLeft size={18} /></button>
+        <FieldLabel noMargin>Administradores</FieldLabel>
+      </div>
+      <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 14px" }}>
+        <strong>Owner</strong>: puede crear, cerrar, borrar asuntos y gestionar otros administradores. <strong>Viewer</strong>: solo puede ver el panel y el historial, sin modificar nada.
+        {isViewer && " Como tu cuenta es 'viewer', puedes ver esta lista pero no hacer cambios."}
+      </p>
+
+      {!isViewer && (
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 16, padding: 12, borderRadius: 12, background: "rgba(255,255,255,0.35)" }}>
+          <input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="correo@ejemplo.com (debe existir ya en Authentication > Users)" style={{ ...inputStyle, flex: "1 1 260px" }} />
+          <SelectBox value={newRole} onChange={setNewRole} options={[{ value: "viewer", label: "Viewer (solo lectura)" }, { value: "owner", label: "Owner (permisos completos)" }]} />
+          <button onClick={handleAdd} disabled={saving} style={{ ...primaryButtonStyle, opacity: saving ? 0.6 : 1 }}><UserPlus size={15} /> Asignar rol</button>
+        </div>
+      )}
+
+      {loading ? (
+        <p style={{ color: COLORS.slate, fontSize: 14 }}>Cargando…</p>
+      ) : (
+        <div style={{ display: "grid", gap: 8 }}>
+          {admins.map((a) => (
+            <div key={a.user_id} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.35)" }}>
+              <span style={{ flex: "1 1 220px", fontSize: 13.5 }}>{a.email}</span>
+              {isViewer ? (
+                <span style={{ fontSize: 12, fontFamily: "IBM Plex Mono, monospace", color: COLORS.slate }}>{a.role}</span>
+              ) : (
+                <>
+                  <SelectBox value={a.role} onChange={(v) => handleChangeRole(a.email, v)} options={[{ value: "viewer", label: "Viewer" }, { value: "owner", label: "Owner" }]} />
+                  <button title="Quitar acceso de administrador" onClick={() => handleRemove(a.email)} style={{ ...iconButtonStyle, color: COLORS.alert }}><Trash2 size={15} /></button>
+                </>
+              )}
+            </div>
+          ))}
+          {admins.length === 0 && <p style={{ fontSize: 13, color: COLORS.slate }}>No hay administradores registrados.</p>}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/* =========================================================================
    DASHBOARD VIEW (solo admin)
 ========================================================================= */
 
-function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeTopic, reopenTopic, showToast }) {
-  const [subView, setSubView] = useState("topic"); // 'topic' | 'history'
+function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeTopic, reopenTopic, archiveTopic, unarchiveTopic, duplicateTopic, isViewer, session, showToast }) {
+  const [subView, setSubView] = useState("topic"); // 'topic' | 'history' | 'admins'
   const [topicId, setTopicId] = useState("");
   const [responses, setResponses] = useState([]);
   const [loadingResponses, setLoadingResponses] = useState(false);
@@ -1513,6 +1966,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
   const [savingEmail, setSavingEmail] = useState(false);
   const [liveFlash, setLiveFlash] = useState(false);
   const [viewMode, setViewMode] = useState("heatmap"); // 'heatmap' | 'calendar' (Fase 3)
+  const [showArchived, setShowArchived] = useState(false); // Fase 5, #7
 
   const [invitees, setInvitees] = useState([]);
   const [inviteMethod, setInviteMethod] = useState("paste"); // 'single' | 'paste' | 'file'
@@ -1522,11 +1976,16 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
   const [inviteeRequired, setInviteeRequired] = useState(false);
   const [addingInvitees, setAddingInvitees] = useState(false);
   const [sendingReminders, setSendingReminders] = useState(false);
+  const [selectedInviteeIds, setSelectedInviteeIds] = useState(() => new Set()); // Fase 5, #9
   const fileInputRef = useRef(null);
 
+  // Solo asuntos no archivados aparecen en el selector principal, salvo que
+  // se active "ver archivados" (Fase 5, #7).
+  const visibleTopics = useMemo(() => (showArchived ? topics : topics.filter((t) => !t.archived_at)), [topics, showArchived]);
+
   useEffect(() => {
-    if (!topicId && topics.length > 0) setTopicId(topics[0].id);
-  }, [topics, topicId]);
+    if (!topicId && visibleTopics.length > 0) setTopicId(visibleTopics[0].id);
+  }, [visibleTopics, topicId]);
 
   useEffect(() => {
     supabase.from("admin_settings").select("notify_email").eq("id", 1).single().then(({ data }) => setNotifyEmail(data?.notify_email || ""));
@@ -1546,6 +2005,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     if (!tid) return;
     const { data } = await supabase.from("invitees").select("*").eq("topic_id", tid).order("created_at", { ascending: true });
     setInvitees(data || []);
+    setSelectedInviteeIds(new Set());
   }, []);
 
   useEffect(() => {
@@ -1760,78 +2220,136 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
 
   // Exportar reporte en PDF (Fase 4, #5): resumen del asunto, horario
   // elegido (si ya se cerró), horarios recomendados y lista de participantes.
+  // Exportar reporte en PDF (Fase 4/5, #5 rediseño): banda de marca,
+  // secciones con tablas con estilo (encabezado en verde, filas alternadas
+  // con bordes) y pie de página con numeración en todas las páginas.
   const exportPDF = () => {
     if (!selectedTopic) return;
     const doc = new jsPDF();
-    const marginLeft = 14;
-    const pageBottom = 280;
-    let y = 20;
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const marginLeft = 16;
+    const marginRight = 16;
+    const contentWidth = pageWidth - marginLeft - marginRight;
+    const pageBottom = 275;
+    const mossRGB = [47, 125, 100];
+    const inkRGB = [30, 42, 68];
+    const inkSoftRGB = [74, 84, 112];
+    const slateRGB = [107, 118, 144];
+    const stripeRGB = [244, 246, 245];
+    let y = 0;
 
-    const ensureSpace = (needed = 6) => {
+    const ensureSpace = (needed = 8) => {
       if (y + needed > pageBottom) {
         doc.addPage();
         y = 20;
       }
     };
 
-    doc.setFontSize(16);
-    doc.text(selectedTopic.name, marginLeft, y);
-    y += 8;
+    const sectionTitle = (title) => {
+      ensureSpace(14);
+      doc.setDrawColor(...mossRGB);
+      doc.setLineWidth(1.2);
+      doc.line(marginLeft, y, marginLeft + 8, y);
+      doc.setFont(undefined, "bold");
+      doc.setFontSize(12.5);
+      doc.setTextColor(...inkRGB);
+      doc.text(title, marginLeft + 12, y + 1.5);
+      doc.setFont(undefined, "normal");
+      y += 8;
+    };
+
+    // Banda superior con el nombre del asunto (marca Agéndate)
+    doc.setFillColor(...mossRGB);
+    doc.rect(0, 0, pageWidth, 34, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(10);
+    doc.setFont(undefined, "bold");
+    doc.text("AGÉNDATE", marginLeft, 12);
+    doc.setFont(undefined, "normal");
+    doc.setFontSize(17);
+    const titleLines = doc.splitTextToSize(selectedTopic.name, contentWidth);
+    doc.text(titleLines, marginLeft, 23);
+    y = 34 + 10 + (titleLines.length - 1) * 6;
 
     if (selectedTopic.description) {
       doc.setFontSize(10);
-      doc.setTextColor(74, 84, 112);
-      const lines = doc.splitTextToSize(selectedTopic.description, 180);
+      doc.setTextColor(...inkSoftRGB);
+      const lines = doc.splitTextToSize(selectedTopic.description, contentWidth);
       doc.text(lines, marginLeft, y);
       y += lines.length * 5 + 4;
-      doc.setTextColor(30, 42, 68);
     }
 
-    doc.setFontSize(11);
-    doc.text(`Zona horaria base: ${countryLabel(selectedTopic.base_country)} (UTC${baseOffset >= 0 ? "+" : ""}${baseOffset})`, marginLeft, y);
-    y += 6;
-    if (durationHours > 1) {
-      doc.text(`Duración por bloque: ${durationHours} horas`, marginLeft, y);
-      y += 6;
-    }
-    doc.text(`Respuestas registradas: ${total}`, marginLeft, y);
-    y += 8;
+    // Datos generales
+    doc.setTextColor(...inkRGB);
+    doc.setFontSize(10.5);
+    const infoLine = [
+      `Zona horaria base: ${countryLabel(selectedTopic.base_country)} (UTC${baseOffset >= 0 ? "+" : ""}${baseOffset})`,
+      durationHours > 1 ? `Duración: ${durationHours}h` : null,
+      `Respuestas: ${total}`,
+    ]
+      .filter(Boolean)
+      .join("   ·   ");
+    doc.text(infoLine, marginLeft, y);
+    y += 10;
 
     if (selectedTopic.status === "closed" && selectedTopic.winner_day) {
       const dayLabel = DAYS.find((d) => d.key === selectedTopic.winner_day)?.label;
+      ensureSpace(20);
+      doc.setFillColor(...stripeRGB);
+      doc.roundedRect(marginLeft, y - 6, contentWidth, 16, 2, 2, "F");
+      doc.setFontSize(9.5);
+      doc.setTextColor(...slateRGB);
+      doc.text("HORARIO ELEGIDO", marginLeft + 5, y);
       doc.setFontSize(13);
-      doc.text(`Horario elegido: ${dayLabel} · ${HOURS[selectedTopic.winner_hour_idx] || ""}`, marginLeft, y);
-      y += 10;
+      doc.setTextColor(...mossRGB);
+      doc.setFont(undefined, "bold");
+      doc.text(`${dayLabel} · ${HOURS[selectedTopic.winner_hour_idx] || ""}`, marginLeft + 5, y + 7);
+      doc.setFont(undefined, "normal");
+      doc.setTextColor(...inkRGB);
+      y += 18;
     }
 
-    ensureSpace(10);
-    doc.setFontSize(12);
-    doc.text("Horarios recomendados:", marginLeft, y);
-    y += 6;
-    doc.setFontSize(10);
+    // Tabla: horarios recomendados
+    sectionTitle("Horarios recomendados");
     if (rankedWindows.length === 0) {
-      doc.text("No hay suficientes datos para recomendar un horario.", marginLeft + 2, y);
-      y += 6;
+      doc.setFontSize(10);
+      doc.setTextColor(...slateRGB);
+      doc.text("No hay suficientes datos para recomendar un horario.", marginLeft, y);
+      y += 8;
     } else {
-      rankedWindows.slice(0, 5).forEach((r, i) => {
-        ensureSpace();
+      const rows = rankedWindows.slice(0, 5).map((r, i) => {
         const dayLabel = DAYS.find((d) => d.key === r.day)?.label;
-        doc.text(`${i + 1}. ${dayLabel} · ${HOURS[r.hourIdx]} — ${r.count}/${total} (${total > 0 ? Math.round(r.pct * 100) : 0}%)`, marginLeft + 2, y);
-        y += 6;
+        return [`#${i + 1}`, `${dayLabel} · ${HOURS[r.hourIdx]}`, `${r.count}/${total}`, `${total > 0 ? Math.round(r.pct * 100) : 0}%`];
       });
+      y = drawSimpleTable(doc, { x: marginLeft, y, width: contentWidth, header: ["#", "Franja", "Disponibles", "%"], colWidths: [14, contentWidth - 14 - 40 - 30, 40, 30], rows, mossRGB, stripeRGB, inkRGB });
     }
 
-    y += 4;
-    ensureSpace(10);
-    doc.setFontSize(12);
-    doc.text(`Participantes (${total}):`, marginLeft, y);
     y += 6;
-    doc.setFontSize(9);
-    responses.forEach((r) => {
-      ensureSpace(5);
-      doc.text(`- ${r.name} — ${r.email}${r.phone ? " · " + r.phone : ""}`, marginLeft + 2, y);
-      y += 5;
-    });
+
+    // Tabla: participantes
+    sectionTitle(`Participantes (${total})`);
+    if (responses.length === 0) {
+      doc.setFontSize(10);
+      doc.setTextColor(...slateRGB);
+      doc.text("Sin respuestas todavía.", marginLeft, y);
+      y += 8;
+    } else {
+      const rows = responses.map((r) => [r.name, r.email, r.phone || "—"]);
+      const col1 = Math.round(contentWidth * 0.3);
+      const col2 = Math.round(contentWidth * 0.45);
+      const col3 = contentWidth - col1 - col2;
+      y = drawSimpleTable(doc, { x: marginLeft, y, width: contentWidth, header: ["Nombre", "Correo", "Teléfono"], colWidths: [col1, col2, col3], rows, mossRGB, stripeRGB, inkRGB });
+    }
+
+    // Pie de página con numeración, en todas las páginas
+    const totalPages = doc.internal.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+      doc.setPage(p);
+      doc.setFontSize(8.5);
+      doc.setTextColor(...slateRGB);
+      doc.text("Generado por Agéndate", marginLeft, 290);
+      doc.text(`Página ${p} de ${totalPages}`, pageWidth - marginRight - 28, 290);
+    }
 
     doc.save(`${selectedTopic.name.replace(/\s+/g, "_")}_reporte.pdf`);
   };
@@ -1928,6 +2446,47 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     setInvitees((prev) => prev.filter((i) => i.id !== inv.id));
   };
 
+  // Acciones masivas sobre invitados (Fase 5, #9)
+  const toggleInviteeSelected = (id) => {
+    setSelectedInviteeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllInvitees = () => {
+    setSelectedInviteeIds((prev) => (prev.size === invitees.length ? new Set() : new Set(invitees.map((i) => i.id))));
+  };
+
+  const bulkMarkRequired = async (value) => {
+    if (selectedInviteeIds.size === 0) return;
+    const ids = Array.from(selectedInviteeIds);
+    const { error } = await supabase.from("invitees").update({ is_required: value }).in("id", ids);
+    if (error) {
+      showToast("No se pudo actualizar a los seleccionados.", "error");
+      return;
+    }
+    setInvitees((prev) => prev.map((i) => (ids.includes(i.id) ? { ...i, is_required: value } : i)));
+    showToast(`${ids.length} invitado(s) actualizado(s).`);
+  };
+
+  const bulkDeleteInvitees = async () => {
+    if (selectedInviteeIds.size === 0) return;
+    const confirmed = window.confirm(`¿Eliminar ${selectedInviteeIds.size} invitado(s) seleccionado(s)?`);
+    if (!confirmed) return;
+    const ids = Array.from(selectedInviteeIds);
+    const { error } = await supabase.from("invitees").delete().in("id", ids);
+    if (error) {
+      showToast("No se pudieron eliminar los seleccionados.", "error");
+      return;
+    }
+    setInvitees((prev) => prev.filter((i) => !ids.includes(i.id)));
+    setSelectedInviteeIds(new Set());
+    showToast(`${ids.length} invitado(s) eliminado(s).`);
+  };
+
   const handleSendReminders = async () => {
     if (pendingInvitees.length === 0) return;
     setSendingReminders(true);
@@ -1974,6 +2533,10 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     return <HistoryView onBack={() => setSubView("topic")} />;
   }
 
+  if (subView === "admins") {
+    return <AdminsPanel onBack={() => setSubView("topic")} session={session} isViewer={isViewer} showToast={showToast} />;
+  }
+
   if (!loadingTopics && topics.length === 0) {
     return (
       <>
@@ -2010,21 +2573,40 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <FieldLabel noMargin>Asunto</FieldLabel>
-            <SelectBox value={topicId} onChange={setTopicId} disabled={loadingTopics} options={topics.map((t) => ({ value: t.id, label: `${t.name}${t.status === "closed" ? " (cerrado)" : ""}` }))} />
-            <button onClick={() => setShowNewTopicModal(true)} style={ghostButtonStyle}><Plus size={15} /> Nuevo asunto</button>
-            {selectedTopic && selectedTopic.status === "open" && (
+            <SelectBox
+              value={topicId}
+              onChange={setTopicId}
+              disabled={loadingTopics}
+              options={visibleTopics.map((t) => ({ value: t.id, label: `${t.name}${t.status === "closed" ? " (cerrado)" : ""}${t.archived_at ? " (archivado)" : ""}` }))}
+            />
+            <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, color: COLORS.slate }}>
+              <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Ver archivados
+            </label>
+            {!isViewer && (
+              <button onClick={() => setShowNewTopicModal(true)} style={ghostButtonStyle}><Plus size={15} /> Nuevo asunto</button>
+            )}
+            {!isViewer && selectedTopic && (
+              <button onClick={() => duplicateTopic(selectedTopic)} style={ghostButtonStyle}><Copy size={15} /> Duplicar</button>
+            )}
+            {!isViewer && selectedTopic && selectedTopic.status === "open" && (
               <button onClick={() => setCloseModalOpen(true)} style={{ ...ghostButtonStyle, color: scheduleChanged ? COLORS.alert : COLORS.ochre }}>
                 <Send size={15} /> {hasPreviousWinner ? "Reprogramar y notificar" : "Cerrar y enviar reporte"}
               </button>
             )}
-            {selectedTopic && selectedTopic.status === "closed" && (
+            {!isViewer && selectedTopic && selectedTopic.status === "closed" && (
               <button onClick={() => reopenTopic(selectedTopic)} style={{ ...ghostButtonStyle, color: COLORS.moss }}><RotateCcw size={15} /> Reabrir</button>
             )}
-            {selectedTopic && total > 0 && (
+            {!isViewer && selectedTopic && total > 0 && (
               <button onClick={clearResponses} style={{ ...ghostButtonStyle, color: COLORS.alert }}><Eraser size={15} /> Limpiar respuestas</button>
             )}
-            {selectedTopic && (
-              <button title="Eliminar asunto" onClick={() => deleteTopic(selectedTopic)} style={{ ...iconButtonStyle, color: COLORS.alert }}><Trash2 size={15} /></button>
+            {!isViewer && selectedTopic && !selectedTopic.archived_at && (
+              <button title="Archivar asunto" onClick={() => archiveTopic(selectedTopic)} style={ghostButtonStyle}><ArrowLeft size={15} style={{ transform: "rotate(-90deg)" }} /> Archivar</button>
+            )}
+            {!isViewer && selectedTopic && selectedTopic.archived_at && (
+              <button title="Desarchivar asunto" onClick={() => unarchiveTopic(selectedTopic)} style={{ ...ghostButtonStyle, color: COLORS.moss }}><RotateCcw size={15} /> Desarchivar</button>
+            )}
+            {!isViewer && selectedTopic && (
+              <button title="Eliminar asunto (permanente)" onClick={() => deleteTopic(selectedTopic)} style={{ ...iconButtonStyle, color: COLORS.alert }}><Trash2 size={15} /></button>
             )}
             {selectedTopic && total > 0 && (
               <button onClick={exportCSV} style={ghostButtonStyle}><Download size={15} /> Exportar CSV</button>
@@ -2037,6 +2619,10 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             )}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            {isViewer && (
+              <span style={{ fontSize: 11.5, fontFamily: "IBM Plex Mono, monospace", color: COLORS.ochre, background: "rgba(201,134,43,0.12)", padding: "5px 10px", borderRadius: 20, border: "1px solid rgba(201,134,43,0.3)" }}>modo solo lectura</span>
+            )}
+            <button onClick={() => setSubView("admins")} style={ghostButtonStyle}><ShieldCheck size={15} /> Administradores</button>
             <button onClick={() => setSubView("history")} style={ghostButtonStyle}><ClipboardList size={15} /> Historial completo</button>
             <LiveBadge active={liveFlash} />
             <div style={{ display: "flex", alignItems: "center", gap: 8, fontFamily: "IBM Plex Mono, monospace", fontSize: 13, color: COLORS.inkSoft, ...glassPanelStyle("6px 12px") }}>
@@ -2125,11 +2711,25 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
 
         {invitees.length > 0 && (
           <>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 14, marginBottom: 8 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: COLORS.slate }}>
+                <input type="checkbox" checked={selectedInviteeIds.size > 0 && selectedInviteeIds.size === invitees.length} onChange={toggleSelectAllInvitees} /> Seleccionar todos
+              </label>
+              {selectedInviteeIds.size > 0 && (
+                <>
+                  <span style={{ fontSize: 12, color: COLORS.slate, fontFamily: "IBM Plex Mono, monospace" }}>{selectedInviteeIds.size} seleccionado(s)</span>
+                  <button onClick={() => bulkMarkRequired(true)} style={{ ...ghostButtonStyle, padding: "5px 10px", fontSize: 12 }}><Star size={12} /> Marcar obligatorio</button>
+                  <button onClick={() => bulkMarkRequired(false)} style={{ ...ghostButtonStyle, padding: "5px 10px", fontSize: 12 }}><Star size={12} /> Quitar obligatorio</button>
+                  <button onClick={bulkDeleteInvitees} style={{ ...ghostButtonStyle, padding: "5px 10px", fontSize: 12, color: COLORS.alert }}><Trash2 size={12} /> Eliminar seleccionados</button>
+                </>
+              )}
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {invitees.map((inv) => {
                 const responded = !pendingInvitees.some((p) => p.id === inv.id);
                 return (
                   <div key={inv.id} style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 20, fontSize: 12.5, background: responded ? "rgba(220,240,230,0.6)" : "rgba(240,220,220,0.5)", color: responded ? COLORS.moss : COLORS.alert, border: `1px solid ${responded ? "rgba(47,125,100,0.25)" : "rgba(176,82,79,0.25)"}` }}>
+                    <input type="checkbox" checked={selectedInviteeIds.has(inv.id)} onChange={() => toggleInviteeSelected(inv.id)} style={{ margin: 0 }} />
                     {responded ? <Check size={12} /> : <AlertCircle size={12} />}
                     {inv.name || inv.email}
                     <button title={inv.is_required ? "Quitar obligatorio" : "Marcar como obligatorio"} onClick={() => toggleInviteeRequired(inv)} style={{ ...iconButtonStyle, padding: 0, color: inv.is_required ? COLORS.ochre : "inherit", opacity: inv.is_required ? 1 : 0.5 }}>
@@ -2385,8 +2985,9 @@ function CalendarGridView({ days, counts, total, best, durationHours, selectedSl
   );
 }
 
-function AvailabilityGrid({ days, mode, selected, onToggleCell, onToggleColumn, onToggleRow, counts, total, selectedSlot, onSelectSlot, highlightSlots }) {
+function AvailabilityGrid({ days, mode, selected, onToggleCell, onToggleColumn, onToggleRow, counts, total, selectedSlot, onSelectSlot, highlightSlots, singleSelect, disabledKeys, cellLabels }) {
   const gridDays = days || DAYS;
+  const allowBulkToggle = mode === "edit" && !singleSelect;
   return (
     <div style={{ overflowX: "auto", borderRadius: 16, border: "1px solid rgba(255,255,255,0.5)", background: "rgba(255,255,255,0.25)" }}>
       <table style={{ borderCollapse: "collapse", width: "100%", minWidth: gridDays.length <= 1 ? 220 : 560 }}>
@@ -2394,21 +2995,37 @@ function AvailabilityGrid({ days, mode, selected, onToggleCell, onToggleColumn, 
           <tr>
             <th style={cornerCellStyle}></th>
             {gridDays.map((d) => (
-              <th key={d.key} onClick={mode === "edit" ? () => onToggleColumn(d.key) : undefined} style={{ ...headerCellStyle, cursor: mode === "edit" ? "pointer" : "default" }} title={mode === "edit" ? `Marcar/desmarcar todo ${d.label}` : d.label}>{d.short}</th>
+              <th key={d.key} onClick={allowBulkToggle ? () => onToggleColumn(d.key) : undefined} style={{ ...headerCellStyle, cursor: allowBulkToggle ? "pointer" : "default" }} title={allowBulkToggle ? `Marcar/desmarcar todo ${d.label}` : d.label}>{d.short}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {HOURS.map((hourLabel, hourIdx) => (
             <tr key={hourLabel}>
-              <td onClick={mode === "edit" ? () => onToggleRow(hourIdx) : undefined} style={{ ...hourCellStyle, cursor: mode === "edit" ? "pointer" : "default" }}>{hourLabel}</td>
+              <td onClick={allowBulkToggle ? () => onToggleRow(hourIdx) : undefined} style={{ ...hourCellStyle, cursor: allowBulkToggle ? "pointer" : "default" }}>{hourLabel}</td>
               {gridDays.map((d) => {
                 const key = slotKey(d.key, hourIdx);
                 if (mode === "edit") {
                   const isOn = selected.has(key);
+                  const isDisabled = !!disabledKeys?.has(key) && !isOn;
+                  const label = cellLabels?.[key];
                   return (
-                    <td key={key} onClick={() => onToggleCell(d.key, hourIdx)} style={{ ...gridCellStyle, background: isOn ? "rgba(47,125,100,0.85)" : "rgba(255,255,255,0.35)", cursor: "pointer" }}>
-                      {isOn && <Check size={13} color="#fff" style={{ display: "block", margin: "0 auto" }} />}
+                    <td
+                      key={key}
+                      onClick={() => !isDisabled && onToggleCell(d.key, hourIdx)}
+                      style={{
+                        ...gridCellStyle,
+                        background: isOn ? "rgba(47,125,100,0.85)" : isDisabled ? "rgba(176,82,79,0.18)" : "rgba(255,255,255,0.35)",
+                        cursor: isDisabled ? "not-allowed" : "pointer",
+                        opacity: isDisabled ? 0.7 : 1,
+                      }}
+                      title={label ? `Cupos: ${label}` : undefined}
+                    >
+                      {isOn ? (
+                        <Check size={13} color="#fff" style={{ display: "block", margin: "0 auto" }} />
+                      ) : label ? (
+                        <span style={{ fontFamily: "IBM Plex Mono, monospace", fontSize: 10, color: isDisabled ? COLORS.alert : COLORS.slate }}>{label}</span>
+                      ) : null}
                     </td>
                   );
                 }
