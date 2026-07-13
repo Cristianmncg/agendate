@@ -520,7 +520,13 @@ export default function App() {
   // se muestra únicamente ese resultado, sin login y sin cargar nada más.
   const [resultId] = useState(() => new URLSearchParams(window.location.search).get("result"));
 
-  const [view, setView] = useState("form");
+  // Enlace directo a un evento específico (Fase 8): si la URL trae
+  // ?view=events&event=ID, se abre directo en la pestaña Eventos con ese
+  // evento ya resaltado y su formulario de inscripción abierto.
+  const [focusEventId] = useState(() => new URLSearchParams(window.location.search).get("event"));
+  const initialView = new URLSearchParams(window.location.search).get("view") === "events" || focusEventId ? "events" : "form";
+
+  const [view, setView] = useState(initialView);
   const [session, setSession] = useState(undefined);
   const [topics, setTopics] = useState([]);
   const [loadingTopics, setLoadingTopics] = useState(true);
@@ -755,6 +761,7 @@ export default function App() {
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <div style={glassPanelStyle(4)}>
               <TabButton active={view === "form"} onClick={() => setView("form")} icon={<PenLine size={16} />} label="Diligenciar" />
+              <TabButton active={view === "events"} onClick={() => setView("events")} icon={<Calendar size={16} />} label="Eventos" />
               <TabButton active={view === "dashboard"} onClick={() => setView("dashboard")} icon={<BarChart3 size={16} />} label="Panel admin" />
             </div>
             {isAdmin && (
@@ -767,6 +774,8 @@ export default function App() {
 
         {view === "form" ? (
           <FormView topics={topics.filter((t) => t.status === "open" && !t.archived_at)} loadingTopics={loadingTopics} showToast={showToast} />
+        ) : view === "events" ? (
+          <EventsPublicView showToast={showToast} focusEventId={focusEventId} />
         ) : isAdmin ? (
           <DashboardView
             topics={topics}
@@ -987,6 +996,294 @@ function TermsModal({ onClose }) {
         <button onClick={onClose} style={primaryButtonStyle}>Cerrar</button>
       </div>
     </ModalOverlay>
+  );
+}
+
+/* =========================================================================
+   EVENTOS — vista pública (Fase 7)
+========================================================================= */
+
+// Instante UTC correcto de inicio/fin de un evento, a partir de su fecha,
+// hora y país base (mismo mecanismo ya corregido para "Asuntos": evita el
+// bug de que el horario salga corrido según la zona del navegador/servidor).
+function eventDateTimeUTC(event) {
+  const offsetHours = countryOffset(event.base_country);
+  const [y, m, d] = event.event_date.split("-").map(Number);
+  const start = new Date(Date.UTC(y, m - 1, d, Number(event.start_hour) - offsetHours, 0, 0));
+  const end = new Date(start.getTime() + (Number(event.duration_hours) || 1) * 60 * 60 * 1000);
+  return { start, end };
+}
+
+function formatEventDateLabel(dateStr) {
+  return new Date(`${dateStr}T00:00:00`).toLocaleDateString("es-CO", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+}
+
+function youtubeEmbedUrl(url) {
+  const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([\w-]+)/);
+  return m ? `https://www.youtube.com/embed/${m[1]}` : null;
+}
+
+function vimeoEmbedUrl(url) {
+  const m = url.match(/vimeo\.com\/(\d+)/);
+  return m ? `https://player.vimeo.com/video/${m[1]}` : null;
+}
+
+function EventMedia({ url, type }) {
+  if (!url) return null;
+  if (type === "video") {
+    const yt = youtubeEmbedUrl(url);
+    const vimeo = vimeoEmbedUrl(url);
+    const embed = yt || vimeo;
+    if (embed) {
+      return (
+        <div style={{ position: "relative", paddingTop: "56.25%", borderRadius: 14, overflow: "hidden" }}>
+          <iframe src={embed} title="video del evento" allow="autoplay; fullscreen; picture-in-picture" style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", border: "none" }} />
+        </div>
+      );
+    }
+    return <video src={url} controls style={{ width: "100%", borderRadius: 14, display: "block" }} />;
+  }
+  return <img src={url} alt="" style={{ width: "100%", borderRadius: 14, display: "block", objectFit: "cover", maxHeight: 320 }} />;
+}
+
+function EventRegistrationForm({ event, onDone, showToast }) {
+  const fc = event.fields_config || { phone: "optional", age: "hidden", document_id: "hidden", notes: "hidden" };
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [age, setAge] = useState("");
+  const [documentId, setDocumentId] = useState("");
+  const [notes, setNotes] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [resetCounter, setResetCounter] = useState(0);
+  const [accepted, setAccepted] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
+  const requiresCaptcha = !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
+
+  const phoneOk = fc.phone !== "required" || !!phone.trim();
+  const ageOk = fc.age !== "required" || !!age;
+  const documentOk = fc.document_id !== "required" || !!documentId.trim();
+  const notesOk = fc.notes !== "required" || !!notes.trim();
+
+  const canSubmit =
+    name.trim() && /\S+@\S+\.\S+/.test(email) && accepted && phoneOk && ageOk && documentOk && notesOk && (!requiresCaptcha || turnstileToken);
+
+  const handleSubmit = async () => {
+    if (!canSubmit || submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${FUNCTIONS_URL}/register-event`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
+        body: JSON.stringify({
+          event_id: event.id,
+          name: name.trim(),
+          email: email.trim(),
+          phone: fc.phone !== "hidden" ? phone.trim() || null : null,
+          age: fc.age !== "hidden" && age ? Number(age) : null,
+          document_id: fc.document_id !== "hidden" ? documentId.trim() || null : null,
+          notes: fc.notes !== "hidden" ? notes.trim() || null : null,
+          turnstileToken,
+        }),
+      });
+      let json = {};
+      try {
+        json = await res.json();
+      } catch {
+        // La respuesta no era JSON válido (ej. la función no está desplegada
+        // todavía y Supabase devolvió una página de error genérica).
+        throw new Error(`No se pudo completar la inscripción (código ${res.status}). Verifica que la función "register-event" esté desplegada.`);
+      }
+      if (!res.ok) throw new Error(json.error || json.message || `No se pudo completar la inscripción (código ${res.status}).`);
+      showToast("¡Inscripción confirmada! Revisa tu correo.");
+      onDone(json.registration);
+    } catch (e) {
+      showToast(e.message || "No se pudo completar la inscripción.", "error");
+    } finally {
+      setSubmitting(false);
+      setResetCounter((c) => c + 1);
+    }
+  };
+
+  return (
+    <div style={{ marginTop: 14, padding: 14, borderRadius: 12, background: "rgba(255,255,255,0.4)", border: `1px solid ${COLORS.glassBorder}` }}>
+      {termsOpen && <TermsModal onClose={() => setTermsOpen(false)} />}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre completo" style={{ ...inputStyle, flex: "1 1 200px" }} />
+        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Correo electrónico" type="email" style={{ ...inputStyle, flex: "1 1 200px" }} />
+      </div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 10 }}>
+        {fc.phone !== "hidden" && (
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={`Teléfono${fc.phone === "required" ? " *" : " (opcional)"}`} type="tel" style={{ ...inputStyle, flex: "1 1 160px" }} />
+        )}
+        {fc.age !== "hidden" && (
+          <input value={age} onChange={(e) => setAge(e.target.value.replace(/\D/g, ""))} placeholder={`Edad${fc.age === "required" ? " *" : " (opcional)"}`} type="number" min="0" max="120" style={{ ...inputStyle, maxWidth: 120 }} />
+        )}
+        {fc.document_id !== "hidden" && (
+          <input value={documentId} onChange={(e) => setDocumentId(e.target.value)} placeholder={`Documento de identificación${fc.document_id === "required" ? " *" : " (opcional)"}`} style={{ ...inputStyle, flex: "1 1 200px" }} />
+        )}
+      </div>
+      {fc.notes !== "hidden" && (
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={`Observación${fc.notes === "required" ? " (obligatoria)" : " (opcional)"}`} rows={2} style={{ ...inputStyle, width: "100%", marginTop: 10, resize: "vertical", fontFamily: "Inter, sans-serif" }} />
+      )}
+      <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 12, fontSize: 12.3, color: COLORS.inkSoft }}>
+        <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} style={{ marginTop: 2 }} />
+        <span>
+          Acepto el <button type="button" onClick={() => setTermsOpen(true)} style={{ background: "none", border: "none", padding: 0, color: COLORS.moss, textDecoration: "underline", cursor: "pointer", fontSize: "inherit" }}>tratamiento de mis datos personales</button> para esta inscripción.
+        </span>
+      </label>
+      <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetCounter} />
+      <button onClick={handleSubmit} disabled={!canSubmit || submitting} style={{ ...primaryButtonStyle, marginTop: 10, opacity: !canSubmit || submitting ? 0.5 : 1, cursor: !canSubmit || submitting ? "not-allowed" : "pointer" }}>
+        {submitting ? "Enviando…" : "Confirmar inscripción"}
+      </button>
+    </div>
+  );
+}
+
+function EventCard({ event, occupancy, showToast, isFocused }) {
+  const [open, setOpen] = useState(!!isFocused);
+  const [justRegistered, setJustRegistered] = useState(false);
+  const [registrationCode, setRegistrationCode] = useState(null);
+  const cardRef = useRef(null);
+  const taken = occupancy[event.id] || 0;
+  const isFull = event.capacity != null && taken >= event.capacity;
+  const isOpen = event.status === "open" && !isFull;
+  const { start, end } = eventDateTimeUTC(event);
+
+  useEffect(() => {
+    if (isFocused && cardRef.current) {
+      cardRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFocused]);
+
+  return (
+    <div ref={cardRef} style={isFocused ? { borderRadius: 22, boxShadow: `0 0 0 3px ${COLORS.ochre}` } : undefined}>
+      <Card>
+        {event.media_url && <EventMedia url={event.media_url} type={event.media_type} />}
+        <div style={{ marginTop: event.media_url ? 14 : 0, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
+          <div>
+            <FieldLabel noMargin>{event.title}</FieldLabel>
+            {event.organizer && <div style={{ fontSize: 12.5, color: COLORS.slate, marginTop: 2 }}>Dictado por {event.organizer}</div>}
+          </div>
+          <span
+            style={{
+              fontSize: 11.5,
+              fontFamily: "IBM Plex Mono, monospace",
+              padding: "4px 10px",
+              borderRadius: 20,
+              background: isOpen ? "rgba(220,240,230,0.6)" : "rgba(240,220,220,0.5)",
+              color: isOpen ? COLORS.moss : COLORS.alert,
+              border: `1px solid ${isOpen ? "rgba(47,125,100,0.25)" : "rgba(176,82,79,0.25)"}`,
+            }}
+          >
+            {event.status === "closed" ? "Inscripciones cerradas" : isFull ? "Cupo lleno" : "Inscripciones abiertas"}
+          </span>
+        </div>
+
+        {event.description && <p style={{ margin: "8px 0 0", fontSize: 13.5, color: COLORS.inkSoft, whiteSpace: "pre-wrap" }}>{event.description}</p>}
+
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 10, fontSize: 12.5, color: COLORS.slate, fontFamily: "IBM Plex Mono, monospace" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+            <Calendar size={13} /> {formatEventDateLabel(event.event_date)} · {String(event.start_hour).padStart(2, "0")}:00 ({countryLabel(event.base_country)})
+          </span>
+          {event.location && (
+            <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              📍 {event.location}
+            </span>
+          )}
+          {event.capacity != null && <span>{taken}/{event.capacity} inscritos</span>}
+        </div>
+
+        {isOpen && !justRegistered && (
+          <div style={{ marginTop: 12 }}>
+            {!open ? (
+              <button onClick={() => setOpen(true)} style={primaryButtonStyle}><UserPlus size={15} /> Inscribirme</button>
+            ) : (
+              <EventRegistrationForm
+                event={event}
+                showToast={showToast}
+                onDone={(registration) => {
+                  setRegistrationCode(registration?.code || null);
+                  setJustRegistered(true);
+                }}
+              />
+            )}
+          </div>
+        )}
+
+        {justRegistered && (
+          <div style={{ marginTop: 12 }}>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <span style={{ fontSize: 13, color: COLORS.moss, display: "flex", alignItems: "center", gap: 6 }}><Check size={15} /> ¡Ya estás inscrito(a)!</span>
+              <button onClick={() => window.open(buildGoogleCalendarUrl(event.title, start, end), "_blank")} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
+                <CalendarPlus size={14} /> Google Calendar
+              </button>
+              <button onClick={() => downloadICS(event.title, start, end)} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
+                <Download size={14} /> .ics
+              </button>
+            </div>
+            {registrationCode && (
+              <div style={{ marginTop: 10, padding: "10px 14px", borderRadius: 10, border: `1px dashed ${COLORS.moss}`, background: "rgba(220,240,230,0.4)", textAlign: "center" }}>
+                <div style={{ fontSize: 11, color: COLORS.slate, letterSpacing: "0.05em" }}>TU CÓDIGO DE INSCRIPCIÓN</div>
+                <div style={{ fontSize: 22, fontWeight: 700, color: COLORS.moss, letterSpacing: "2px", fontFamily: "IBM Plex Mono, monospace" }}>{registrationCode}</div>
+                <div style={{ fontSize: 11.5, color: COLORS.slate, marginTop: 2 }}>También te lo mandamos por correo.</div>
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function EventsPublicView({ showToast, focusEventId }) {
+  const [events, setEvents] = useState([]);
+  const [occupancy, setOccupancy] = useState({});
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const { data: eventsData } = await supabase
+      .from("events")
+      .select("*")
+      .order("event_date", { ascending: true })
+      .order("start_hour", { ascending: true });
+    const { data: occData } = await supabase.from("public_event_occupancy").select("*");
+    const map = {};
+    (occData || []).forEach((row) => (map[row.event_id] = row.taken));
+    setEvents(eventsData || []);
+    setOccupancy(map);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (loading) {
+    return (
+      <Card>
+        <p style={{ color: COLORS.slate, fontSize: 14 }}>Cargando eventos…</p>
+      </Card>
+    );
+  }
+
+  if (events.length === 0) {
+    return (
+      <Card>
+        <EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title="No hay eventos por ahora" text="Vuelve a revisar más adelante." />
+      </Card>
+    );
+  }
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 20, alignItems: "start" }}>
+      {events.map((event) => (
+        <EventCard key={event.id} event={event} occupancy={occupancy} showToast={showToast} isFocused={event.id === focusEventId} />
+      ))}
+    </div>
   );
 }
 
@@ -1949,6 +2246,586 @@ function AdminsPanel({ onBack, session, isViewer, showToast }) {
 }
 
 /* =========================================================================
+   EVENTOS — panel admin (Fase 7)
+========================================================================= */
+
+function EventFormModal({ initial, onSave, onClose }) {
+  const [title, setTitle] = useState(initial?.title || "");
+  const [description, setDescription] = useState(initial?.description || "");
+  const [location, setLocation] = useState(initial?.location || "");
+  const [organizer, setOrganizer] = useState(initial?.organizer || "");
+  const [mediaUrl, setMediaUrl] = useState(initial?.media_url || "");
+  const [mediaType, setMediaType] = useState(initial?.media_type || "image");
+  const [baseCountry, setBaseCountry] = useState(initial?.base_country || "CO");
+  const [eventDate, setEventDate] = useState(initial?.event_date || "");
+  const [startHour, setStartHour] = useState(initial?.start_hour ?? 9);
+  const [durationHours, setDurationHours] = useState(initial?.duration_hours ?? 1);
+  const [capacity, setCapacity] = useState(initial?.capacity ?? "");
+  const [status, setStatus] = useState(initial?.status || "draft");
+  const initialFc = initial?.fields_config || { phone: "optional", age: "hidden", document_id: "hidden", notes: "hidden" };
+  const [phoneMode, setPhoneMode] = useState(initialFc.phone || "optional");
+  const [ageMode, setAgeMode] = useState(initialFc.age || "hidden");
+  const [documentMode, setDocumentMode] = useState(initialFc.document_id || "hidden");
+  const [notesMode, setNotesMode] = useState(initialFc.notes || "hidden");
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    if (!title.trim() || !eventDate) return;
+    setSaving(true);
+    await onSave({
+      title: title.trim(),
+      description: description.trim() || null,
+      location: location.trim() || null,
+      organizer: organizer.trim() || null,
+      media_url: mediaUrl.trim() || null,
+      media_type: mediaUrl.trim() ? mediaType : null,
+      base_country: baseCountry,
+      event_date: eventDate,
+      start_hour: Number(startHour),
+      duration_hours: Math.max(0.5, Number(durationHours) || 1),
+      capacity: capacity === "" ? null : Math.max(1, Number(capacity)),
+      status,
+      fields_config: { phone: phoneMode, age: ageMode, document_id: documentMode, notes: notesMode },
+    });
+    setSaving(false);
+  };
+
+  return (
+    <ModalOverlay onClose={onClose}>
+      <FieldLabel>{initial ? "Editar evento" : "Nuevo evento"}</FieldLabel>
+      <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "4px 0 14px" }}>Un curso, taller o charla con fecha y hora fija. Tú decides cuándo mostrarlo y si acepta inscripciones.</p>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Título</div>
+        <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej: Taller de fotografía para principiantes" style={{ ...inputStyle, width: "100%" }} />
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Descripción</div>
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} style={{ ...inputStyle, width: "100%", resize: "vertical", fontFamily: "Inter, sans-serif" }} />
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Lugar</div>
+        <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Ej: Salón 302, Calle 45 #12-30, o un enlace de videollamada" style={{ ...inputStyle, width: "100%" }} />
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Organizador / tallerista / ponente (opcional)</div>
+        <input value={organizer} onChange={(e) => setOrganizer(e.target.value)} placeholder="Ej: Cristian Cortés" style={{ ...inputStyle, width: "100%" }} />
+      </div>
+
+      <div style={{ marginBottom: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 260px" }}>
+          <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Imagen o video (URL)</div>
+          <input value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} placeholder="https://... (o un enlace de YouTube/Vimeo)" style={{ ...inputStyle, width: "100%" }} />
+        </div>
+        {mediaUrl.trim() && (
+          <div>
+            <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Tipo</div>
+            <SelectBox value={mediaType} onChange={setMediaType} options={[{ value: "image", label: "Imagen" }, { value: "video", label: "Video" }]} />
+          </div>
+        )}
+      </div>
+
+      <div style={{ marginBottom: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <div>
+          <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Fecha</div>
+          <input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} style={inputStyle} />
+        </div>
+        <div>
+          <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Hora de inicio</div>
+          <SelectBox value={String(startHour)} onChange={(v) => setStartHour(Number(v))} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${String(h).padStart(2, "0")}:00` }))} />
+        </div>
+        <div>
+          <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Duración (horas)</div>
+          <input type="number" min={0.5} step={0.5} value={durationHours} onChange={(e) => setDurationHours(e.target.value)} style={{ ...inputStyle, maxWidth: 90 }} />
+        </div>
+      </div>
+
+      <div style={{ marginBottom: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <div>
+          <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>País (zona horaria de referencia)</div>
+          <SelectBox value={baseCountry} onChange={setBaseCountry} options={COUNTRIES.map((c) => ({ value: c.code, label: c.label }))} />
+        </div>
+        <div>
+          <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Cupo (vacío = ilimitado)</div>
+          <input type="number" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value.replace(/\D/g, ""))} style={{ ...inputStyle, maxWidth: 100 }} />
+        </div>
+      </div>
+
+      <div style={{ marginBottom: 4, fontSize: 12.5, color: COLORS.inkSoft, fontWeight: 600 }}>Datos que le pides a quien se inscribe</div>
+      <p style={{ fontSize: 11.5, color: COLORS.slate, margin: "0 0 8px" }}>Nombre y correo siempre son obligatorios. Estos son adicionales.</p>
+      <FieldModeSelector label="Teléfono" value={phoneMode} onChange={setPhoneMode} />
+      <FieldModeSelector label="Edad" value={ageMode} onChange={setAgeMode} />
+      <FieldModeSelector label="Documento de identificación" value={documentMode} onChange={setDocumentMode} />
+      <FieldModeSelector label="Observación" value={notesMode} onChange={setNotesMode} />
+
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Estado</div>
+        <div style={{ display: "flex", gap: 6 }}>
+          {[{ v: "draft", label: "Borrador (oculto)" }, { v: "open", label: "Abierto" }, { v: "closed", label: "Cerrado" }].map((o) => (
+            <button key={o.v} onClick={() => setStatus(o.v)} style={{ flex: 1, padding: "8px 10px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: status === o.v ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "rgba(255,255,255,0.4)", color: status === o.v ? "#fff" : COLORS.ink }}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ display: "flex", gap: 10 }}>
+        <button onClick={handleSave} disabled={saving || !title.trim() || !eventDate} style={{ ...primaryButtonStyle, opacity: saving || !title.trim() || !eventDate ? 0.6 : 1 }}>
+          <Check size={15} /> {saving ? "Guardando…" : initial ? "Guardar cambios" : "Crear evento"}
+        </button>
+        <button onClick={onClose} style={ghostButtonStyle}>Cancelar</button>
+      </div>
+    </ModalOverlay>
+  );
+}
+
+function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showFormFor, setShowFormFor] = useState(null); // null=cerrado, "new", o el evento a editar
+  const [selectedEventId, setSelectedEventId] = useState("");
+  const [registrations, setRegistrations] = useState([]);
+  const [loadingRegs, setLoadingRegs] = useState(false);
+
+  const [invitees, setInvitees] = useState([]);
+  const [inviteMethod, setInviteMethod] = useState("paste"); // 'single' | 'paste' | 'file'
+  const [inviteesText, setInviteesText] = useState("");
+  const [inviteeName, setInviteeName] = useState("");
+  const [inviteeEmail, setInviteeEmail] = useState("");
+  const [addingInvitees, setAddingInvitees] = useState(false);
+  const [sendingInvites, setSendingInvites] = useState(false);
+  const [sendingReport, setSendingReport] = useState(false);
+  const fileInputRef = useRef(null);
+
+  const loadEvents = useCallback(async () => {
+    setLoading(true);
+    const { data } = await supabase.from("events").select("*").order("event_date", { ascending: true }).order("start_hour", { ascending: true });
+    setEvents(data || []);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    loadEvents();
+  }, [loadEvents]);
+
+  const loadRegistrations = useCallback(async (eventId) => {
+    if (!eventId) {
+      setRegistrations([]);
+      return;
+    }
+    setLoadingRegs(true);
+    const { data } = await supabase.from("event_registrations").select("*").eq("event_id", eventId).order("created_at", { ascending: false });
+    setRegistrations(data || []);
+    setLoadingRegs(false);
+  }, []);
+
+  const loadInvitees = useCallback(async (eventId) => {
+    if (!eventId) {
+      setInvitees([]);
+      return;
+    }
+    const { data } = await supabase.from("event_invitees").select("*").eq("event_id", eventId).order("created_at", { ascending: true });
+    setInvitees(data || []);
+  }, []);
+
+  useEffect(() => {
+    loadRegistrations(selectedEventId);
+    loadInvitees(selectedEventId);
+  }, [selectedEventId, loadRegistrations, loadInvitees]);
+
+  const handleSaveEvent = async (payload) => {
+    if (showFormFor && showFormFor !== "new") {
+      const { error } = await supabase.from("events").update(payload).eq("id", showFormFor.id);
+      if (error) {
+        showToast("No se pudo guardar el evento.", "error");
+        return;
+      }
+      showToast("Evento actualizado.");
+    } else {
+      const { error } = await supabase.from("events").insert(payload);
+      if (error) {
+        showToast("No se pudo crear el evento.", "error");
+        return;
+      }
+      showToast("Evento creado.");
+    }
+    setShowFormFor(null);
+    loadEvents();
+  };
+
+  const changeStatus = async (event, status) => {
+    const { error } = await supabase.from("events").update({ status }).eq("id", event.id);
+    if (error) {
+      showToast("No se pudo cambiar el estado.", "error");
+      return;
+    }
+    setEvents((prev) => prev.map((e) => (e.id === event.id ? { ...e, status } : e)));
+  };
+
+  const deleteEvent = async (event) => {
+    const confirmed = window.confirm(`¿Eliminar el evento "${event.title}"? Esto borrará también sus inscripciones. No se puede deshacer.`);
+    if (!confirmed) return;
+    const { error } = await supabase.from("events").delete().eq("id", event.id);
+    if (error) {
+      showToast("No se pudo eliminar el evento.", "error");
+      return;
+    }
+    setEvents((prev) => prev.filter((e) => e.id !== event.id));
+    if (selectedEventId === event.id) setSelectedEventId("");
+    showToast("Evento eliminado.");
+  };
+
+  const deleteRegistration = async (reg) => {
+    await supabase.from("event_registrations").delete().eq("id", reg.id);
+    setRegistrations((prev) => prev.filter((r) => r.id !== reg.id));
+  };
+
+  const exportRegistrationsCSV = () => {
+    const event = events.find((e) => e.id === selectedEventId);
+    if (!event) return;
+    downloadCSVFile(
+      `${event.title.replace(/\s+/g, "_")}_inscritos.csv`,
+      ["nombre", "correo", "telefono", "edad", "documento", "codigo", "observacion", "fecha_inscripcion"],
+      registrations.map((r) => [r.name, r.email, r.phone || "", r.age || "", r.document_id || "", r.code || "", r.notes || "", new Date(r.created_at).toLocaleString("es-CO")])
+    );
+  };
+
+  // Exportar a Excel con varias hojas: resumen del evento + inscritos +
+  // pendientes (invitados que aún no se inscriben).
+  const exportRegistrationsExcel = () => {
+    const event = events.find((e) => e.id === selectedEventId);
+    if (!event) return;
+    const wb = XLSX.utils.book_new();
+
+    const summarySheet = XLSX.utils.aoa_to_sheet([
+      ["Evento", event.title],
+      ["Fecha", formatEventDateLabel(event.event_date)],
+      ["Hora", `${String(event.start_hour).padStart(2, "0")}:00 (${countryLabel(event.base_country)})`],
+      ["Lugar", event.location || ""],
+      ["Organizador", event.organizer || ""],
+      ["Estado", event.status],
+      ["Cupo", event.capacity != null ? event.capacity : "Ilimitado"],
+      ["Inscritos", registrations.length],
+    ]);
+    XLSX.utils.book_append_sheet(wb, summarySheet, "Resumen");
+
+    const regSheet = XLSX.utils.json_to_sheet(
+      registrations.map((r) => ({
+        Nombre: r.name,
+        Correo: r.email,
+        Teléfono: r.phone || "",
+        Edad: r.age || "",
+        Documento: r.document_id || "",
+        Código: r.code || "",
+        Observación: r.notes || "",
+        "Fecha de inscripción": new Date(r.created_at).toLocaleString("es-CO"),
+      }))
+    );
+    XLSX.utils.book_append_sheet(wb, regSheet, "Inscritos");
+
+    const registeredEmails = new Set(registrations.map((r) => r.email.trim().toLowerCase()));
+    const pendingList = invitees.filter((i) => !registeredEmails.has(i.email.trim().toLowerCase()));
+    const pendingSheet = XLSX.utils.json_to_sheet(pendingList.map((i) => ({ Nombre: i.name || "", Correo: i.email })));
+    XLSX.utils.book_append_sheet(wb, pendingSheet, "Pendientes");
+
+    XLSX.writeFile(wb, `${event.title.replace(/\s+/g, "_")}_reporte.xlsx`);
+  };
+
+  const sendReportByEmail = async () => {
+    if (!selectedEventId) return;
+    setSendingReport(true);
+    try {
+      const { data: { session: currentSession } } = await supabase.auth.getSession();
+      const res = await fetch(`${FUNCTIONS_URL}/send-event-report`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${currentSession?.access_token}` },
+        body: JSON.stringify({ event_id: selectedEventId }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Error");
+      showToast("Reporte enviado a tu correo de notificaciones.");
+    } catch (e) {
+      showToast(e.message || "No se pudo enviar el reporte.", "error");
+    } finally {
+      setSendingReport(false);
+    }
+  };
+
+  const copyEventLink = async (eventId) => {
+    const url = `${window.location.origin}${window.location.pathname}?view=events&event=${eventId}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast("Enlace del evento copiado (ya con el evento seleccionado).");
+    } catch {
+      showToast(`No se pudo copiar. Aquí está el enlace: ${url}`, "error");
+    }
+  };
+
+  // --- invitados del evento ---
+  const addSingleInvitee = async () => {
+    if (!/\S+@\S+\.\S+/.test(inviteeEmail)) {
+      showToast("Correo inválido.", "error");
+      return;
+    }
+    setAddingInvitees(true);
+    const { error } = await supabase.from("event_invitees").upsert([{ event_id: selectedEventId, name: inviteeName.trim() || null, email: inviteeEmail.trim().toLowerCase() }], { onConflict: "event_id,email" });
+    setAddingInvitees(false);
+    if (error) {
+      showToast("No se pudo agregar.", "error");
+      return;
+    }
+    setInviteeName("");
+    setInviteeEmail("");
+    loadInvitees(selectedEventId);
+    showToast("Invitado agregado.");
+  };
+
+  const handleAddInviteesPaste = async () => {
+    const rows = parseInviteeLines(inviteesText, selectedEventId).map((r) => ({ event_id: r.topic_id, name: r.name, email: r.email }));
+    if (rows.length === 0) {
+      showToast("No se reconoció ningún correo válido.", "error");
+      return;
+    }
+    setAddingInvitees(true);
+    const { error } = await supabase.from("event_invitees").upsert(rows, { onConflict: "event_id,email" });
+    setAddingInvitees(false);
+    if (error) {
+      showToast("No se pudieron agregar los invitados.", "error");
+      return;
+    }
+    setInviteesText("");
+    loadInvitees(selectedEventId);
+    showToast(`${rows.length} invitado(s) agregado(s).`);
+  };
+
+  const handleFileImport = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAddingInvitees(true);
+    try {
+      let rows = [];
+      if (file.name.endsWith(".csv") || file.name.endsWith(".txt")) {
+        const text = await file.text();
+        rows = parseInviteeLines(text, selectedEventId).map((r) => ({ event_id: r.topic_id, name: r.name, email: r.email }));
+      } else {
+        const buf = await file.arrayBuffer();
+        const wbIn = XLSX.read(buf, { type: "array" });
+        const sheet = wbIn.Sheets[wbIn.SheetNames[0]];
+        const data = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+        rows = data
+          .map((row) => {
+            const cells = (row || []).map((c) => String(c ?? "").trim());
+            const emailCell = cells.find((c) => /\S+@\S+\.\S+/.test(c));
+            if (!emailCell) return null;
+            const nameCell = cells.find((c) => c !== emailCell) || "";
+            return { event_id: selectedEventId, name: nameCell || null, email: emailCell.toLowerCase() };
+          })
+          .filter(Boolean);
+      }
+      if (rows.length === 0) {
+        showToast("No se encontraron correos válidos en el archivo.", "error");
+        return;
+      }
+      const { error } = await supabase.from("event_invitees").upsert(rows, { onConflict: "event_id,email" });
+      if (error) throw error;
+      loadInvitees(selectedEventId);
+      showToast(`${rows.length} invitado(s) importado(s).`);
+    } catch (err) {
+      showToast("No se pudo leer el archivo.", "error");
+    } finally {
+      setAddingInvitees(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const deleteInvitee = async (inv) => {
+    await supabase.from("event_invitees").delete().eq("id", inv.id);
+    setInvitees((prev) => prev.filter((i) => i.id !== inv.id));
+  };
+
+  const registeredEmailSet = useMemo(() => new Set(registrations.map((r) => r.email.trim().toLowerCase())), [registrations]);
+  const pendingInvitees = useMemo(() => invitees.filter((i) => !registeredEmailSet.has(i.email.trim().toLowerCase())), [invitees, registeredEmailSet]);
+
+  const handleSendInvites = async () => {
+    if (pendingInvitees.length === 0) return;
+    setSendingInvites(true);
+    try {
+      const { data: { session: currentSession } } = await supabase.auth.getSession();
+      const eventUrl = `${window.location.origin}${window.location.pathname}?view=events&event=${selectedEventId}`;
+      const res = await fetch(`${FUNCTIONS_URL}/send-event-invites`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${currentSession?.access_token}` },
+        body: JSON.stringify({ event_id: selectedEventId, event_url: eventUrl }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Error");
+      showToast(`Recordatorio enviado a ${json.sent} persona(s).`);
+    } catch (e) {
+      showToast(e.message || "No se pudieron enviar los recordatorios.", "error");
+    } finally {
+      setSendingInvites(false);
+    }
+  };
+
+  const selectedEvent = events.find((e) => e.id === selectedEventId);
+
+  return (
+    <div style={{ display: "grid", gap: 20 }}>
+      {showFormFor && (
+        <EventFormModal
+          initial={showFormFor === "new" ? null : showFormFor}
+          onClose={() => setShowFormFor(null)}
+          onSave={handleSaveEvent}
+        />
+      )}
+      <Card>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <button onClick={onBack} style={iconButtonStyle}><ArrowLeft size={18} /></button>
+            <FieldLabel noMargin>Eventos</FieldLabel>
+          </div>
+          {!isViewer && (
+            <button onClick={() => setShowFormFor("new")} style={primaryButtonStyle}><Plus size={15} /> Nuevo evento</button>
+          )}
+        </div>
+        <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 0" }}>Cursos, talleres o charlas con fecha y hora fija. Cambia el estado para controlar si se muestran y si aceptan inscripciones.</p>
+      </Card>
+
+      {loading ? (
+        <Card><p style={{ color: COLORS.slate, fontSize: 14 }}>Cargando…</p></Card>
+      ) : events.length === 0 ? (
+        <Card><EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title="Todavía no hay eventos" text="Crea el primero con el botón de arriba." /></Card>
+      ) : (
+        <Card>
+          <div style={{ display: "grid", gap: 8 }}>
+            {events.map((event) => (
+              <div key={event.id} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", borderRadius: 12, background: selectedEventId === event.id ? "rgba(201,134,43,0.1)" : "rgba(255,255,255,0.35)", border: selectedEventId === event.id ? `1px solid ${COLORS.ochre}` : "1px solid rgba(255,255,255,0.5)", cursor: "pointer" }} onClick={() => setSelectedEventId(selectedEventId === event.id ? "" : event.id)}>
+                <div style={{ flex: "1 1 220px" }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>{event.title}</div>
+                  <div style={{ fontSize: 11.5, color: COLORS.slate, fontFamily: "IBM Plex Mono, monospace" }}>
+                    {formatEventDateLabel(event.event_date)} · {String(event.start_hour).padStart(2, "0")}:00 {event.capacity != null ? `· cupo ${event.capacity}` : ""}
+                  </div>
+                </div>
+                {!isViewer && (
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <SelectBox value={event.status} onChange={(v) => changeStatus(event, v)} options={[{ value: "draft", label: "Borrador" }, { value: "open", label: "Abierto" }, { value: "closed", label: "Cerrado" }]} />
+                  </div>
+                )}
+                <button onClick={(e) => { e.stopPropagation(); copyEventLink(event.id); }} style={iconButtonStyle} title="Copiar enlace directo a este evento"><Copy size={15} /></button>
+                {!isViewer && (
+                  <>
+                    <button onClick={(e) => { e.stopPropagation(); setShowFormFor(event); }} style={iconButtonStyle} title="Editar"><PenLine size={15} /></button>
+                    <button onClick={(e) => { e.stopPropagation(); deleteEvent(event); }} style={{ ...iconButtonStyle, color: COLORS.alert }} title="Eliminar"><Trash2 size={15} /></button>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {selectedEvent && !isViewer && (
+        <Card>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+            <FieldLabel noMargin>Invitados a "{selectedEvent.title}"</FieldLabel>
+            {invitees.length > 0 && <span style={{ fontSize: 12, fontFamily: "IBM Plex Mono, monospace", color: COLORS.slate }}>{invitees.length - pendingInvitees.length} de {invitees.length} inscritos</span>}
+          </div>
+          <p style={{ margin: "6px 0 10px", fontSize: 13, color: COLORS.inkSoft }}>Agrega a quién debe inscribirse. Si todavía no lo hace, puedes mandarle un recordatorio con el enlace directo a este evento.</p>
+
+          <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
+            <button onClick={() => setInviteMethod("single")} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5, ...(inviteMethod === "single" ? { background: "linear-gradient(135deg,#2F7D64,#1E2A44)", color: "#fff" } : {}) }}>Uno por uno</button>
+            <button onClick={() => setInviteMethod("paste")} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5, ...(inviteMethod === "paste" ? { background: "linear-gradient(135deg,#2F7D64,#1E2A44)", color: "#fff" } : {}) }}>Pegar varios</button>
+            <button onClick={() => setInviteMethod("file")} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5, ...(inviteMethod === "file" ? { background: "linear-gradient(135deg,#2F7D64,#1E2A44)", color: "#fff" } : {}) }}>Importar archivo</button>
+          </div>
+
+          {inviteMethod === "single" && (
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <input value={inviteeName} onChange={(e) => setInviteeName(e.target.value)} placeholder="Nombre (opcional)" style={{ ...inputStyle, flex: "1 1 160px" }} />
+              <input value={inviteeEmail} onChange={(e) => setInviteeEmail(e.target.value)} placeholder="correo@ejemplo.com" style={{ ...inputStyle, flex: "1 1 200px" }} onKeyDown={(e) => e.key === "Enter" && addSingleInvitee()} />
+              <button onClick={addSingleInvitee} disabled={addingInvitees} style={{ ...primaryButtonStyle, opacity: addingInvitees ? 0.6 : 1 }}><UserPlus size={15} /> Agregar</button>
+            </div>
+          )}
+
+          {inviteMethod === "paste" && (
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-start" }}>
+              <textarea value={inviteesText} onChange={(e) => setInviteesText(e.target.value)} placeholder={"Ej:\nMaría Pérez <maria@correo.com>\njuan@correo.com"} rows={3} style={{ ...inputStyle, flex: "1 1 260px", fontFamily: "Inter, sans-serif", resize: "vertical" }} />
+              <button onClick={handleAddInviteesPaste} disabled={addingInvitees} style={{ ...primaryButtonStyle, opacity: addingInvitees ? 0.6 : 1 }}><UserPlus size={15} /> Agregar</button>
+            </div>
+          )}
+
+          {inviteMethod === "file" && (
+            <div>
+              <input ref={fileInputRef} type="file" accept=".csv,.txt,.xlsx,.xls" onChange={handleFileImport} style={{ display: "none" }} />
+              <button onClick={() => fileInputRef.current?.click()} disabled={addingInvitees} style={{ ...primaryButtonStyle, opacity: addingInvitees ? 0.6 : 1 }}>
+                <FileSpreadsheet size={15} /> {addingInvitees ? "Importando…" : "Elegir archivo .csv / .xlsx"}
+              </button>
+            </div>
+          )}
+
+          {invitees.length > 0 && (
+            <>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
+                {invitees.map((inv) => {
+                  const responded = registeredEmailSet.has(inv.email.trim().toLowerCase());
+                  return (
+                    <div key={inv.id} style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 20, fontSize: 12.5, background: responded ? "rgba(220,240,230,0.6)" : "rgba(240,220,220,0.5)", color: responded ? COLORS.moss : COLORS.alert, border: `1px solid ${responded ? "rgba(47,125,100,0.25)" : "rgba(176,82,79,0.25)"}` }}>
+                      {responded ? <Check size={12} /> : <AlertCircle size={12} />}
+                      {inv.name || inv.email}
+                      <button onClick={() => deleteInvitee(inv)} style={{ ...iconButtonStyle, padding: 0, color: "inherit", opacity: 0.6 }}><X size={12} /></button>
+                    </div>
+                  );
+                })}
+              </div>
+              {pendingInvitees.length > 0 && (
+                <button onClick={handleSendInvites} disabled={sendingInvites} style={{ ...ghostButtonStyle, marginTop: 12, opacity: sendingInvites ? 0.6 : 1 }}>
+                  <BellRing size={15} /> {sendingInvites ? "Enviando…" : `Enviar invitación / recordatorio a ${pendingInvitees.length} pendiente(s)`}
+                </button>
+              )}
+            </>
+          )}
+        </Card>
+      )}
+
+      {selectedEvent && (
+        <Card>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+            <FieldLabel noMargin>Inscritos a "{selectedEvent.title}" ({registrations.length})</FieldLabel>
+            {registrations.length > 0 && (
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button onClick={exportRegistrationsCSV} style={ghostButtonStyle}><Download size={15} /> CSV</button>
+                <button onClick={exportRegistrationsExcel} style={ghostButtonStyle}><FileSpreadsheet size={15} /> Excel</button>
+                <button onClick={sendReportByEmail} disabled={sendingReport} style={{ ...ghostButtonStyle, opacity: sendingReport ? 0.6 : 1 }}><Mail size={15} /> {sendingReport ? "Enviando…" : "Enviarme reporte"}</button>
+              </div>
+            )}
+          </div>
+          {loadingRegs ? (
+            <p style={{ color: COLORS.slate, fontSize: 13, marginTop: 10 }}>Cargando…</p>
+          ) : registrations.length === 0 ? (
+            <p style={{ color: COLORS.slate, fontSize: 13, marginTop: 10 }}>Todavía no hay inscritos.</p>
+          ) : (
+            <div style={{ display: "grid", gap: 6, marginTop: 12, maxHeight: 320, overflowY: "auto" }}>
+              {registrations.map((r) => (
+                <div key={r.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 12px", borderRadius: 10, background: "rgba(255,255,255,0.35)" }}>
+                  <div style={{ fontSize: 13 }}>
+                    <strong>{r.name}</strong> — {r.email}{r.phone ? ` · ${r.phone}` : ""}{r.code ? ` · código: ${r.code}` : ""}
+                  </div>
+                  {!isViewer && (
+                    <button onClick={() => deleteRegistration(r)} style={{ ...iconButtonStyle, color: COLORS.alert }}><Trash2 size={14} /></button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+/* =========================================================================
    DASHBOARD VIEW (solo admin)
 ========================================================================= */
 
@@ -2537,6 +3414,10 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     return <AdminsPanel onBack={() => setSubView("topic")} session={session} isViewer={isViewer} showToast={showToast} />;
   }
 
+  if (subView === "events") {
+    return <EventsAdminPanel onBack={() => setSubView("topic")} isViewer={isViewer} session={session} showToast={showToast} />;
+  }
+
   if (!loadingTopics && topics.length === 0) {
     return (
       <>
@@ -2570,7 +3451,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
       )}
 
       <Card>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <FieldLabel noMargin>Asunto</FieldLabel>
             <SelectBox
@@ -2582,48 +3463,11 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, color: COLORS.slate }}>
               <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Ver archivados
             </label>
-            {!isViewer && (
-              <button onClick={() => setShowNewTopicModal(true)} style={ghostButtonStyle}><Plus size={15} /> Nuevo asunto</button>
-            )}
-            {!isViewer && selectedTopic && (
-              <button onClick={() => duplicateTopic(selectedTopic)} style={ghostButtonStyle}><Copy size={15} /> Duplicar</button>
-            )}
-            {!isViewer && selectedTopic && selectedTopic.status === "open" && (
-              <button onClick={() => setCloseModalOpen(true)} style={{ ...ghostButtonStyle, color: scheduleChanged ? COLORS.alert : COLORS.ochre }}>
-                <Send size={15} /> {hasPreviousWinner ? "Reprogramar y notificar" : "Cerrar y enviar reporte"}
-              </button>
-            )}
-            {!isViewer && selectedTopic && selectedTopic.status === "closed" && (
-              <button onClick={() => reopenTopic(selectedTopic)} style={{ ...ghostButtonStyle, color: COLORS.moss }}><RotateCcw size={15} /> Reabrir</button>
-            )}
-            {!isViewer && selectedTopic && total > 0 && (
-              <button onClick={clearResponses} style={{ ...ghostButtonStyle, color: COLORS.alert }}><Eraser size={15} /> Limpiar respuestas</button>
-            )}
-            {!isViewer && selectedTopic && !selectedTopic.archived_at && (
-              <button title="Archivar asunto" onClick={() => archiveTopic(selectedTopic)} style={ghostButtonStyle}><ArrowLeft size={15} style={{ transform: "rotate(-90deg)" }} /> Archivar</button>
-            )}
-            {!isViewer && selectedTopic && selectedTopic.archived_at && (
-              <button title="Desarchivar asunto" onClick={() => unarchiveTopic(selectedTopic)} style={{ ...ghostButtonStyle, color: COLORS.moss }}><RotateCcw size={15} /> Desarchivar</button>
-            )}
-            {!isViewer && selectedTopic && (
-              <button title="Eliminar asunto (permanente)" onClick={() => deleteTopic(selectedTopic)} style={{ ...iconButtonStyle, color: COLORS.alert }}><Trash2 size={15} /></button>
-            )}
-            {selectedTopic && total > 0 && (
-              <button onClick={exportCSV} style={ghostButtonStyle}><Download size={15} /> Exportar CSV</button>
-            )}
-            {selectedTopic && total > 0 && (
-              <button onClick={exportPDF} style={ghostButtonStyle}><Download size={15} /> Exportar PDF</button>
-            )}
-            {selectedTopic && selectedTopic.status === "closed" && selectedTopic.winner_day && (
-              <button onClick={() => copyResultLink(selectedTopic.id)} style={ghostButtonStyle}><Copy size={15} /> Compartir resultado</button>
-            )}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             {isViewer && (
               <span style={{ fontSize: 11.5, fontFamily: "IBM Plex Mono, monospace", color: COLORS.ochre, background: "rgba(201,134,43,0.12)", padding: "5px 10px", borderRadius: 20, border: "1px solid rgba(201,134,43,0.3)" }}>modo solo lectura</span>
             )}
-            <button onClick={() => setSubView("admins")} style={ghostButtonStyle}><ShieldCheck size={15} /> Administradores</button>
-            <button onClick={() => setSubView("history")} style={ghostButtonStyle}><ClipboardList size={15} /> Historial completo</button>
             <LiveBadge active={liveFlash} />
             <div style={{ display: "flex", alignItems: "center", gap: 8, fontFamily: "IBM Plex Mono, monospace", fontSize: 13, color: COLORS.inkSoft, ...glassPanelStyle("6px 12px") }}>
               <Users size={14} />
@@ -2631,8 +3475,61 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             </div>
           </div>
         </div>
+
+        {!isViewer && (
+          <>
+            <ToolbarDivider label="Este asunto" />
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <button onClick={() => setShowNewTopicModal(true)} style={ghostButtonStyle}><Plus size={15} /> Nuevo asunto</button>
+              {selectedTopic && (
+                <button onClick={() => duplicateTopic(selectedTopic)} style={ghostButtonStyle}><Copy size={15} /> Duplicar</button>
+              )}
+              {selectedTopic && selectedTopic.status === "open" && (
+                <button onClick={() => setCloseModalOpen(true)} style={{ ...ghostButtonStyle, color: scheduleChanged ? COLORS.alert : COLORS.ochre }}>
+                  <Send size={15} /> {hasPreviousWinner ? "Reprogramar y notificar" : "Cerrar y enviar reporte"}
+                </button>
+              )}
+              {selectedTopic && selectedTopic.status === "closed" && (
+                <button onClick={() => reopenTopic(selectedTopic)} style={{ ...ghostButtonStyle, color: COLORS.moss }}><RotateCcw size={15} /> Reabrir</button>
+              )}
+              {selectedTopic && !selectedTopic.archived_at && (
+                <button title="Archivar asunto" onClick={() => archiveTopic(selectedTopic)} style={ghostButtonStyle}><ArrowLeft size={15} style={{ transform: "rotate(-90deg)" }} /> Archivar</button>
+              )}
+              {selectedTopic && selectedTopic.archived_at && (
+                <button title="Desarchivar asunto" onClick={() => unarchiveTopic(selectedTopic)} style={{ ...ghostButtonStyle, color: COLORS.moss }}><RotateCcw size={15} /> Desarchivar</button>
+              )}
+              {selectedTopic && total > 0 && (
+                <button onClick={clearResponses} style={{ ...ghostButtonStyle, color: COLORS.alert }}><Eraser size={15} /> Limpiar respuestas</button>
+              )}
+              {selectedTopic && (
+                <button title="Eliminar asunto (permanente)" onClick={() => deleteTopic(selectedTopic)} style={{ ...iconButtonStyle, color: COLORS.alert }}><Trash2 size={15} /></button>
+              )}
+            </div>
+          </>
+        )}
+
+        {selectedTopic && total > 0 && (
+          <>
+            <ToolbarDivider label="Exportar y compartir" />
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <button onClick={exportCSV} style={ghostButtonStyle}><Download size={15} /> Exportar CSV</button>
+              <button onClick={exportPDF} style={ghostButtonStyle}><Download size={15} /> Exportar PDF</button>
+              {selectedTopic.status === "closed" && selectedTopic.winner_day && (
+                <button onClick={() => copyResultLink(selectedTopic.id)} style={ghostButtonStyle}><Copy size={15} /> Compartir resultado</button>
+              )}
+            </div>
+          </>
+        )}
+
+        <ToolbarDivider label="Otras secciones" />
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <button onClick={() => setSubView("events")} style={sectionNavButtonStyle}><Calendar size={15} /> Gestionar eventos</button>
+          <button onClick={() => setSubView("admins")} style={sectionNavButtonStyle}><ShieldCheck size={15} /> Administradores</button>
+          <button onClick={() => setSubView("history")} style={sectionNavButtonStyle}><ClipboardList size={15} /> Historial completo</button>
+        </div>
+
         {selectedTopic?.description && (
-          <p style={{ margin: "10px 0 0", fontSize: 13, color: COLORS.inkSoft, background: "rgba(255,255,255,0.35)", padding: "9px 12px", borderRadius: 10, whiteSpace: "pre-wrap" }}>{selectedTopic.description}</p>
+          <p style={{ margin: "14px 0 0", fontSize: 13, color: COLORS.inkSoft, background: "rgba(255,255,255,0.35)", padding: "9px 12px", borderRadius: 10, whiteSpace: "pre-wrap" }}>{selectedTopic.description}</p>
         )}
         {selectedTopic && (
           <div style={{ marginTop: 10, fontSize: 12, color: COLORS.slate, fontFamily: "IBM Plex Mono, monospace" }}>
@@ -3092,6 +3989,26 @@ const ghostButtonStyle = {
   border: `1px solid ${COLORS.glassBorder}`, borderRadius: 12, padding: "9px 14px", fontSize: 13.5,
   fontFamily: "Inter, sans-serif", fontWeight: 600, cursor: "pointer", backdropFilter: "blur(10px)",
 };
+
+// Botones para navegar a OTRAS secciones (Eventos, Administradores,
+// Historial) — visualmente distintos de las acciones sobre el asunto
+// actual, para que no se confundan entre sí (sin relleno, solo borde).
+const sectionNavButtonStyle = {
+  display: "flex", alignItems: "center", gap: 6, background: "transparent", color: COLORS.inkSoft,
+  border: `1px dashed ${COLORS.glassBorder}`, borderRadius: 12, padding: "8px 14px", fontSize: 13,
+  fontFamily: "Inter, sans-serif", fontWeight: 600, cursor: "pointer",
+};
+
+// Separador con etiqueta para agrupar visualmente los botones del panel
+// admin por categoría (evita la sensación de "botonera" sin organizar).
+function ToolbarDivider({ label }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "14px 0 10px" }}>
+      <span style={{ fontSize: 10.5, fontFamily: "IBM Plex Mono, monospace", fontWeight: 600, color: COLORS.slate, letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{label}</span>
+      <div style={{ flex: 1, height: 1, background: "rgba(30,42,68,0.1)" }} />
+    </div>
+  );
+}
 
 const iconButtonStyle = { background: "transparent", border: "none", cursor: "pointer", padding: 4, display: "flex", alignItems: "center", color: COLORS.inkSoft };
 

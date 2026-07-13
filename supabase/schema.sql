@@ -614,3 +614,217 @@ create policy "admin puede borrar plantillas" on topic_templates for delete to a
 -- (o la URL de un Webhook de Discord). Si no lo configuras, submit-response
 -- simplemente no manda ningún aviso — el resto sigue funcionando igual.
 -- =========================================================
+
+-- =========================================================
+-- FASE 7 — Módulo de EVENTOS (nuevo, separado de "Asuntos")
+--
+-- Pensado para cursos, talleres, charlas o eventos con FECHA Y HORA FIJA
+-- (no una franja a coordinar entre varias personas). Cada evento tiene su
+-- propia descripción, lugar, imagen/video, y un estado que tú controlas
+-- manualmente desde el panel admin:
+--   'draft'  -> no se muestra en la sección pública de Eventos todavía.
+--   'open'   -> se muestra y acepta inscripciones.
+--   'closed' -> se muestra (para que la gente sepa que existió/existirá)
+--               pero ya NO acepta inscripciones nuevas.
+-- El paso a 'closed' es una decisión tuya, no depende únicamente de que
+-- se llene el cupo (aunque también puedes cerrarlo por eso si quieres).
+-- =========================================================
+create table if not exists events (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  description text,
+  location text,
+  -- Quién dicta/organiza el evento (tallerista, ponente, instructor...),
+  -- la defines tú al crear el evento; se muestra en la tarjeta pública.
+  organizer text,
+  -- Una sola URL de imagen o video (ej. una imagen subida a algún hosting,
+  -- o un link de YouTube/Vimeo para incrustar). media_type indica cuál es.
+  media_url text,
+  media_type text check (media_type in ('image', 'video')),
+  base_country text not null default 'CO',
+  event_date date not null,
+  start_hour int not null check (start_hour >= 0 and start_hour <= 23),
+  duration_hours numeric not null default 1,
+  capacity int, -- null = sin límite de cupos
+  status text not null default 'draft' check (status in ('draft', 'open', 'closed')),
+  -- Qué le pides a quien se inscribe, además de nombre y correo (que
+  -- siempre son obligatorios): cada campo puede estar 'hidden' | 'optional'
+  -- | 'required'. document_id sirve para procesos de ingreso que piden
+  -- cédula/identificación.
+  fields_config jsonb not null default '{"phone":"optional","age":"hidden","document_id":"hidden","notes":"hidden"}',
+  created_at timestamptz not null default now()
+);
+
+-- Migración: si tu tabla "events" ya existía de una versión anterior
+alter table events add column if not exists organizer text;
+alter table events add column if not exists fields_config jsonb not null default '{"phone":"optional","age":"hidden","document_id":"hidden","notes":"hidden"}';
+
+create table if not exists event_registrations (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references events(id) on delete cascade,
+  name text not null,
+  email text not null,
+  phone text,
+  age int,
+  document_id text,
+  notes text,
+  -- Código corto que recibe la persona inscrita, útil para tu proceso de
+  -- ingreso el día del evento (ej. verificarlo en la entrada). Se genera
+  -- solo, una vez, al momento de la primera inscripción.
+  code text unique,
+  created_at timestamptz not null default now(),
+  unique (event_id, email)
+);
+
+-- Migración: si tu tabla "event_registrations" ya existía de antes
+alter table event_registrations add column if not exists age int;
+alter table event_registrations add column if not exists document_id text;
+alter table event_registrations add column if not exists notes text;
+alter table event_registrations add column if not exists code text;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'event_registrations_code_key') then
+    alter table event_registrations add constraint event_registrations_code_key unique (code);
+  end if;
+end $$;
+
+create index if not exists idx_event_registrations_event on event_registrations(event_id);
+
+alter table events enable row level security;
+alter table event_registrations enable row level security;
+
+-- events: el público ve los eventos ya publicados (open o closed), nunca los draft
+drop policy if exists "public puede leer eventos publicados" on events;
+create policy "public puede leer eventos publicados"
+  on events for select
+  to anon
+  using (status in ('open', 'closed'));
+
+-- events: el admin autenticado ve todos, incluidos los draft
+drop policy if exists "admin puede leer todos los eventos" on events;
+create policy "admin puede leer todos los eventos"
+  on events for select
+  to authenticated
+  using (true);
+
+drop policy if exists "admin puede crear eventos" on events;
+create policy "admin puede crear eventos" on events for insert to authenticated with check (is_admin_owner());
+drop policy if exists "admin puede actualizar eventos" on events;
+create policy "admin puede actualizar eventos" on events for update to authenticated using (is_admin_owner());
+drop policy if exists "admin puede borrar eventos" on events;
+create policy "admin puede borrar eventos" on events for delete to authenticated using (is_admin_owner());
+
+-- event_registrations: el público NO puede leer directamente (privacidad);
+-- se inserta únicamente vía la Edge Function "register-event" (service role).
+drop policy if exists "admin puede leer inscripciones" on event_registrations;
+create policy "admin puede leer inscripciones" on event_registrations for select to authenticated using (true);
+drop policy if exists "admin puede borrar inscripciones" on event_registrations;
+create policy "admin puede borrar inscripciones" on event_registrations for delete to authenticated using (is_admin_owner());
+
+grant select, insert, update, delete on table events to authenticated;
+grant select, delete on table event_registrations to authenticated;
+
+-- Vista pública SOLO con el conteo de inscritos por evento (sin nombres,
+-- correos ni teléfonos), para poder mostrar "cupos ocupados" en la
+-- sección pública sin exponer datos de nadie.
+create or replace view public_event_occupancy as
+select event_id, count(*) as taken
+from event_registrations
+group by event_id;
+
+grant select on public_event_occupancy to anon;
+
+-- Elimina la versión anterior de la función (con menos parámetros) para
+-- evitar dejar una versión vieja "fantasma" junto a la nueva.
+drop function if exists register_event(uuid, text, text, text);
+
+-- Función atómica de inscripción (mismo mecanismo anti-condición-de-carrera
+-- que register_response): bloquea por evento mientras verifica cupo y
+-- guarda, para que nunca se inscriban más personas que cupos disponibles.
+-- Genera un código corto de inscripción la primera vez (se conserva si la
+-- persona vuelve a enviar el formulario para corregir sus datos).
+create or replace function register_event(
+  p_event_id uuid,
+  p_name text,
+  p_email text,
+  p_phone text,
+  p_age int default null,
+  p_document_id text default null,
+  p_notes text default null
+) returns event_registrations
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_event events%rowtype;
+  v_taken int;
+  v_code text;
+  v_result event_registrations%rowtype;
+begin
+  select * into v_event from events where id = p_event_id;
+  if not found then
+    raise exception 'EVENT_NOT_FOUND';
+  end if;
+  if v_event.status <> 'open' then
+    raise exception 'EVENT_CLOSED';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(p_event_id::text, 0));
+
+  if v_event.capacity is not null then
+    select count(*) into v_taken from event_registrations where event_id = p_event_id and email <> p_email;
+    if v_taken >= v_event.capacity then
+      raise exception 'EVENT_FULL';
+    end if;
+  end if;
+
+  -- Código nuevo, corto y en mayúsculas (ej. "A3F9C1B2"); si la persona ya
+  -- tenía uno de una inscripción anterior, se conserva (ver "do update" abajo).
+  v_code := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
+
+  insert into event_registrations (event_id, name, email, phone, age, document_id, notes, code)
+  values (p_event_id, p_name, p_email, p_phone, p_age, p_document_id, p_notes, v_code)
+  on conflict (event_id, email) do update set
+    name = excluded.name,
+    phone = excluded.phone,
+    age = excluded.age,
+    document_id = excluded.document_id,
+    notes = excluded.notes
+    -- "code" NO se sobreescribe: si ya existía, conserva el código original
+  returning * into v_result;
+
+  return v_result;
+end;
+$$;
+
+grant execute on function register_event(uuid, text, text, text, int, text, text) to anon, authenticated, service_role;
+
+-- =========================================================
+-- FASE 8 — Invitados para Eventos (igual que "invitees" para Asuntos)
+--
+-- Te permite llevar una lista de a quién le corresponde inscribirse a un
+-- evento, y mandarles un recordatorio si todavía no lo han hecho — igual
+-- que ya funciona para Asuntos.
+-- =========================================================
+create table if not exists event_invitees (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references events(id) on delete cascade,
+  name text,
+  email text not null,
+  created_at timestamptz not null default now(),
+  unique (event_id, email)
+);
+
+create index if not exists idx_event_invitees_event on event_invitees(event_id);
+
+alter table event_invitees enable row level security;
+
+drop policy if exists "admin puede leer invitados de eventos" on event_invitees;
+create policy "admin puede leer invitados de eventos" on event_invitees for select to authenticated using (true);
+drop policy if exists "admin puede crear invitados de eventos" on event_invitees;
+create policy "admin puede crear invitados de eventos" on event_invitees for insert to authenticated with check (is_admin_owner());
+drop policy if exists "admin puede borrar invitados de eventos" on event_invitees;
+create policy "admin puede borrar invitados de eventos" on event_invitees for delete to authenticated using (is_admin_owner());
+
+grant select, insert, delete on table event_invitees to authenticated;
