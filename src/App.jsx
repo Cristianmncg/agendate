@@ -1141,10 +1141,12 @@ function EventRegistrationForm({ event, onDone, showToast }) {
   );
 }
 
-function EventCard({ event, occupancy, showToast, isFocused }) {
+function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, onRegistered }) {
   const [open, setOpen] = useState(!!isFocused);
   const [justRegistered, setJustRegistered] = useState(false);
   const [registrationCode, setRegistrationCode] = useState(null);
+  const [checkingCapacity, setCheckingCapacity] = useState(false);
+  const [justFilledUp, setJustFilledUp] = useState(false);
   const cardRef = useRef(null);
   const taken = occupancy[event.id] || 0;
   const isFull = event.capacity != null && taken >= event.capacity;
@@ -1157,6 +1159,21 @@ function EventCard({ event, occupancy, showToast, isFocused }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFocused]);
+
+  // Antes de mostrar el formulario, se vuelve a consultar el cupo real de
+  // ESTE evento (no el que se cargó cuando entraste a la página) — así, si
+  // alguien más lo llenó mientras tanto, te avisa de una vez en vez de
+  // dejarte llenar todo el formulario para nada.
+  const handleOpenForm = async () => {
+    setCheckingCapacity(true);
+    const stillOpen = await onRecheckCapacity(event.id);
+    setCheckingCapacity(false);
+    if (!stillOpen) {
+      setJustFilledUp(true);
+      return;
+    }
+    setOpen(true);
+  };
 
   return (
     <div ref={cardRef} style={isFocused ? { borderRadius: 22, boxShadow: `0 0 0 3px ${COLORS.ochre}` } : undefined}>
@@ -1196,10 +1213,18 @@ function EventCard({ event, occupancy, showToast, isFocused }) {
           {event.capacity != null && <span>{taken}/{event.capacity} inscritos</span>}
         </div>
 
+        {justFilledUp && (
+          <p style={{ marginTop: 10, fontSize: 12.5, color: COLORS.alert, display: "flex", alignItems: "center", gap: 6 }}>
+            <AlertCircle size={13} /> Justo se acaba de llenar el cupo. Prueba con otro horario o evento.
+          </p>
+        )}
+
         {isOpen && !justRegistered && (
           <div style={{ marginTop: 12 }}>
             {!open ? (
-              <button onClick={() => setOpen(true)} style={primaryButtonStyle}><UserPlus size={15} /> Inscribirme</button>
+              <button onClick={handleOpenForm} disabled={checkingCapacity} style={{ ...primaryButtonStyle, opacity: checkingCapacity ? 0.6 : 1 }}>
+                <UserPlus size={15} /> {checkingCapacity ? "Verificando cupo…" : "Inscribirme"}
+              </button>
             ) : (
               <EventRegistrationForm
                 event={event}
@@ -1207,6 +1232,7 @@ function EventCard({ event, occupancy, showToast, isFocused }) {
                 onDone={(registration) => {
                   setRegistrationCode(registration?.code || null);
                   setJustRegistered(true);
+                  onRegistered(event.id);
                 }}
               />
             )}
@@ -1258,9 +1284,50 @@ function EventsPublicView({ showToast, focusEventId }) {
     setLoading(false);
   }, []);
 
+  // Solo refresca los cupos (sin recargar toda la lista de eventos ni
+  // mostrar el spinner de carga), para mantener los números razonablemente
+  // al día entre varias personas mirando la página al mismo tiempo.
+  const refreshOccupancy = useCallback(async () => {
+    const { data: occData } = await supabase.from("public_event_occupancy").select("*");
+    const map = {};
+    (occData || []).forEach((row) => (map[row.event_id] = row.taken));
+    setOccupancy(map);
+    return map;
+  }, []);
+
   useEffect(() => {
     load();
   }, [load]);
+
+  // Refresco automático cada 20 segundos mientras la persona esté viendo
+  // la sección de Eventos.
+  useEffect(() => {
+    const interval = setInterval(refreshOccupancy, 20000);
+    return () => clearInterval(interval);
+  }, [refreshOccupancy]);
+
+  // Se llama justo antes de abrir el formulario de inscripción de un
+  // evento: vuelve a consultar el cupo real en ese instante y dice si
+  // todavía hay lugar, para no dejar a alguien llenando un formulario que
+  // ya no tiene caso enviar.
+  const recheckCapacity = useCallback(
+    async (eventId) => {
+      const freshMap = await refreshOccupancy();
+      const event = events.find((e) => e.id === eventId);
+      if (!event) return false;
+      if (event.capacity == null) return true;
+      const taken = freshMap[eventId] || 0;
+      return taken < event.capacity;
+    },
+    [events, refreshOccupancy]
+  );
+
+  // Actualización optimista: en cuanto alguien se inscribe con éxito, se
+  // incrementa su propio contador al instante, sin esperar el refresco
+  // automático de 20 segundos.
+  const handleRegistered = useCallback((eventId) => {
+    setOccupancy((prev) => ({ ...prev, [eventId]: (prev[eventId] || 0) + 1 }));
+  }, []);
 
   if (loading) {
     return (
@@ -1281,7 +1348,7 @@ function EventsPublicView({ showToast, focusEventId }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 20, alignItems: "start" }}>
       {events.map((event) => (
-        <EventCard key={event.id} event={event} occupancy={occupancy} showToast={showToast} isFocused={event.id === focusEventId} />
+        <EventCard key={event.id} event={event} occupancy={occupancy} showToast={showToast} isFocused={event.id === focusEventId} onRecheckCapacity={recheckCapacity} onRegistered={handleRegistered} />
       ))}
     </div>
   );
