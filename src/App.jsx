@@ -31,6 +31,13 @@ import {
   ArrowLeft,
   Star,
   Wand2,
+  Facebook,
+  Instagram,
+  Youtube,
+  Twitter,
+  Music2,
+  Globe,
+  Link2,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
@@ -1003,6 +1010,41 @@ function TermsModal({ onClose }) {
    EVENTOS — vista pública (Fase 7)
 ========================================================================= */
 
+// Relaciones de aspecto disponibles para la imagen/video de un evento
+// (Fase B). 'auto' respeta las proporciones originales del archivo; las
+// demás fuerzan un marco fijo con la imagen completa visible adentro
+// (sin recortar ni deformar), para que pósters/diseños de redes se vean
+// bien sin importar en qué proporción se hayan diseñado.
+const ASPECT_RATIOS = [
+  { value: "auto", label: "Automático (según el archivo)", css: null },
+  { value: "16:9", label: "Horizontal (16:9)", css: "16/9" },
+  { value: "1:1", label: "Cuadrado (1:1)", css: "1/1" },
+  { value: "4:5", label: "Vertical / póster (4:5)", css: "4/5" },
+  { value: "9:16", label: "Historia / vertical (9:16)", css: "9/16" },
+];
+const aspectRatioCss = (value) => ASPECT_RATIOS.find((a) => a.value === value)?.css || null;
+
+// Redes sociales configurables por evento (Fase B). Solo se muestra el
+// botón de las que el organizador haya diligenciado. lucide-react no trae
+// un ícono de marca para TikTok, por eso se usa un ícono genérico de nota
+// musical con la etiqueta "TikTok" al lado.
+const SOCIAL_PLATFORMS = [
+  { key: "facebook", label: "Facebook", icon: Facebook },
+  { key: "instagram", label: "Instagram", icon: Instagram },
+  { key: "tiktok", label: "TikTok", icon: Music2 },
+  { key: "youtube", label: "YouTube", icon: Youtube },
+  { key: "x", label: "X", icon: Twitter },
+  { key: "website", label: "Sitio web", icon: Globe },
+];
+
+// Categorías de rol sugeridas (Fase C) — el admin también puede escribir
+// cualquier otra categoría personalizada, esto es solo para autocompletar.
+const ROLE_SUGGESTIONS = [
+  "Conferencista", "Ponente", "Moderador", "Panelista",
+  "Artista", "Grupo musical", "Banda invitada", "DJ", "Recitante",
+  "Organiza", "Coorganiza", "Patrocina", "Apoya", "Produce",
+];
+
 // Instante UTC correcto de inicio/fin de un evento, a partir de su fecha,
 // hora y país base (mismo mecanismo ya corregido para "Asuntos": evita el
 // bug de que el horario salga corrido según la zona del navegador/servidor).
@@ -1028,7 +1070,7 @@ function vimeoEmbedUrl(url) {
   return m ? `https://player.vimeo.com/video/${m[1]}` : null;
 }
 
-function EventMedia({ url, type }) {
+function EventMedia({ url, type, aspectRatio }) {
   if (!url) return null;
   if (type === "video") {
     const yt = youtubeEmbedUrl(url);
@@ -1043,7 +1085,20 @@ function EventMedia({ url, type }) {
     }
     return <video src={url} controls style={{ width: "100%", borderRadius: 14, display: "block" }} />;
   }
-  return <img src={url} alt="" style={{ width: "100%", borderRadius: 14, display: "block", objectFit: "cover", maxHeight: 320 }} />;
+  // Imágenes: si hay una relación de aspecto configurada (distinta de
+  // 'auto'), se fija el marco y la imagen se ajusta completa adentro sin
+  // recortarse ni deformarse (object-fit: contain) — ideal para pósters o
+  // piezas gráficas diseñadas en una proporción específica. En 'auto' se
+  // muestra tal cual, con su proporción original.
+  const ratioCss = aspectRatioCss(aspectRatio);
+  if (!ratioCss) {
+    return <img src={url} alt="" style={{ width: "100%", borderRadius: 14, display: "block" }} />;
+  }
+  return (
+    <div style={{ width: "100%", aspectRatio: ratioCss, borderRadius: 14, overflow: "hidden", background: "rgba(30,42,68,0.05)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <img src={url} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+    </div>
+  );
 }
 
 function EventRegistrationForm({ event, onDone, showToast }) {
@@ -1097,7 +1152,7 @@ function EventRegistrationForm({ event, onDone, showToast }) {
       }
       if (!res.ok) throw new Error(json.error || json.message || `No se pudo completar la inscripción (código ${res.status}).`);
       showToast("¡Inscripción confirmada! Revisa tu correo.");
-      onDone(json.registration);
+      onDone(json);
     } catch (e) {
       showToast(e.message || "No se pudo completar la inscripción.", "error");
     } finally {
@@ -1141,17 +1196,308 @@ function EventRegistrationForm({ event, onDone, showToast }) {
   );
 }
 
+/* ---------------------------- boleto digital (Fase A) ---------------------------- */
+
+// Intenta descargar la imagen del evento como data URL para incrustarla en
+// el PDF. Puede fallar por CORS si el sitio donde está alojada la imagen
+// no lo permite — en ese caso se usa una banda de color como respaldo (el
+// correo SÍ siempre muestra la imagen real, porque ahí la carga el propio
+// cliente de correo, no el navegador de quien genera el PDF).
+async function fetchImageAsDataUrl(url) {
+  try {
+    const res = await fetch(url, { mode: "cors" });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const formatMap = { "image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP" };
+    const format = formatMap[blob.type];
+    if (!format) return null;
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+    // Se necesitan las dimensiones reales de la imagen para poder
+    // dibujarla en el PDF respetando su proporción original (si no, jsPDF
+    // la estira para llenar exactamente el ancho/alto que se le pida, y
+    // sale deformada si esa proporción no coincide con la del archivo).
+    const dims = await new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
+    });
+    if (!dims || !dims.width || !dims.height) return null;
+    return { dataUrl, format, width: dims.width, height: dims.height };
+  } catch {
+    return null;
+  }
+}
+
+function drawDashedLine(doc, x1, y, x2, dash = 4, gap = 3) {
+  let x = x1;
+  while (x < x2) {
+    const xEnd = Math.min(x + dash, x2);
+    doc.line(x, y, xEnd, y);
+    x += dash + gap;
+  }
+}
+
+// Genera el boleto en PDF con el mismo diseño y el mismo QR que el correo
+// (el QR no se regenera: se reusa exactamente el que ya vino firmado desde
+// el servidor en el momento de la inscripción).
+async function downloadTicketPDF(ticketData) {
+  const { registration, event, qrDataUrl } = ticketData;
+  const pageWidth = 380;
+  const doc = new jsPDF({ unit: "pt", format: [pageWidth, 640] });
+  const mossRGB = [47, 125, 100];
+  const inkRGB = [30, 42, 68];
+  const inkSoftRGB = [74, 84, 112];
+  const slateRGB = [107, 118, 144];
+  const bandHeight = 130;
+
+  let imageInfo = null;
+  if (event.media_url && event.media_type === "image") {
+    imageInfo = await fetchImageAsDataUrl(event.media_url);
+  }
+
+  if (imageInfo) {
+    try {
+      // Fondo de la banda primero (por si la imagen no la llena por
+      // completo tras ajustarse sin deformarse).
+      doc.setFillColor(...mossRGB);
+      doc.rect(0, 0, pageWidth, bandHeight, "F");
+      // "Contain": se escala la imagen entera dentro de la banda sin
+      // recortarla ni estirarla, y se centra (igual que en la tarjeta y
+      // el correo, que ya usaban object-fit: contain).
+      const scale = Math.min(pageWidth / imageInfo.width, bandHeight / imageInfo.height);
+      const drawW = imageInfo.width * scale;
+      const drawH = imageInfo.height * scale;
+      const dx = (pageWidth - drawW) / 2;
+      const dy = (bandHeight - drawH) / 2;
+      doc.addImage(imageInfo.dataUrl, imageInfo.format, dx, dy, drawW, drawH);
+    } catch {
+      imageInfo = null;
+    }
+  }
+
+  let y;
+  if (imageInfo) {
+    doc.setFillColor(...mossRGB);
+    doc.rect(0, bandHeight, pageWidth, 34, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(13);
+    doc.setFont(undefined, "bold");
+    const titleLines = doc.splitTextToSize(event.title, pageWidth - 40);
+    doc.text(titleLines[0], 20, bandHeight + 22);
+    doc.setFont(undefined, "normal");
+    y = bandHeight + 34 + 26;
+  } else {
+    doc.setFillColor(...mossRGB);
+    doc.rect(0, 0, pageWidth, bandHeight, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(9.5);
+    doc.text("BOLETO DIGITAL", 20, 26);
+    doc.setFontSize(16);
+    doc.setFont(undefined, "bold");
+    const titleLines = doc.splitTextToSize(event.title, pageWidth - 40);
+    doc.text(titleLines, 20, 50);
+    doc.setFont(undefined, "normal");
+    y = bandHeight + 26;
+  }
+
+  doc.setTextColor(...inkRGB);
+  doc.setFontSize(11.5);
+  doc.text(formatEventDateLabel(event.event_date), 20, y);
+  y += 16;
+  doc.text(`${String(event.start_hour).padStart(2, "0")}:00 (${countryLabel(event.base_country)})`, 20, y);
+  y += 16;
+  if (event.location) {
+    doc.text(`Lugar: ${event.location}`, 20, y);
+    y += 16;
+  }
+  const pdfRoles = Array.isArray(event.roles) && event.roles.length > 0 ? event.roles : event.organizer ? [{ category: "Dictado por", names: [event.organizer] }] : [];
+  if (pdfRoles.length > 0) {
+    doc.setFontSize(10);
+    doc.setTextColor(...slateRGB);
+    pdfRoles.forEach((r) => {
+      const line = `${r.category}: ${(r.names || []).join(", ")}`;
+      const lines = doc.splitTextToSize(line, pageWidth - 40);
+      doc.text(lines, 20, y);
+      y += lines.length * 12;
+    });
+    doc.setTextColor(...inkRGB);
+    doc.setFontSize(11.5);
+    y += 4;
+  }
+  if (event.description) {
+    doc.setFontSize(9.5);
+    doc.setTextColor(...inkSoftRGB);
+    const lines = doc.splitTextToSize(event.description, pageWidth - 40);
+    doc.text(lines, 20, y);
+    y += lines.length * 12 + 4;
+    doc.setTextColor(...inkRGB);
+  }
+  if (event.info_url) {
+    doc.setFontSize(10);
+    doc.setTextColor(...mossRGB);
+    doc.textWithLink("Más información →", 20, y, { url: event.info_url });
+    doc.setTextColor(...inkRGB);
+    y += 16;
+  }
+
+  y += 14;
+  doc.setDrawColor(200, 200, 200);
+  drawDashedLine(doc, 20, y, pageWidth - 20);
+  y += 26;
+
+  doc.setFontSize(13);
+  doc.setFont(undefined, "bold");
+  doc.text(registration.name, pageWidth / 2, y, { align: "center" });
+  doc.setFont(undefined, "normal");
+  y += 18;
+
+  doc.setFontSize(9);
+  doc.setTextColor(...slateRGB);
+  doc.text("CÓDIGO DE INSCRIPCIÓN", pageWidth / 2, y, { align: "center" });
+  y += 20;
+
+  doc.setFontSize(20);
+  doc.setTextColor(...mossRGB);
+  doc.setFont(undefined, "bold");
+  doc.text(registration.code, pageWidth / 2, y, { align: "center" });
+  doc.setFont(undefined, "normal");
+  y += 16;
+
+  if (qrDataUrl) {
+    const qrSize = 140;
+    try {
+      doc.addImage(qrDataUrl, "PNG", (pageWidth - qrSize) / 2, y, qrSize, qrSize);
+      y += qrSize + 16;
+    } catch {
+      // si por alguna razón la imagen del QR no se pudo incrustar, se
+      // omite sin romper el resto del boleto
+    }
+  }
+
+  doc.setFontSize(8.5);
+  doc.setTextColor(...slateRGB);
+  doc.text("Presenta este boleto (impreso o en tu celular) en la entrada.", pageWidth / 2, y, { align: "center" });
+
+  doc.save(`${event.title.replace(/\s+/g, "_")}_boleto.pdf`);
+}
+
+function TicketCard({ ticketData }) {
+  const { registration, event, qrDataUrl } = ticketData;
+  const [downloading, setDownloading] = useState(false);
+  const { start, end } = eventDateTimeUTC(event);
+
+  const handleDownload = async () => {
+    setDownloading(true);
+    try {
+      await downloadTicketPDF(ticketData);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <div style={{ marginTop: 12, borderRadius: 16, overflow: "hidden", border: `1px solid ${COLORS.glassBorder}`, background: "#fff" }}>
+      {event.media_url && event.media_type === "image" && <EventMedia url={event.media_url} type="image" aspectRatio={event.media_aspect_ratio} />}
+      <div style={{ background: "linear-gradient(135deg, #2F7D64, #1E2A44)", padding: "14px 18px" }}>
+        <div style={{ color: "#fff", fontSize: 10.5, letterSpacing: "1px", opacity: 0.85 }}>BOLETO DIGITAL</div>
+        <div style={{ color: "#fff", fontSize: 17, fontWeight: 700, marginTop: 2 }}>{event.title}</div>
+      </div>
+      <div style={{ padding: "16px 18px" }}>
+        <p style={{ margin: "0 0 4px", fontSize: 13.5, fontWeight: 600, color: COLORS.ink }}>{formatEventDateLabel(event.event_date)}</p>
+        <p style={{ margin: "0 0 4px", fontSize: 13, color: COLORS.inkSoft }}>{String(event.start_hour).padStart(2, "0")}:00 ({countryLabel(event.base_country)})</p>
+        {event.location && <p style={{ margin: "0 0 4px", fontSize: 13, color: COLORS.inkSoft }}>📍 {event.location}</p>}
+        <RolesDisplay event={event} />
+        {event.description && <p style={{ margin: "8px 0 0", fontSize: 12.5, color: COLORS.inkSoft }}>{event.description}</p>}
+        <SocialLinksRow event={event} />
+
+        <div style={{ borderTop: `2px dashed ${COLORS.glassBorder}`, margin: "16px 0" }} />
+
+        <div style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>{registration.name}</div>
+          <div style={{ fontSize: 10.5, color: COLORS.slate, letterSpacing: "1px", marginTop: 8 }}>CÓDIGO DE INSCRIPCIÓN</div>
+          <div style={{ fontSize: 22, fontWeight: 700, color: COLORS.moss, letterSpacing: "2px", fontFamily: "IBM Plex Mono, monospace" }}>{registration.code}</div>
+          {qrDataUrl && <img src={qrDataUrl} alt="Código QR del boleto" width={140} height={140} style={{ display: "block", margin: "10px auto 0" }} />}
+        </div>
+
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center", marginTop: 16 }}>
+          <button onClick={handleDownload} disabled={downloading} style={{ ...primaryButtonStyle, opacity: downloading ? 0.6 : 1 }}>
+            <Download size={14} /> {downloading ? "Generando…" : "Descargar boleto (PDF)"}
+          </button>
+          <button onClick={() => window.open(buildGoogleCalendarUrl(event.title, start, end), "_blank")} style={{ ...ghostButtonStyle, padding: "8px 12px", fontSize: 12.5 }}>
+            <CalendarPlus size={14} /> Google Calendar
+          </button>
+          <button onClick={() => downloadICS(event.title, start, end)} style={{ ...ghostButtonStyle, padding: "8px 12px", fontSize: 12.5 }}>
+            <Download size={14} /> .ics (Outlook / Apple Calendar)
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Devuelve la lista de roles a mostrar: si el evento ya usa el sistema
+// flexible de roles (Fase C), se muestran esos; si no, y todavía tiene el
+// campo simple "organizer" de antes, se muestra como respaldo.
+function effectiveRoles(event) {
+  if (Array.isArray(event.roles) && event.roles.length > 0) return event.roles;
+  if (event.organizer) return [{ category: "Dictado por", names: [event.organizer] }];
+  return [];
+}
+
+function RolesDisplay({ event }) {
+  const roles = effectiveRoles(event);
+  if (roles.length === 0) return null;
+  return (
+    <div style={{ marginTop: 3 }}>
+      {roles.map((r, i) => (
+        <div key={i} style={{ fontSize: 12.5, color: COLORS.slate }}>
+          <strong style={{ color: COLORS.inkSoft }}>{r.category}:</strong> {(r.names || []).join(", ")}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SocialLinksRow({ event }) {
+  const links = event.social_links || {};
+  const infoUrl = event.info_url;
+  const active = SOCIAL_PLATFORMS.filter((p) => links[p.key]);
+  if (active.length === 0 && !infoUrl) return null;
+  return (
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
+      {infoUrl && (
+        <a href={infoUrl} target="_blank" rel="noopener noreferrer" style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5, textDecoration: "none" }}>
+          <Link2 size={13} /> Más información
+        </a>
+      )}
+      {active.map((p) => {
+        const Icon = p.icon;
+        return (
+          <a key={p.key} href={links[p.key]} target="_blank" rel="noopener noreferrer" title={p.label} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 32, height: 32, borderRadius: "50%", background: "rgba(255,255,255,0.4)", border: `1px solid ${COLORS.glassBorder}`, color: COLORS.inkSoft }}>
+            <Icon size={15} />
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
 function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, onRegistered }) {
   const [open, setOpen] = useState(!!isFocused);
   const [justRegistered, setJustRegistered] = useState(false);
-  const [registrationCode, setRegistrationCode] = useState(null);
+  const [ticketData, setTicketData] = useState(null);
   const [checkingCapacity, setCheckingCapacity] = useState(false);
   const [justFilledUp, setJustFilledUp] = useState(false);
   const cardRef = useRef(null);
   const taken = occupancy[event.id] || 0;
   const isFull = event.capacity != null && taken >= event.capacity;
   const isOpen = event.status === "open" && !isFull;
-  const { start, end } = eventDateTimeUTC(event);
 
   useEffect(() => {
     if (isFocused && cardRef.current) {
@@ -1178,11 +1524,11 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
   return (
     <div ref={cardRef} style={isFocused ? { borderRadius: 22, boxShadow: `0 0 0 3px ${COLORS.ochre}` } : undefined}>
       <Card>
-        {event.media_url && <EventMedia url={event.media_url} type={event.media_type} />}
+        {event.media_url && <EventMedia url={event.media_url} type={event.media_type} aspectRatio={event.media_aspect_ratio} />}
         <div style={{ marginTop: event.media_url ? 14 : 0, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
           <div>
             <FieldLabel noMargin>{event.title}</FieldLabel>
-            {event.organizer && <div style={{ fontSize: 12.5, color: COLORS.slate, marginTop: 2 }}>Dictado por {event.organizer}</div>}
+            <RolesDisplay event={event} />
           </div>
           <span
             style={{
@@ -1213,6 +1559,8 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
           {event.capacity != null && <span>{taken}/{event.capacity} inscritos</span>}
         </div>
 
+        <SocialLinksRow event={event} />
+
         {justFilledUp && (
           <p style={{ marginTop: 10, fontSize: 12.5, color: COLORS.alert, display: "flex", alignItems: "center", gap: 6 }}>
             <AlertCircle size={13} /> Justo se acaba de llenar el cupo. Prueba con otro horario o evento.
@@ -1229,8 +1577,8 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
               <EventRegistrationForm
                 event={event}
                 showToast={showToast}
-                onDone={(registration) => {
-                  setRegistrationCode(registration?.code || null);
+                onDone={(ticketResponse) => {
+                  setTicketData(ticketResponse);
                   setJustRegistered(true);
                   onRegistered(event.id);
                 }}
@@ -1239,26 +1587,7 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
           </div>
         )}
 
-        {justRegistered && (
-          <div style={{ marginTop: 12 }}>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-              <span style={{ fontSize: 13, color: COLORS.moss, display: "flex", alignItems: "center", gap: 6 }}><Check size={15} /> ¡Ya estás inscrito(a)!</span>
-              <button onClick={() => window.open(buildGoogleCalendarUrl(event.title, start, end), "_blank")} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
-                <CalendarPlus size={14} /> Google Calendar
-              </button>
-              <button onClick={() => downloadICS(event.title, start, end)} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
-                <Download size={14} /> .ics
-              </button>
-            </div>
-            {registrationCode && (
-              <div style={{ marginTop: 10, padding: "10px 14px", borderRadius: 10, border: `1px dashed ${COLORS.moss}`, background: "rgba(220,240,230,0.4)", textAlign: "center" }}>
-                <div style={{ fontSize: 11, color: COLORS.slate, letterSpacing: "0.05em" }}>TU CÓDIGO DE INSCRIPCIÓN</div>
-                <div style={{ fontSize: 22, fontWeight: 700, color: COLORS.moss, letterSpacing: "2px", fontFamily: "IBM Plex Mono, monospace" }}>{registrationCode}</div>
-                <div style={{ fontSize: 11.5, color: COLORS.slate, marginTop: 2 }}>También te lo mandamos por correo.</div>
-              </div>
-            )}
-          </div>
-        )}
+        {justRegistered && ticketData && <TicketCard ticketData={ticketData} />}
       </Card>
     </div>
   );
@@ -2323,6 +2652,18 @@ function EventFormModal({ initial, onSave, onClose }) {
   const [organizer, setOrganizer] = useState(initial?.organizer || "");
   const [mediaUrl, setMediaUrl] = useState(initial?.media_url || "");
   const [mediaType, setMediaType] = useState(initial?.media_type || "image");
+  const [mediaAspectRatio, setMediaAspectRatio] = useState(initial?.media_aspect_ratio || "auto");
+  const [infoUrl, setInfoUrl] = useState(initial?.info_url || "");
+  const initialSocial = initial?.social_links || {};
+  const [socialLinks, setSocialLinks] = useState({
+    facebook: initialSocial.facebook || "",
+    instagram: initialSocial.instagram || "",
+    tiktok: initialSocial.tiktok || "",
+    youtube: initialSocial.youtube || "",
+    x: initialSocial.x || "",
+    website: initialSocial.website || "",
+  });
+  const [roles, setRoles] = useState(() => (Array.isArray(initial?.roles) && initial.roles.length > 0 ? initial.roles.map((r) => ({ category: r.category, namesText: (r.names || []).join(", ") })) : []));
   const [baseCountry, setBaseCountry] = useState(initial?.base_country || "CO");
   const [eventDate, setEventDate] = useState(initial?.event_date || "");
   const [startHour, setStartHour] = useState(initial?.start_hour ?? 9);
@@ -2336,16 +2677,28 @@ function EventFormModal({ initial, onSave, onClose }) {
   const [notesMode, setNotesMode] = useState(initialFc.notes || "hidden");
   const [saving, setSaving] = useState(false);
 
+  const addRole = () => setRoles((prev) => [...prev, { category: "", namesText: "" }]);
+  const updateRole = (idx, patch) => setRoles((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+  const removeRole = (idx) => setRoles((prev) => prev.filter((_, i) => i !== idx));
+
   const handleSave = async () => {
     if (!title.trim() || !eventDate) return;
     setSaving(true);
+    const cleanRoles = roles
+      .filter((r) => r.category.trim() && r.namesText.trim())
+      .map((r) => ({ category: r.category.trim(), names: r.namesText.split(",").map((n) => n.trim()).filter(Boolean) }));
+    const cleanSocial = Object.fromEntries(Object.entries(socialLinks).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]));
     await onSave({
       title: title.trim(),
       description: description.trim() || null,
       location: location.trim() || null,
       organizer: organizer.trim() || null,
+      roles: cleanRoles,
       media_url: mediaUrl.trim() || null,
       media_type: mediaUrl.trim() ? mediaType : null,
+      media_aspect_ratio: mediaAspectRatio,
+      info_url: infoUrl.trim() || null,
+      social_links: cleanSocial,
       base_country: baseCountry,
       event_date: eventDate,
       start_hour: Number(startHour),
@@ -2378,8 +2731,39 @@ function EventFormModal({ initial, onSave, onClose }) {
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Organizador / tallerista / ponente (opcional)</div>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Organizador / tallerista / ponente (campo simple, opcional)</div>
         <input value={organizer} onChange={(e) => setOrganizer(e.target.value)} placeholder="Ej: Cristian Cortés" style={{ ...inputStyle, width: "100%" }} />
+        <p style={{ fontSize: 11, color: COLORS.slate, margin: "4px 0 0" }}>Si necesitas varias categorías (conferencista, artista, organiza, patrocina...) usa "Roles" más abajo — reemplaza a este campo cuando lo llenes.</p>
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6, fontWeight: 600 }}>Roles y participantes (opcional)</div>
+        <div style={{ display: "grid", gap: 8 }}>
+          {roles.map((r, idx) => (
+            <div key={idx} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input
+                list="role-suggestions"
+                value={r.category}
+                onChange={(e) => updateRole(idx, { category: e.target.value })}
+                placeholder="Categoría (ej: Conferencista)"
+                style={{ ...inputStyle, flex: "0 0 180px" }}
+              />
+              <input
+                value={r.namesText}
+                onChange={(e) => updateRole(idx, { namesText: e.target.value })}
+                placeholder="Nombres separados por coma"
+                style={{ ...inputStyle, flex: "1 1 200px" }}
+              />
+              <button onClick={() => removeRole(idx)} style={{ ...iconButtonStyle, color: COLORS.alert }}><X size={15} /></button>
+            </div>
+          ))}
+        </div>
+        <datalist id="role-suggestions">
+          {ROLE_SUGGESTIONS.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+        <button onClick={addRole} style={{ ...ghostButtonStyle, marginTop: 8, padding: "6px 12px", fontSize: 12.5 }}><Plus size={13} /> Agregar categoría</button>
       </div>
 
       <div style={{ marginBottom: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -2393,6 +2777,34 @@ function EventFormModal({ initial, onSave, onClose }) {
             <SelectBox value={mediaType} onChange={setMediaType} options={[{ value: "image", label: "Imagen" }, { value: "video", label: "Video" }]} />
           </div>
         )}
+        {mediaUrl.trim() && mediaType === "image" && (
+          <div>
+            <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Proporción de la imagen</div>
+            <SelectBox value={mediaAspectRatio} onChange={setMediaAspectRatio} options={ASPECT_RATIOS.map((a) => ({ value: a.value, label: a.label }))} />
+          </div>
+        )}
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Botón "Más información" (URL opcional)</div>
+        <input value={infoUrl} onChange={(e) => setInfoUrl(e.target.value)} placeholder="https://tu-landing-page.com" style={{ ...inputStyle, width: "100%" }} />
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6, fontWeight: 600 }}>Redes sociales (opcional — solo se muestran las que llenes)</div>
+        <div style={{ display: "grid", gap: 8 }}>
+          {SOCIAL_PLATFORMS.map((p) => (
+            <div key={p.key} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ width: 30, display: "flex", justifyContent: "center", color: COLORS.slate }}><p.icon size={15} /></div>
+              <input
+                value={socialLinks[p.key]}
+                onChange={(e) => setSocialLinks((prev) => ({ ...prev, [p.key]: e.target.value }))}
+                placeholder={`${p.label} (URL)`}
+                style={{ ...inputStyle, flex: 1 }}
+              />
+            </div>
+          ))}
+        </div>
       </div>
 
       <div style={{ marginBottom: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>

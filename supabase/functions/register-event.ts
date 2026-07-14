@@ -1,20 +1,34 @@
 // =========================================================
 // Edge Function: register-event
 // Recibe la inscripción de una persona a un evento con fecha y hora fija.
-// Valida captcha (opcional), valida los campos configurables del evento
-// (fields_config: phone/age/document_id/notes), llama a la función
-// atómica "register_event" (que verifica cupo sin condición de carrera,
-// y genera un código corto de inscripción) y envía un correo de
-// confirmación con ese código incluido.
+// Valida captcha (opcional), valida los campos configurables del evento,
+// llama a la función atómica "register_event" (verifica cupo sin
+// condición de carrera, genera el código de inscripción) y ahora además:
+//
+// FASE A — Boleto digital:
+//   1. Firma un "ticket token" con HMAC-SHA256 (usando el secreto
+//      TICKET_SIGNING_SECRET) que identifica esta inscripción de forma
+//      verificable y a prueba de manipulación — pensado para validarse
+//      más adelante en el check-in de la entrada.
+//   2. Genera un código QR (imagen PNG en base64) que codifica ese token
+//      firmado (no el código en texto plano).
+//   3. Envía un correo con diseño de BOLETO (no un aviso plano): imagen
+//      del evento, nombre, fecha, hora, lugar, descripción, organizador,
+//      el código y el QR.
+//   4. Devuelve el token y la imagen del QR en la respuesta, para que el
+//      frontend pueda mostrar el mismo boleto en pantalla y generar el
+//      PDF descargable con el mismo QR exacto (no se regenera aparte).
 //
 // Despliegue: Dashboard > Edge Functions > Deploy a new function >
 // Via Editor, nombre exacto: register-event
 //
-// Variables de entorno (las mismas que ya usas en submit-response):
-//   TURNSTILE_SECRET_KEY, RESEND_API_KEY, NOTIFY_FROM
+// Variables de entorno:
+//   TURNSTILE_SECRET_KEY, RESEND_API_KEY, NOTIFY_FROM (ya las tenías)
+//   TICKET_SIGNING_SECRET (nueva — ver instrucciones en schema.sql)
 // =========================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import QRCode from "https://esm.sh/qrcode@1.5.3";
 
 function corsHeaders() {
   return {
@@ -33,6 +47,27 @@ async function verifyTurnstile(token: string, remoteIp: string | null) {
   const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
   const data = await res.json();
   return !!data.success;
+}
+
+// Firma HMAC-SHA256 usando la Web Crypto API nativa de Deno (sin
+// dependencias externas). Devuelve la firma en hexadecimal.
+async function signPayload(payload: string, secret: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sigBuffer = await crypto.subtle.sign("HMAC", key, enc.encode(payload));
+  return Array.from(new Uint8Array(sigBuffer)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Arma el token firmado que va dentro del QR:
+// "<registration_id>|<event_id>|<code>|<firma>"
+async function buildTicketToken(registrationId: string, eventId: string, code: string, secret: string) {
+  const payload = `${registrationId}|${eventId}|${code}`;
+  const signature = await signPayload(payload, secret);
+  return `${payload}|${signature}`;
+}
+
+function escapeHtml(s: string) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 Deno.serve(async (req) => {
@@ -56,12 +91,9 @@ Deno.serve(async (req) => {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const supabase = createClient(supabaseUrl!, serviceKey!);
 
-    // Traer el evento primero para revalidar del lado del servidor cuáles
-    // campos son obligatorios según su fields_config (igual que submit-response
-    // hace con los asuntos).
     const { data: event, error: eventErr } = await supabase
       .from("events")
-      .select("title, description, location, organizer, event_date, start_hour, duration_hours, base_country, fields_config")
+      .select("title, description, location, organizer, roles, media_url, media_type, media_aspect_ratio, info_url, social_links, event_date, start_hour, duration_hours, base_country, fields_config")
       .eq("id", event_id)
       .single();
     if (eventErr || !event) {
@@ -106,53 +138,142 @@ Deno.serve(async (req) => {
       if (msg.includes("EVENT_NOT_FOUND")) {
         return new Response(JSON.stringify({ error: "El evento no existe." }), { status: 404, headers: corsHeaders() });
       }
-      // Cualquier otro error (ej. la función register_event todavía no
-      // existe porque falta correr el schema.sql más reciente) se muestra
-      // tal cual, para poder diagnosticarlo desde el navegador.
       return new Response(JSON.stringify({ error: msg || "No se pudo completar la inscripción (error interno)." }), { status: 500, headers: corsHeaders() });
     }
 
     const registration = Array.isArray(rpcData) ? rpcData[0] : rpcData;
 
-    // Correo de confirmación con el código de inscripción incluido
+    // --- Boleto digital: token firmado + QR ---
+    const signingSecret = Deno.env.get("TICKET_SIGNING_SECRET");
+    let ticketToken: string | null = null;
+    let qrDataUrl: string | null = null;
+    if (signingSecret) {
+      ticketToken = await buildTicketToken(registration.id, event_id, registration.code, signingSecret);
+      try {
+        qrDataUrl = await QRCode.toDataURL(ticketToken, { type: "image/png", margin: 1, width: 320 });
+      } catch (e) {
+        console.error("No se pudo generar el QR:", e);
+      }
+    } else {
+      console.error("TICKET_SIGNING_SECRET no está configurado: el boleto se enviará sin QR firmado.");
+    }
+
+    // --- Correo con diseño de boleto ---
     const resendKey = Deno.env.get("RESEND_API_KEY");
     const fromAddress = Deno.env.get("NOTIFY_FROM") || "Agendate <onboarding@resend.dev>";
     if (resendKey) {
       try {
         const dateLabel = new Date(`${event.event_date}T00:00:00`).toLocaleDateString("es-CO", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
         const hh = String(event.start_hour).padStart(2, "0");
+        const imageHtml =
+          event.media_url && event.media_type === "image"
+            ? `<img src="${event.media_url}" alt="" style="width:100%;display:block;border-radius:14px 14px 0 0;max-height:220px;object-fit:cover;" />`
+            : "";
+        // IMPORTANTE: Gmail y varios clientes de correo BLOQUEAN las
+        // imágenes "data:" (base64) puestas directo en el <img src="...">
+        // de un correo HTML, por seguridad/spam — por eso el QR no cargaba.
+        // La forma correcta es mandar el QR como un ADJUNTO embebido
+        // (Content-ID) y referenciarlo con src="cid:...", igual que se hace
+        // con logos en newsletters.
+        const qrBase64 = qrDataUrl ? qrDataUrl.split(",")[1] : null;
+        const qrHtml = qrBase64
+          ? `<img src="cid:qr-code" alt="Código QR del boleto" width="150" height="150" style="display:block;margin:10px auto 0;" />`
+          : "";
+
+        // Roles flexibles (Fase C): si el evento usa la lista de roles,
+        // se muestra cada categoría con sus nombres; si no, se cae al
+        // campo simple "organizer" de antes.
+        const roles = Array.isArray(event.roles) && event.roles.length > 0 ? event.roles : event.organizer ? [{ category: "Dictado por", names: [event.organizer] }] : [];
+        const rolesHtml = roles
+          .map((r: any) => `<p style="margin:0 0 3px;font-size:12.5px;color:#6B7690;"><strong>${escapeHtml(r.category)}:</strong> ${escapeHtml((r.names || []).join(", "))}</p>`)
+          .join("");
+
+        // Redes sociales + "más información" (Fase B)
+        const social = event.social_links || {};
+        const socialLabels: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", x: "X", website: "Sitio web" };
+        const socialLinksHtml = Object.keys(socialLabels)
+          .filter((k) => social[k])
+          .map((k) => `<a href="${social[k]}" style="color:#2F7D64;text-decoration:none;font-size:12.5px;margin-right:12px;">${socialLabels[k]}</a>`)
+          .join("");
+        const infoUrlHtml = event.info_url
+          ? `<p style="margin:10px 0 0;"><a href="${event.info_url}" style="color:#2F7D64;font-size:13px;">Más información →</a></p>`
+          : "";
+
+        const emailPayload: any = {
+          from: fromAddress,
+          to: [registration.email],
+          subject: `Tu boleto — ${event.title}`,
+          html: `
+              <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:420px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #E4E8E6;">
+                ${imageHtml}
+                <div style="background:linear-gradient(135deg,#2F7D64,#1E2A44);padding:16px 20px;">
+                  <div style="color:#fff;font-size:11px;letter-spacing:1px;opacity:0.85;">BOLETO DIGITAL</div>
+                  <div style="color:#fff;font-size:19px;font-weight:700;margin-top:2px;">${escapeHtml(event.title)}</div>
+                </div>
+                <div style="padding:18px 20px;">
+                  <p style="margin:0 0 4px;font-size:14px;"><strong>${dateLabel}</strong></p>
+                  <p style="margin:0 0 4px;font-size:14px;">${hh}:00 (hora de ${escapeHtml(event.base_country)})</p>
+                  ${event.location ? `<p style="margin:0 0 4px;font-size:14px;">📍 ${escapeHtml(event.location)}</p>` : ""}
+                  ${rolesHtml}
+                  ${event.description ? `<p style="margin:12px 0 0;font-size:13px;color:#4A5470;">${escapeHtml(event.description)}</p>` : ""}
+                  ${infoUrlHtml}
+                  ${socialLinksHtml ? `<p style="margin:10px 0 0;">${socialLinksHtml}</p>` : ""}
+
+                  <div style="border-top:2px dashed #C7CFCB;margin:18px 0;"></div>
+
+                  <div style="text-align:center;">
+                    <div style="font-size:15px;font-weight:600;">${escapeHtml(registration.name)}</div>
+                    <div style="font-size:11px;color:#6B7690;letter-spacing:1px;margin-top:10px;">CÓDIGO DE INSCRIPCIÓN</div>
+                    <div style="font-size:24px;font-weight:700;color:#2F7D64;letter-spacing:3px;">${registration.code}</div>
+                    ${qrHtml}
+                    <div style="font-size:11px;color:#6B7690;margin-top:8px;">Presenta este boleto (impreso o en tu celular) en la entrada.</div>
+                  </div>
+                </div>
+                <div style="background:#F4F6F5;padding:10px 20px;text-align:center;">
+                  <span style="font-size:11px;color:#8A93A8;">Emitido por Agéndate</span>
+                </div>
+              </div>
+            `,
+        };
+        if (qrBase64) {
+          emailPayload.attachments = [{ content: qrBase64, filename: "qr-boleto.png", content_id: "qr-code" }];
+        }
+
         await fetch("https://api.resend.com/emails", {
           method: "POST",
           headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            from: fromAddress,
-            to: [registration.email],
-            subject: `Confirmación de inscripción — ${event.title}`,
-            html: `
-              <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
-                <h2>¡Listo, ${registration.name}!</h2>
-                <p>Quedaste inscrito(a) en <strong>${event.title}</strong>.</p>
-                <p style="font-size:15px;"><strong>${dateLabel} · ${hh}:00 (hora de ${event.base_country})</strong></p>
-                ${event.location ? `<p>📍 ${event.location}</p>` : ""}
-                ${event.organizer ? `<p>Dictado por: ${event.organizer}</p>` : ""}
-                <div style="background:#F4F6F5;border:1px dashed #2F7D64;border-radius:10px;padding:14px;margin:18px 0;text-align:center;">
-                  <div style="font-size:12px;color:#6B7690;letter-spacing:1px;">TU CÓDIGO DE INSCRIPCIÓN</div>
-                  <div style="font-size:24px;font-weight:700;color:#2F7D64;letter-spacing:3px;margin-top:4px;">${registration.code}</div>
-                  <div style="font-size:11.5px;color:#6B7690;margin-top:4px;">Preséntalo el día del evento si te lo solicitan.</div>
-                </div>
-                <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate.</p>
-              </div>
-            `,
-          }),
+          body: JSON.stringify(emailPayload),
         });
       } catch (e) {
-        console.error("No se pudo enviar la confirmación:", e);
+        console.error("No se pudo enviar el boleto:", e);
       }
     }
 
-    return new Response(JSON.stringify({ ok: true, registration }), {
-      headers: { ...corsHeaders(), "Content-Type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        registration,
+        event: {
+          title: event.title,
+          description: event.description,
+          location: event.location,
+          organizer: event.organizer,
+          roles: event.roles,
+          media_url: event.media_url,
+          media_type: event.media_type,
+          media_aspect_ratio: event.media_aspect_ratio,
+          info_url: event.info_url,
+          social_links: event.social_links,
+          event_date: event.event_date,
+          start_hour: event.start_hour,
+          duration_hours: event.duration_hours,
+          base_country: event.base_country,
+        },
+        ticketToken,
+        qrDataUrl,
+      }),
+      { headers: { ...corsHeaders(), "Content-Type": "application/json" } }
+    );
   } catch (err) {
     console.error(err);
     return new Response(JSON.stringify({ error: String(err) }), { status: 500, headers: corsHeaders() });

@@ -828,3 +828,47 @@ drop policy if exists "admin puede borrar invitados de eventos" on event_invitee
 create policy "admin puede borrar invitados de eventos" on event_invitees for delete to authenticated using (is_admin_owner());
 
 grant select, insert, delete on table event_invitees to authenticated;
+
+-- =========================================================
+-- FASE A — Boleto digital con QR firmado
+--
+-- checked_in_at queda lista para cuando construyamos la pantalla de
+-- check-in (escanear el QR en la entrada); por ahora solo se usa para que
+-- la infraestructura esté completa desde ya. El token del QR se firma con
+-- HMAC-SHA256 usando el secreto TICKET_SIGNING_SECRET (se configura como
+-- secreto de Edge Function, no aquí en la base de datos):
+--
+--   supabase secrets set TICKET_SIGNING_SECRET=<una-cadena-larga-y-aleatoria>
+--
+-- Genera ese valor una sola vez (ej. con `openssl rand -hex 32` en tu
+-- terminal, o cualquier generador de contraseñas largas) y NO lo cambies
+-- después, o los boletos ya emitidos dejarían de validarse correctamente.
+-- =========================================================
+alter table event_registrations add column if not exists checked_in_at timestamptz;
+
+-- =========================================================
+-- FASE B — Tarjetas flexibles (aspect ratio, más información, redes)
+-- =========================================================
+alter table events add column if not exists media_aspect_ratio text not null default 'auto';
+-- valores válidos manejados desde el frontend: 'auto' | '1:1' | '16:9' | '4:5' | '9:16'
+
+alter table events add column if not exists info_url text;
+
+-- Redes sociales del evento: solo se muestran las que el organizador haya
+-- diligenciado. Ejemplo de valor: {"facebook":"https://...", "instagram":"https://...", "tiktok":"https://...", "youtube":"https://...", "x":"https://...", "website":"https://..."}
+alter table events add column if not exists social_links jsonb not null default '{}';
+
+-- =========================================================
+-- FASE C — Roles flexibles (reemplaza el único "organizer" fijo)
+--
+-- Cada asunto puede tener varias categorías (Conferencista, Ponente,
+-- Artista, Organiza, Patrocina, etc.), cada una con una o varias personas
+-- u organizaciones. Formato:
+--   [{"category": "Conferencista", "names": ["Juan Pérez", "María Gómez"]},
+--    {"category": "Organiza", "names": ["Universidad Nacional"]}]
+--
+-- La columna "organizer" (texto simple, de antes) se conserva para no
+-- romper eventos ya creados; si "roles" está vacío, se sigue mostrando
+-- "Dictado por {organizer}" como respaldo.
+-- =========================================================
+alter table events add column if not exists roles jsonb not null default '[]';

@@ -1,0 +1,98 @@
+// =========================================================
+// Edge Function: verify-ticket
+// NUEVA (Fase A) — valida un token de boleto (el que va codificado en el
+// QR) verificando su firma HMAC, y confirma que corresponda a una
+// inscripción real. Pensada para usarse desde una futura pantalla de
+// check-in (escanear el QR en la entrada del evento).
+//
+// Por ahora requiere sesión de administrador (Authorization: Bearer
+// <access_token>), ya que todavía no existe una app de escaneo separada.
+//
+// Body esperado: { token: string }
+// Respuesta: { valid: boolean, reason?: string, registration?: {...} }
+// =========================================================
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+function corsHeaders() {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  };
+}
+
+async function signPayload(payload: string, secret: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sigBuffer = await crypto.subtle.sign("HMAC", key, enc.encode(payload));
+  return Array.from(new Uint8Array(sigBuffer)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Comparación en tiempo aproximadamente constante (evita afinar ataques de
+// tiempo sobre la firma, aunque el riesgo real aquí es bajo).
+function safeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders() });
+
+  try {
+    const authHeader = req.headers.get("Authorization") || "";
+    const token = authHeader.replace("Bearer ", "");
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const supabase = createClient(supabaseUrl!, serviceKey!);
+
+    const { data: userData, error: userErr } = await supabase.auth.getUser(token);
+    if (userErr || !userData?.user) {
+      return new Response(JSON.stringify({ error: "No autenticado." }), { status: 401, headers: corsHeaders() });
+    }
+
+    const body = await req.json();
+    const ticketToken: string = body.token || "";
+    const parts = ticketToken.split("|");
+    if (parts.length !== 4) {
+      return new Response(JSON.stringify({ valid: false, reason: "Formato de boleto inválido." }), { headers: { ...corsHeaders(), "Content-Type": "application/json" } });
+    }
+    const [registrationId, eventId, code, signature] = parts;
+
+    const signingSecret = Deno.env.get("TICKET_SIGNING_SECRET");
+    if (!signingSecret) {
+      return new Response(JSON.stringify({ error: "TICKET_SIGNING_SECRET no está configurado." }), { status: 500, headers: corsHeaders() });
+    }
+
+    const expectedSignature = await signPayload(`${registrationId}|${eventId}|${code}`, signingSecret);
+    if (!safeEqual(signature, expectedSignature)) {
+      return new Response(JSON.stringify({ valid: false, reason: "Firma inválida — el boleto pudo haber sido alterado." }), { headers: { ...corsHeaders(), "Content-Type": "application/json" } });
+    }
+
+    const { data: registration, error: regErr } = await supabase
+      .from("event_registrations")
+      .select("*, events(title, event_date, start_hour)")
+      .eq("id", registrationId)
+      .eq("event_id", eventId)
+      .single();
+
+    if (regErr || !registration || registration.code !== code) {
+      return new Response(JSON.stringify({ valid: false, reason: "No se encontró la inscripción correspondiente." }), { headers: { ...corsHeaders(), "Content-Type": "application/json" } });
+    }
+
+    if (registration.checked_in_at) {
+      return new Response(
+        JSON.stringify({ valid: true, alreadyCheckedIn: true, checkedInAt: registration.checked_in_at, registration }),
+        { headers: { ...corsHeaders(), "Content-Type": "application/json" } }
+      );
+    }
+
+    return new Response(JSON.stringify({ valid: true, alreadyCheckedIn: false, registration }), {
+      headers: { ...corsHeaders(), "Content-Type": "application/json" },
+    });
+  } catch (err) {
+    console.error(err);
+    return new Response(JSON.stringify({ error: String(err) }), { status: 500, headers: corsHeaders() });
+  }
+});
