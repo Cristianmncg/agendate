@@ -872,3 +872,83 @@ alter table events add column if not exists social_links jsonb not null default 
 -- "Dictado por {organizer}" como respaldo.
 -- =========================================================
 alter table events add column if not exists roles jsonb not null default '[]';
+
+-- =========================================================
+-- FASE D — Home page de Eventos
+-- =========================================================
+
+-- Destacados y banner: tú decides manualmente cuáles se muestran, no
+-- dependen del orden por fecha. Solo un evento puede ser "banner" a la
+-- vez (el frontend se encarga de desmarcar el anterior al marcar uno
+-- nuevo, no hace falta una restricción a nivel de base de datos para eso).
+alter table events add column if not exists is_featured boolean not null default false;
+alter table events add column if not exists is_banner boolean not null default false;
+alter table events add column if not exists featured_order int;
+
+-- =========================================================
+-- Categorías de eventos (para los chips de filtro en el Home). Se crean
+-- sobre la marcha desde el formulario de "Nuevo evento" — no es una lista
+-- fija en el código.
+-- =========================================================
+create table if not exists event_categories (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  created_at timestamptz not null default now()
+);
+
+alter table events add column if not exists category_id uuid references event_categories(id) on delete set null;
+
+alter table event_categories enable row level security;
+
+drop policy if exists "public puede leer categorias" on event_categories;
+create policy "public puede leer categorias" on event_categories for select to anon using (true);
+drop policy if exists "admin puede leer categorias" on event_categories;
+create policy "admin puede leer categorias" on event_categories for select to authenticated using (true);
+drop policy if exists "admin puede crear categorias" on event_categories;
+create policy "admin puede crear categorias" on event_categories for insert to authenticated with check (is_admin_owner());
+drop policy if exists "admin puede borrar categorias" on event_categories;
+create policy "admin puede borrar categorias" on event_categories for delete to authenticated using (is_admin_owner());
+
+grant select on table event_categories to anon;
+grant select, insert, delete on table event_categories to authenticated;
+
+-- =========================================================
+-- Sección institucional del Home (texto editable desde el panel admin,
+-- no queda fijo en el código).
+-- =========================================================
+alter table admin_settings add column if not exists institutional_title text;
+alter table admin_settings add column if not exists institutional_description text;
+alter table admin_settings add column if not exists institutional_image_url text;
+
+-- Vista pública: expone SOLO el texto institucional (nada de correos ni
+-- configuración interna) para que el Home pueda mostrarlo sin necesitar
+-- acceso de lectura a "admin_settings" completa.
+create or replace view public_site_settings as
+select institutional_title, institutional_description, institutional_image_url
+from admin_settings
+where id = 1;
+
+grant select on public_site_settings to anon;
+
+-- =========================================================
+-- "Avísame de nuevos eventos" — lista de correos suscritos a novedades
+-- (independiente de inscribirse a un evento puntual).
+-- =========================================================
+create table if not exists newsletter_subscribers (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  created_at timestamptz not null default now()
+);
+
+alter table newsletter_subscribers enable row level security;
+
+drop policy if exists "admin puede leer suscriptores" on newsletter_subscribers;
+create policy "admin puede leer suscriptores" on newsletter_subscribers for select to authenticated using (true);
+drop policy if exists "admin puede borrar suscriptores" on newsletter_subscribers;
+create policy "admin puede borrar suscriptores" on newsletter_subscribers for delete to authenticated using (is_admin_owner());
+
+grant select, delete on table newsletter_subscribers to authenticated;
+-- Nota: el público NO tiene permiso de insertar directo (igual que con
+-- "responses"); la suscripción pasa por la Edge Function
+-- "subscribe-newsletter" (con captcha opcional), usando permisos de
+-- servidor, para evitar spam.

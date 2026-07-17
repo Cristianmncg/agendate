@@ -32,6 +32,7 @@ import {
   Star,
   Wand2,
   Facebook,
+  Home,
   Instagram,
   Youtube,
   Twitter,
@@ -527,11 +528,11 @@ export default function App() {
   // se muestra únicamente ese resultado, sin login y sin cargar nada más.
   const [resultId] = useState(() => new URLSearchParams(window.location.search).get("result"));
 
-  // Enlace directo a un evento específico (Fase 8): si la URL trae
-  // ?view=events&event=ID, se abre directo en la pestaña Eventos con ese
-  // evento ya resaltado y su formulario de inscripción abierto.
-  const [focusEventId] = useState(() => new URLSearchParams(window.location.search).get("event"));
-  const initialView = new URLSearchParams(window.location.search).get("view") === "events" || focusEventId ? "events" : "form";
+  // Enlace directo a un evento específico: si la URL trae
+  // ?view=events&event=ID, se abre directo en la pestaña Eventos (agenda
+  // completa) con ese evento ya resaltado. Si no, la app abre en el Home.
+  const [focusEventId, setFocusEventId] = useState(() => new URLSearchParams(window.location.search).get("event"));
+  const initialView = new URLSearchParams(window.location.search).get("view") === "events" || focusEventId ? "events" : "home";
 
   const [view, setView] = useState(initialView);
   const [session, setSession] = useState(undefined);
@@ -757,7 +758,7 @@ export default function App() {
 
       <div style={{ maxWidth: 1180, margin: "0 auto", padding: "28px 20px 60px", position: "relative", zIndex: 1 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16, marginBottom: 26 }}>
-          <div>
+          <div onClick={() => setView("home")} style={{ cursor: "pointer" }}>
             <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
               <h1 style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 34, margin: 0, color: COLORS.ink, letterSpacing: "-0.01em" }}>Agéndate</h1>
               <span style={{ fontFamily: "IBM Plex Mono, monospace", fontSize: 12, color: COLORS.slate }}>disponibilidad de agenda</span>
@@ -767,6 +768,7 @@ export default function App() {
 
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <div style={glassPanelStyle(4)}>
+              <TabButton active={view === "home"} onClick={() => setView("home")} icon={<Home size={16} />} label="Inicio" />
               <TabButton active={view === "form"} onClick={() => setView("form")} icon={<PenLine size={16} />} label="Diligenciar" />
               <TabButton active={view === "events"} onClick={() => setView("events")} icon={<Calendar size={16} />} label="Eventos" />
               <TabButton active={view === "dashboard"} onClick={() => setView("dashboard")} icon={<BarChart3 size={16} />} label="Panel admin" />
@@ -779,7 +781,13 @@ export default function App() {
           </div>
         </div>
 
-        {view === "form" ? (
+        {view === "home" ? (
+          <EventsHomeView
+            showToast={showToast}
+            onSelectEvent={(id) => { setFocusEventId(id); setView("events"); }}
+            onSeeAll={() => setView("events")}
+          />
+        ) : view === "form" ? (
           <FormView topics={topics.filter((t) => t.status === "open" && !t.archived_at)} loadingTopics={loadingTopics} showToast={showToast} />
         ) : view === "events" ? (
           <EventsPublicView showToast={showToast} focusEventId={focusEventId} />
@@ -1589,6 +1597,356 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
 
         {justRegistered && ticketData && <TicketCard ticketData={ticketData} />}
       </Card>
+    </div>
+  );
+}
+
+// Insignia de urgencia (Fase D, recomendación #1): calcula si el evento es
+// "hoy", está a pocos días, o le quedan pocos cupos, para incentivar la
+// inscripción sin tener que revisar la fecha mentalmente.
+function urgencyBadge(event, taken) {
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const daysUntil = Math.round((new Date(`${event.event_date}T00:00:00`) - new Date(`${todayStr}T00:00:00`)) / (1000 * 60 * 60 * 24));
+
+  if (event.capacity != null) {
+    const remaining = event.capacity - taken;
+    if (remaining > 0 && remaining <= Math.max(3, Math.ceil(event.capacity * 0.1))) {
+      return { text: `Últimos ${remaining} cupos`, color: COLORS.alert };
+    }
+  }
+  if (daysUntil === 0) return { text: "¡Hoy!", color: COLORS.alert };
+  if (daysUntil === 1) return { text: "¡Mañana!", color: COLORS.ochre };
+  if (daysUntil > 1 && daysUntil <= 3) return { text: `Faltan ${daysUntil} días`, color: COLORS.ochre };
+  return null;
+}
+
+function UrgencyBadge({ event, taken }) {
+  const badge = urgencyBadge(event, taken);
+  if (!badge) return null;
+  return (
+    <span style={{ fontSize: 11, fontFamily: "IBM Plex Mono, monospace", fontWeight: 700, padding: "3px 9px", borderRadius: 20, background: `${badge.color}22`, color: badge.color, border: `1px solid ${badge.color}55` }}>
+      {badge.text}
+    </span>
+  );
+}
+
+/* ---------------------------- Home de Eventos (Fase D) ---------------------------- */
+
+function EventHomeCard({ event, occupancy, onSelectEvent, categoryName }) {
+  const taken = occupancy[event.id] || 0;
+  const ratio = event.media_aspect_ratio && event.media_aspect_ratio !== "auto" ? event.media_aspect_ratio : "16:9";
+  return (
+    <div
+      onClick={() => onSelectEvent(event.id)}
+      style={{ cursor: "pointer", borderRadius: 18, overflow: "hidden", background: COLORS.glassBg, backdropFilter: "blur(18px)", WebkitBackdropFilter: "blur(18px)", border: `1px solid ${COLORS.glassBorder}`, boxShadow: "0 8px 24px rgba(30,42,68,0.08)" }}
+    >
+      {event.media_url ? (
+        <EventMedia url={event.media_url} type={event.media_type} aspectRatio={ratio} />
+      ) : (
+        <div style={{ aspectRatio: "16/9", background: "linear-gradient(135deg, rgba(47,125,100,0.15), rgba(30,42,68,0.1))" }} />
+      )}
+      <div style={{ padding: 14 }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
+          <UrgencyBadge event={event} taken={taken} />
+          {categoryName && (
+            <span style={{ fontSize: 10.5, fontFamily: "IBM Plex Mono, monospace", color: COLORS.slate, padding: "3px 8px", borderRadius: 20, background: "rgba(255,255,255,0.5)", border: `1px solid ${COLORS.glassBorder}` }}>
+              {categoryName}
+            </span>
+          )}
+        </div>
+        <div style={{ fontFamily: "Fraunces, serif", fontWeight: 600, fontSize: 15.5, color: COLORS.ink, lineHeight: 1.25 }}>{event.title}</div>
+        <div style={{ fontSize: 12, color: COLORS.slate, fontFamily: "IBM Plex Mono, monospace", marginTop: 6 }}>
+          {formatEventDateLabel(event.event_date)} · {String(event.start_hour).padStart(2, "0")}:00
+        </div>
+        {event.location && <div style={{ fontSize: 12, color: COLORS.slate, marginTop: 2 }}>📍 {event.location}</div>}
+      </div>
+    </div>
+  );
+}
+
+function EventBanner({ event, onSelectEvent }) {
+  return (
+    <div
+      onClick={() => onSelectEvent(event.id)}
+      style={{ position: "relative", borderRadius: 22, overflow: "hidden", cursor: "pointer", minHeight: 280, display: "flex", alignItems: "flex-end" }}
+    >
+      {event.media_url ? (
+        <img src={event.media_url} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+      ) : (
+        <div style={{ position: "absolute", inset: 0, background: "linear-gradient(135deg, #2F7D64, #1E2A44)" }} />
+      )}
+      <div style={{ position: "absolute", inset: 0, background: "linear-gradient(0deg, rgba(10,14,20,0.75), rgba(10,14,20,0.05) 65%)" }} />
+      <div style={{ position: "relative", padding: 28, color: "#fff", width: "100%" }}>
+        <div style={{ fontSize: 11, letterSpacing: "1px", opacity: 0.9, fontFamily: "IBM Plex Mono, monospace" }}>EVENTO DESTACADO</div>
+        <div style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 30, marginTop: 4 }}>{event.title}</div>
+        <div style={{ fontSize: 14, marginTop: 6, opacity: 0.92 }}>
+          {formatEventDateLabel(event.event_date)} · {String(event.start_hour).padStart(2, "0")}:00{event.location ? ` · 📍 ${event.location}` : ""}
+        </div>
+        <button
+          onClick={(e) => { e.stopPropagation(); onSelectEvent(event.id); }}
+          style={{ ...primaryButtonStyle, marginTop: 16 }}
+        >
+          Ver evento / Inscribirme
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function InstitutionalSection({ settings }) {
+  if (!settings || (!settings.institutional_title && !settings.institutional_description)) return null;
+  return (
+    <Card>
+      <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "center" }}>
+        {settings.institutional_image_url && (
+          <img src={settings.institutional_image_url} alt="" style={{ width: 160, height: 160, borderRadius: 16, objectFit: "cover", flexShrink: 0 }} />
+        )}
+        <div style={{ flex: "1 1 260px" }}>
+          {settings.institutional_title && <FieldLabel>{settings.institutional_title}</FieldLabel>}
+          {settings.institutional_description && (
+            <p style={{ fontSize: 13.5, color: COLORS.inkSoft, whiteSpace: "pre-wrap", marginTop: 6 }}>{settings.institutional_description}</p>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function NewsletterSignup({ showToast }) {
+  const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [done, setDone] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [resetCounter, setResetCounter] = useState(0);
+  const requiresCaptcha = !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
+
+  const canSubmit = /\S+@\S+\.\S+/.test(email) && (!requiresCaptcha || turnstileToken);
+
+  const handleSubmit = async () => {
+    if (!canSubmit || submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${FUNCTIONS_URL}/subscribe-newsletter`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
+        body: JSON.stringify({ email: email.trim(), turnstileToken }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "No se pudo suscribir.");
+      setDone(true);
+      showToast("¡Listo! Te avisaremos de nuevos eventos.");
+    } catch (e) {
+      showToast(e.message || "No se pudo suscribir.", "error");
+    } finally {
+      setSubmitting(false);
+      setResetCounter((c) => c + 1);
+    }
+  };
+
+  if (done) {
+    return (
+      <p style={{ color: COLORS.moss, fontSize: 14, textAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+        <Check size={15} /> Ya estás suscrito(a) a las novedades.
+      </p>
+    );
+  }
+
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tu-correo@ejemplo.com" type="email" style={{ ...inputStyle, flex: "1 1 240px" }} />
+        <button onClick={handleSubmit} disabled={!canSubmit || submitting} style={{ ...primaryButtonStyle, opacity: !canSubmit || submitting ? 0.5 : 1 }}>
+          {submitting ? "Enviando…" : "Avísame"}
+        </button>
+      </div>
+      <div style={{ display: "flex", justifyContent: "center" }}>
+        <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetCounter} />
+      </div>
+    </div>
+  );
+}
+
+function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
+  const [events, setEvents] = useState([]);
+  const [occupancy, setOccupancy] = useState({});
+  const [categories, setCategories] = useState([]);
+  const [settings, setSettings] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [selectedCategoryId, setSelectedCategoryId] = useState(null);
+
+  useEffect(() => {
+    (async () => {
+      setLoading(true);
+      const [eventsRes, occRes, catRes, settingsRes] = await Promise.all([
+        supabase.from("events").select("*").order("event_date", { ascending: true }),
+        supabase.from("public_event_occupancy").select("*"),
+        supabase.from("event_categories").select("*").order("name", { ascending: true }),
+        supabase.from("public_site_settings").select("*").maybeSingle(),
+      ]);
+      const occMap = {};
+      (occRes.data || []).forEach((row) => (occMap[row.event_id] = row.taken));
+      setEvents(eventsRes.data || []);
+      setOccupancy(occMap);
+      setCategories(catRes.data || []);
+      setSettings(settingsRes.data || null);
+      setLoading(false);
+    })();
+  }, []);
+
+  const categoryName = (id) => categories.find((c) => c.id === id)?.name;
+
+  const todayStr = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }, []);
+
+  const upcoming = useMemo(
+    () => events.filter((e) => e.event_date >= todayStr).sort((a, b) => a.event_date.localeCompare(b.event_date) || a.start_hour - b.start_hour),
+    [events, todayStr]
+  );
+  const past = useMemo(
+    () => events.filter((e) => e.event_date < todayStr).sort((a, b) => b.event_date.localeCompare(a.event_date)).slice(0, 6),
+    [events, todayStr]
+  );
+
+  const bannerEvent = useMemo(() => upcoming.find((e) => e.is_banner) || null, [upcoming]);
+  const featuredEvents = useMemo(
+    () => upcoming.filter((e) => e.is_featured).sort((a, b) => (a.featured_order ?? 999) - (b.featured_order ?? 999)),
+    [upcoming]
+  );
+
+  const isFiltering = search.trim() !== "" || selectedCategoryId !== null;
+  const filteredUpcoming = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return upcoming.filter((e) => {
+      const matchesSearch = !q || e.title.toLowerCase().includes(q) || (e.description || "").toLowerCase().includes(q);
+      const matchesCategory = !selectedCategoryId || e.category_id === selectedCategoryId;
+      return matchesSearch && matchesCategory;
+    });
+  }, [upcoming, search, selectedCategoryId]);
+
+  const shownIds = useMemo(() => new Set([bannerEvent?.id, ...featuredEvents.map((e) => e.id)].filter(Boolean)), [bannerEvent, featuredEvents]);
+  const nextEvents = useMemo(() => upcoming.filter((e) => !shownIds.has(e.id)).slice(0, 6), [upcoming, shownIds]);
+
+  if (loading) {
+    return (
+      <Card>
+        <p style={{ color: COLORS.slate, fontSize: 14 }}>Cargando…</p>
+      </Card>
+    );
+  }
+
+  return (
+    <div style={{ display: "grid", gap: 24 }}>
+      <Card>
+        <div style={{ position: "relative" }}>
+          <Search size={15} style={{ position: "absolute", left: 11, top: 11, color: COLORS.slate }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar eventos…" style={{ ...inputStyle, paddingLeft: 34, width: "100%" }} />
+        </div>
+        {categories.length > 0 && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+            <button
+              onClick={() => setSelectedCategoryId(null)}
+              style={{ ...ghostButtonStyle, padding: "6px 14px", fontSize: 12.5, ...(selectedCategoryId === null ? { background: "linear-gradient(135deg,#2F7D64,#1E2A44)", color: "#fff" } : {}) }}
+            >
+              Todas
+            </button>
+            {categories.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => setSelectedCategoryId(c.id)}
+                style={{ ...ghostButtonStyle, padding: "6px 14px", fontSize: 12.5, ...(selectedCategoryId === c.id ? { background: "linear-gradient(135deg,#2F7D64,#1E2A44)", color: "#fff" } : {}) }}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {isFiltering ? (
+        <div>
+          <FieldLabel>Resultados ({filteredUpcoming.length})</FieldLabel>
+          {filteredUpcoming.length === 0 ? (
+            <p style={{ color: COLORS.slate, fontSize: 13.5, marginTop: 10 }}>No encontramos eventos que coincidan.</p>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16, marginTop: 12 }}>
+              {filteredUpcoming.map((e) => (
+                <EventHomeCard key={e.id} event={e} occupancy={occupancy} onSelectEvent={onSelectEvent} categoryName={categoryName(e.category_id)} />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          {bannerEvent && <EventBanner event={bannerEvent} onSelectEvent={onSelectEvent} />}
+
+          {featuredEvents.length > 0 && (
+            <div>
+              <FieldLabel>Eventos destacados</FieldLabel>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16, marginTop: 12 }}>
+                {featuredEvents.map((e) => (
+                  <EventHomeCard key={e.id} event={e} occupancy={occupancy} onSelectEvent={onSelectEvent} categoryName={categoryName(e.category_id)} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {nextEvents.length > 0 && (
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                <FieldLabel noMargin>Próximos eventos</FieldLabel>
+                <button onClick={onSeeAll} style={ghostButtonStyle}>Ver toda la agenda</button>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16, marginTop: 12 }}>
+                {nextEvents.map((e) => (
+                  <EventHomeCard key={e.id} event={e} occupancy={occupancy} onSelectEvent={onSelectEvent} categoryName={categoryName(e.category_id)} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {upcoming.length === 0 && (
+            <Card>
+              <EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title="No hay eventos próximos" text="Vuelve a revisar más adelante." />
+            </Card>
+          )}
+
+          {upcoming.length > 0 && (
+            <div style={{ textAlign: "center" }}>
+              <button onClick={onSeeAll} style={primaryButtonStyle}>Ver toda la agenda</button>
+            </div>
+          )}
+
+          {past.length > 0 && (
+            <div>
+              <FieldLabel>Así fue</FieldLabel>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 14, marginTop: 12 }}>
+                {past.map((e) => (
+                  <div key={e.id} onClick={() => onSelectEvent(e.id)} style={{ cursor: "pointer", borderRadius: 16, overflow: "hidden", opacity: 0.92 }}>
+                    {e.media_url ? (
+                      <EventMedia url={e.media_url} type={e.media_type} aspectRatio="4:5" />
+                    ) : (
+                      <div style={{ aspectRatio: "4/5", background: "rgba(30,42,68,0.06)", borderRadius: 14 }} />
+                    )}
+                    <div style={{ padding: "8px 2px", fontSize: 12.5, color: COLORS.inkSoft, fontWeight: 600 }}>{e.title}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <InstitutionalSection settings={settings} />
+
+          <Card>
+            <FieldLabel noMargin>¿Quieres enterarte de nuevos eventos?</FieldLabel>
+            <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 14px" }}>Déjanos tu correo y te avisamos cuando publiquemos algo nuevo.</p>
+            <NewsletterSignup showToast={showToast} />
+          </Card>
+        </>
+      )}
     </div>
   );
 }
@@ -2677,6 +3035,39 @@ function EventFormModal({ initial, onSave, onClose }) {
   const [notesMode, setNotesMode] = useState(initialFc.notes || "hidden");
   const [saving, setSaving] = useState(false);
 
+  // Categorías (Fase D): se cargan las existentes y se puede crear una
+  // nueva sobre la marcha, sin salir del formulario.
+  const [categories, setCategories] = useState([]);
+  const [categoryId, setCategoryId] = useState(initial?.category_id || "");
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+
+  useEffect(() => {
+    supabase
+      .from("event_categories")
+      .select("*")
+      .order("name", { ascending: true })
+      .then(({ data }) => setCategories(data || []));
+  }, []);
+
+  const handleCreateCategory = async () => {
+    if (!newCategoryName.trim()) return;
+    const { data, error } = await supabase.from("event_categories").insert({ name: newCategoryName.trim() }).select().single();
+    if (error) {
+      // Puede que ya exista con ese nombre exacto (unique) — se busca y se usa esa.
+      const { data: existing } = await supabase.from("event_categories").select("*").eq("name", newCategoryName.trim()).maybeSingle();
+      if (existing) {
+        setCategories((prev) => (prev.some((c) => c.id === existing.id) ? prev : [...prev, existing]));
+        setCategoryId(existing.id);
+      }
+    } else if (data) {
+      setCategories((prev) => [...prev, data]);
+      setCategoryId(data.id);
+    }
+    setNewCategoryName("");
+    setCreatingCategory(false);
+  };
+
   const addRole = () => setRoles((prev) => [...prev, { category: "", namesText: "" }]);
   const updateRole = (idx, patch) => setRoles((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   const removeRole = (idx) => setRoles((prev) => prev.filter((_, i) => i !== idx));
@@ -2694,6 +3085,7 @@ function EventFormModal({ initial, onSave, onClose }) {
       location: location.trim() || null,
       organizer: organizer.trim() || null,
       roles: cleanRoles,
+      category_id: categoryId || null,
       media_url: mediaUrl.trim() || null,
       media_type: mediaUrl.trim() ? mediaType : null,
       media_aspect_ratio: mediaAspectRatio,
@@ -2718,6 +3110,27 @@ function EventFormModal({ initial, onSave, onClose }) {
       <div style={{ marginBottom: 12 }}>
         <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Título</div>
         <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej: Taller de fotografía para principiantes" style={{ ...inputStyle, width: "100%" }} />
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Categoría (para los filtros del Home)</div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <SelectBox
+            value={categoryId}
+            onChange={setCategoryId}
+            placeholder="Sin categoría"
+            options={[{ value: "", label: "Sin categoría" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
+          />
+          {!creatingCategory ? (
+            <button onClick={() => setCreatingCategory(true)} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}><Plus size={13} /> Nueva categoría</button>
+          ) : (
+            <>
+              <input value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} placeholder="Ej: Talleres" style={{ ...inputStyle, flex: "1 1 160px" }} onKeyDown={(e) => e.key === "Enter" && handleCreateCategory()} />
+              <button onClick={handleCreateCategory} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}><Check size={13} /> Crear</button>
+              <button onClick={() => { setCreatingCategory(false); setNewCategoryName(""); }} style={iconButtonStyle}><X size={15} /></button>
+            </>
+          )}
+        </div>
       </div>
 
       <div style={{ marginBottom: 12 }}>
@@ -2877,6 +3290,43 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
   const [addingInvitees, setAddingInvitees] = useState(false);
   const [sendingInvites, setSendingInvites] = useState(false);
   const [sendingReport, setSendingReport] = useState(false);
+
+  // Página de inicio (Fase D): texto institucional + suscriptores del boletín
+  const [homeSettings, setHomeSettings] = useState({ institutional_title: "", institutional_description: "", institutional_image_url: "" });
+  const [savingHomeSettings, setSavingHomeSettings] = useState(false);
+  const [subscribers, setSubscribers] = useState([]);
+  const [showSubscribers, setShowSubscribers] = useState(false);
+
+  useEffect(() => {
+    supabase
+      .from("admin_settings")
+      .select("institutional_title, institutional_description, institutional_image_url")
+      .eq("id", 1)
+      .single()
+      .then(({ data }) => {
+        if (data) setHomeSettings({ institutional_title: data.institutional_title || "", institutional_description: data.institutional_description || "", institutional_image_url: data.institutional_image_url || "" });
+      });
+    supabase
+      .from("newsletter_subscribers")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .then(({ data }) => setSubscribers(data || []));
+  }, []);
+
+  const saveHomeSettings = async () => {
+    setSavingHomeSettings(true);
+    const { error } = await supabase.from("admin_settings").upsert({ id: 1, ...homeSettings });
+    setSavingHomeSettings(false);
+    showToast(error ? "No se pudo guardar." : "Página de inicio actualizada.", error ? "error" : "success");
+  };
+
+  const exportSubscribers = () => {
+    downloadCSVFile(
+      "suscriptores_novedades.csv",
+      ["correo", "fecha_suscripcion"],
+      subscribers.map((s) => [s.email, new Date(s.created_at).toLocaleString("es-CO")])
+    );
+  };
   const fileInputRef = useRef(null);
 
   const loadEvents = useCallback(async () => {
@@ -2942,6 +3392,31 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
       return;
     }
     setEvents((prev) => prev.map((e) => (e.id === event.id ? { ...e, status } : e)));
+  };
+
+  const toggleFeatured = async (event) => {
+    const { error } = await supabase.from("events").update({ is_featured: !event.is_featured }).eq("id", event.id);
+    if (error) {
+      showToast("No se pudo actualizar.", "error");
+      return;
+    }
+    setEvents((prev) => prev.map((e) => (e.id === event.id ? { ...e, is_featured: !event.is_featured } : e)));
+  };
+
+  // Solo un evento puede ser el banner a la vez: al marcar uno nuevo, se
+  // desmarca automáticamente el anterior.
+  const setAsBanner = async (event) => {
+    const makingBanner = !event.is_banner;
+    if (makingBanner) {
+      await supabase.from("events").update({ is_banner: false }).eq("is_banner", true);
+    }
+    const { error } = await supabase.from("events").update({ is_banner: makingBanner }).eq("id", event.id);
+    if (error) {
+      showToast("No se pudo actualizar el banner.", "error");
+      return;
+    }
+    setEvents((prev) => prev.map((e) => ({ ...e, is_banner: e.id === event.id ? makingBanner : false })));
+    showToast(makingBanner ? "Este evento ahora es el banner principal." : "Banner quitado.");
   };
 
   const deleteEvent = async (event) => {
@@ -3173,6 +3648,41 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
         <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 0" }}>Cursos, talleres o charlas con fecha y hora fija. Cambia el estado para controlar si se muestran y si aceptan inscripciones.</p>
       </Card>
 
+      {!isViewer && (
+        <Card>
+          <FieldLabel>Página de inicio</FieldLabel>
+          <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 12px" }}>
+            Marca el ⭐ de un evento para destacarlo, y el ✨ para usarlo como banner principal (solo uno a la vez) — ambos botones están en cada fila de la lista de abajo. Aquí solo se edita el texto institucional y se ve quién se suscribió a novedades.
+          </p>
+          <div style={{ display: "grid", gap: 10 }}>
+            <input value={homeSettings.institutional_title} onChange={(e) => setHomeSettings((p) => ({ ...p, institutional_title: e.target.value }))} placeholder="Título institucional (ej: Sobre Agéndate)" style={{ ...inputStyle, width: "100%" }} />
+            <textarea value={homeSettings.institutional_description} onChange={(e) => setHomeSettings((p) => ({ ...p, institutional_description: e.target.value }))} placeholder="Descripción institucional" rows={3} style={{ ...inputStyle, width: "100%", resize: "vertical", fontFamily: "Inter, sans-serif" }} />
+            <input value={homeSettings.institutional_image_url} onChange={(e) => setHomeSettings((p) => ({ ...p, institutional_image_url: e.target.value }))} placeholder="URL de imagen institucional (opcional)" style={{ ...inputStyle, width: "100%" }} />
+            <div>
+              <button onClick={saveHomeSettings} disabled={savingHomeSettings} style={{ ...primaryButtonStyle, opacity: savingHomeSettings ? 0.6 : 1 }}>{savingHomeSettings ? "Guardando…" : "Guardar"}</button>
+            </div>
+          </div>
+
+          <div style={{ borderTop: `1px solid ${COLORS.glassBorder}`, margin: "16px 0" }} />
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+            <span style={{ fontSize: 13, color: COLORS.inkSoft }}>{subscribers.length} suscriptor(es) a novedades</span>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button onClick={() => setShowSubscribers((s) => !s)} style={ghostButtonStyle}>{showSubscribers ? "Ocultar" : "Ver lista"}</button>
+              {subscribers.length > 0 && <button onClick={exportSubscribers} style={ghostButtonStyle}><Download size={15} /> Exportar CSV</button>}
+            </div>
+          </div>
+          {showSubscribers && (
+            <div style={{ display: "grid", gap: 5, marginTop: 10, maxHeight: 200, overflowY: "auto" }}>
+              {subscribers.map((s) => (
+                <div key={s.id} style={{ fontSize: 13, padding: "6px 10px", borderRadius: 8, background: "rgba(255,255,255,0.35)" }}>{s.email}</div>
+              ))}
+              {subscribers.length === 0 && <span style={{ fontSize: 12.5, color: COLORS.slate }}>Sin suscriptores todavía.</span>}
+            </div>
+          )}
+        </Card>
+      )}
+
       {loading ? (
         <Card><p style={{ color: COLORS.slate, fontSize: 14 }}>Cargando…</p></Card>
       ) : events.length === 0 ? (
@@ -3192,6 +3702,24 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
                   <div onClick={(e) => e.stopPropagation()}>
                     <SelectBox value={event.status} onChange={(v) => changeStatus(event, v)} options={[{ value: "draft", label: "Borrador" }, { value: "open", label: "Abierto" }, { value: "closed", label: "Cerrado" }]} />
                   </div>
+                )}
+                {!isViewer && (
+                  <>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); toggleFeatured(event); }}
+                      style={{ ...iconButtonStyle, color: event.is_featured ? COLORS.ochre : COLORS.inkSoft, opacity: event.is_featured ? 1 : 0.5 }}
+                      title={event.is_featured ? "Quitar de destacados" : "Marcar como destacado en el Home"}
+                    >
+                      <Star size={15} fill={event.is_featured ? COLORS.ochre : "none"} />
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setAsBanner(event); }}
+                      style={{ ...iconButtonStyle, color: event.is_banner ? COLORS.moss : COLORS.inkSoft, opacity: event.is_banner ? 1 : 0.5 }}
+                      title={event.is_banner ? "Quitar de banner principal" : "Usar como banner principal del Home"}
+                    >
+                      <Sparkles size={15} />
+                    </button>
+                  </>
                 )}
                 <button onClick={(e) => { e.stopPropagation(); copyEventLink(event.id); }} style={iconButtonStyle} title="Copiar enlace directo a este evento"><Copy size={15} /></button>
                 {!isViewer && (
