@@ -1,7 +1,7 @@
 import {useState,useEffect,useRef} from "react";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
-import {ArrowUpRight,Download,MessageCircle,BookOpen,CalendarDays,FolderOpen,Layers,ChevronRight} from "lucide-react";
+import {ArrowUpRight,Download,MessageCircle,BookOpen,Instagram,FolderOpen,Layers,ChevronRight} from "lucide-react";
 import {supabase as db} from "./lib/supabaseClient";
 import "./studio.css";
 
@@ -72,11 +72,11 @@ export function BrandHome({children}){
  return <>
  <div className="studio">
   <section className="hero">
-   <div><small>PROYECTOS · APRENDIZAJE · COMUNIDAD</small>
-   <h1>{profile?.title||"Gestiona con Cristian"}</h1>
-   <p>{profile?.summary||"Aquí comparto lo que estoy construyendo, recursos para tus proyectos y espacios para aprender juntos."}</p>
+   <div className="intro"><a className="instagram" href="https://www.instagram.com/gestionaconcristian/" target="_blank" rel="noopener noreferrer"><Instagram size={17}/> @gestionaconcristian</a>
+   <h1>{profile?.title||<>Gestiona<br/>con <em>Cristian</em></>}</h1>
+   <p>{profile?.summary||"Conoce mis proyectos, descarga recursos y participa en encuentros para aprender en comunidad."}</p>
    <div className="actions"><a className="pill" href="?view=events">Ver eventos <ArrowUpRight size={17}/></a><a href="?view=form">Coordinar reunión →</a></div></div>
-   {url(profile?.cover)?<Picture item={profile}/>:<div className="monogram" aria-hidden="true">Gc<span>.</span></div>}
+   <img className="portrait" src={url(profile?.cover)||"/cristian.png"} alt="Cristian, creador de Gestiona con Cristian" width="1080" height="1350" fetchPriority="high"/>
   </section>
   <div className="paths">{[[Layers,"projects","Proyectos"],[BookOpen,"blog","Blog"],[FolderOpen,"resources","Recursos"],[MessageCircle,"community","Comunidad"]].map(([Icon,key,title])=><a href={"?view="+key} key={key}><Icon/>{title}<ChevronRight size={16}/></a>)}</div>
   {error && <p>{error}</p>}

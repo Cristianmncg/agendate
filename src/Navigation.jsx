@@ -65,7 +65,7 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
   );
   return <header className="workspace">
     <div className="topline">
-      <button className="brand" onClick={()=>navigate("home")}><CalendarCheck size={25}/>Gestiona con Cristian</button>
+      <button className="brand" onClick={()=>navigate("home")}><span className="brand-icon">Gc</span>Gestiona con Cristian</button>
       <nav aria-label="Sitio público">
         {link("home","Inicio",Home,view==="home")}
         {link("form","Agenda",CalendarDays,view==="form")}
