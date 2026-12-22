@@ -952,3 +952,57 @@ grant select, delete on table newsletter_subscribers to authenticated;
 -- "responses"); la suscripción pasa por la Edge Function
 -- "subscribe-newsletter" (con captcha opcional), usando permisos de
 -- servidor, para evitar spam.
+
+-- =========================================================
+-- FASE D — Corrección: notify_email ya no es obligatoria
+--
+-- admin_settings ahora también guarda el texto institucional del Home.
+-- Como es una sola fila con varias secciones (correo de reportes + texto
+-- institucional), guardar solo una de las dos partes no debe fallar por
+-- falta de la otra. Se quita la restricción NOT NULL de notify_email.
+-- (El código ya revisa "if notifyEmail existe" antes de mandar reportes,
+-- así que un valor vacío simplemente significa "todavía no configurado".)
+-- =========================================================
+alter table admin_settings alter column notify_email drop not null;
+
+-- Asegura que la fila base (id=1) exista, sin importar el estado previo.
+insert into admin_settings (id) values (1)
+on conflict (id) do nothing;
+
+-- =========================================================
+-- FASE E — #1: Recordatorio automático 24h antes, para EVENTOS
+-- =========================================================
+alter table events add column if not exists attendee_reminder_sent boolean not null default false;
+
+do $$
+begin
+  if not exists (select 1 from cron.job where jobname = 'agendate-recordatorio-eventos-24h') then
+    perform cron.schedule(
+      'agendate-recordatorio-eventos-24h',
+      '0 * * * *',
+      $cron$
+      select net.http_post(
+        url := 'https://<PROJECT_REF>.supabase.co/functions/v1/remind-event-attendees',
+        headers := '{"Content-Type": "application/json", "Authorization": "Bearer <SERVICE_ROLE_KEY>"}'::jsonb,
+        body := '{}'::jsonb
+      );
+      $cron$
+    );
+  end if;
+end $$;
+
+-- =========================================================
+-- FASE E — #7: Analítica simple (vistas vs. inscritos)
+-- =========================================================
+alter table events add column if not exists view_count int not null default 0;
+
+create or replace function increment_event_view(p_event_id uuid)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update events set view_count = view_count + 1 where id = p_event_id;
+$$;
+
+grant execute on function increment_event_view(uuid) to anon, authenticated;

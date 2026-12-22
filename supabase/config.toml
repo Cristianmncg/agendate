@@ -1,0 +1,37 @@
+project_id = "agendate"
+
+[functions.close-topic-email]
+verify_jwt = true
+
+[functions.lookup-response]
+verify_jwt = false
+
+[functions.manage-admin-role]
+verify_jwt = true
+
+[functions.register-event]
+verify_jwt = false
+
+[functions.remind-event-attendees]
+verify_jwt = false
+
+[functions.send-event-invites]
+verify_jwt = true
+
+[functions.send-event-reminder]
+verify_jwt = false
+
+[functions.send-event-report]
+verify_jwt = true
+
+[functions.send-reminders]
+verify_jwt = true
+
+[functions.submit-response]
+verify_jwt = false
+
+[functions.subscribe-newsletter]
+verify_jwt = false
+
+[functions.verify-ticket]
+verify_jwt = true

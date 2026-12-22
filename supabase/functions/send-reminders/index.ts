@@ -6,6 +6,9 @@
 // Despliegue: Dashboard > Edge Functions > Deploy a new
 // function > Via Editor, nombre exacto: send-reminders
 // Requiere autenticación de admin (se llama solo desde el panel).
+//
+// Sin cambios funcionales en esta actualización; se incluye
+// para mantener sincronizadas las 3 Edge Functions del proyecto.
 // =========================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";

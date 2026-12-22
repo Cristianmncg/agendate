@@ -1,15 +1,18 @@
 // =========================================================
 // Edge Function: verify-ticket
-// NUEVA (Fase A) — valida un token de boleto (el que va codificado en el
-// QR) verificando su firma HMAC, y confirma que corresponda a una
-// inscripción real. Pensada para usarse desde una futura pantalla de
-// check-in (escanear el QR en la entrada del evento).
+// Valida un token de boleto (el que va codificado en el QR) verificando
+// su firma HMAC, y confirma que corresponda a una inscripción real.
 //
-// Por ahora requiere sesión de administrador (Authorization: Bearer
-// <access_token>), ya que todavía no existe una app de escaneo separada.
+// Si el boleto es válido y es la PRIMERA vez que se escanea, esta misma
+// llamada marca el ingreso (checked_in_at) — no hace falta una segunda
+// petición para "confirmar". El UPDATE se hace con una condición atómica
+// (WHERE checked_in_at IS NULL) para que dos escaneos casi simultáneos
+// del mismo boleto nunca lo marquen dos veces por error.
+//
+// Requiere sesión de administrador (Authorization: Bearer <access_token>).
 //
 // Body esperado: { token: string }
-// Respuesta: { valid: boolean, reason?: string, registration?: {...} }
+// Respuesta: { valid: boolean, reason?: string, alreadyCheckedIn?: boolean, checkedInAt?: string, registration?: {...} }
 // =========================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -28,8 +31,6 @@ async function signPayload(payload: string, secret: string): Promise<string> {
   return Array.from(new Uint8Array(sigBuffer)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// Comparación en tiempo aproximadamente constante (evita afinar ataques de
-// tiempo sobre la firma, aunque el riesgo real aquí es bajo).
 function safeEqual(a: string, b: string) {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -56,7 +57,7 @@ Deno.serve(async (req) => {
     const ticketToken: string = body.token || "";
     const parts = ticketToken.split("|");
     if (parts.length !== 4) {
-      return new Response(JSON.stringify({ valid: false, reason: "Formato de boleto inválido." }), { headers: { ...corsHeaders(), "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ valid: false, reason: "Formato de boleto inválido (¿es un QR de Agéndate?)." }), { headers: { ...corsHeaders(), "Content-Type": "application/json" } });
     }
     const [registrationId, eventId, code, signature] = parts;
 
@@ -72,7 +73,7 @@ Deno.serve(async (req) => {
 
     const { data: registration, error: regErr } = await supabase
       .from("event_registrations")
-      .select("*, events(title, event_date, start_hour)")
+      .select("*, events(title, event_date, start_hour, location)")
       .eq("id", registrationId)
       .eq("event_id", eventId)
       .single();
@@ -88,7 +89,25 @@ Deno.serve(async (req) => {
       );
     }
 
-    return new Response(JSON.stringify({ valid: true, alreadyCheckedIn: false, registration }), {
+    const nowIso = new Date().toISOString();
+    const { data: updated, error: updateErr } = await supabase
+      .from("event_registrations")
+      .update({ checked_in_at: nowIso })
+      .eq("id", registrationId)
+      .is("checked_in_at", null)
+      .select("*, events(title, event_date, start_hour, location)")
+      .maybeSingle();
+
+    if (updateErr) throw updateErr;
+
+    if (!updated) {
+      return new Response(
+        JSON.stringify({ valid: true, alreadyCheckedIn: true, checkedInAt: nowIso, registration }),
+        { headers: { ...corsHeaders(), "Content-Type": "application/json" } }
+      );
+    }
+
+    return new Response(JSON.stringify({ valid: true, alreadyCheckedIn: false, checkedInAt: nowIso, registration: updated }), {
       headers: { ...corsHeaders(), "Content-Type": "application/json" },
     });
   } catch (err) {

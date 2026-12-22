@@ -33,6 +33,8 @@ import {
   Wand2,
   Facebook,
   Home,
+  QrCode,
+  TrendingUp,
   Instagram,
   Youtube,
   Twitter,
@@ -42,6 +44,7 @@ import {
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
+import jsQR from "jsqr";
 import { supabase, FUNCTIONS_URL, SUPABASE_ANON_KEY } from "./lib/supabaseClient";
 
 /* ---------------------------------------------------------------
@@ -1513,6 +1516,17 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFocused]);
+
+  // Analítica simple: cuenta esta como una "vista" del evento, una sola
+  // vez por sesión de navegador (para no inflar el contador si la persona
+  // solo se queda mirando la página).
+  useEffect(() => {
+    const key = `agendate_viewed_event_${event.id}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+    supabase.rpc("increment_event_view", { p_event_id: event.id }).then(() => {}, () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [event.id]);
 
   // Antes de mostrar el formulario, se vuelve a consultar el cupo real de
   // ESTE evento (no el que se cargó cuando entraste a la página) — así, si
@@ -3274,6 +3288,171 @@ function EventFormModal({ initial, onSave, onClose }) {
   );
 }
 
+/* =========================================================================
+   CHECK-IN — escanear el QR en la entrada
+========================================================================= */
+
+function CheckInView({ onBack, session, showToast }) {
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const streamRef = useRef(null);
+  const rafRef = useRef(null);
+  const busyRef = useRef(false);
+  const lastTokenRef = useRef(null);
+
+  const [cameraError, setCameraError] = useState(null);
+  const [result, setResult] = useState(null);
+  const [checking, setChecking] = useState(false);
+  const [scanCount, setScanCount] = useState(0);
+
+  const stopCamera = useCallback(() => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+  }, []);
+
+  const verifyToken = useCallback(
+    async (tokenText) => {
+      busyRef.current = true;
+      setChecking(true);
+      try {
+        const res = await fetch(`${FUNCTIONS_URL}/verify-ticket`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
+          body: JSON.stringify({ token: tokenText }),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "No se pudo verificar el boleto.");
+        setResult(json);
+        setScanCount((c) => c + 1);
+      } catch (e) {
+        setResult({ valid: false, reason: e.message || "No se pudo verificar el boleto." });
+      } finally {
+        setChecking(false);
+      }
+    },
+    [session]
+  );
+
+  const scanLoop = useCallback(() => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas || video.readyState !== video.HAVE_ENOUGH_DATA) {
+      rafRef.current = requestAnimationFrame(scanLoop);
+      return;
+    }
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = jsQR(imageData.data, imageData.width, imageData.height);
+
+    if (code && code.data && !busyRef.current && code.data !== lastTokenRef.current) {
+      lastTokenRef.current = code.data;
+      verifyToken(code.data);
+      window.setTimeout(() => {
+        lastTokenRef.current = null;
+      }, 4000);
+    }
+    rafRef.current = requestAnimationFrame(scanLoop);
+  }, [verifyToken]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+        rafRef.current = requestAnimationFrame(scanLoop);
+      } catch (e) {
+        setCameraError("No se pudo acceder a la cámara. Revisa los permisos del navegador, o que estés en una conexión https/localhost.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+      stopCamera();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const resetScan = () => {
+    setResult(null);
+    busyRef.current = false;
+  };
+
+  const reg = result?.registration;
+  const eventInfo = reg?.events;
+
+  return (
+    <div style={{ display: "grid", gap: 16 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <button onClick={onBack} style={iconButtonStyle}><ArrowLeft size={18} /></button>
+        <FieldLabel noMargin>Check-in — escanear boletos</FieldLabel>
+      </div>
+
+      <Card>
+        <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "0 0 12px" }}>
+          Apunta la cámara al código QR del boleto. Funciona con el de cualquier evento — no hace falta elegir uno primero. {scanCount > 0 && `· ${scanCount} escaneado(s) en esta sesión.`}
+        </p>
+
+        {cameraError ? (
+          <p style={{ color: COLORS.alert, fontSize: 13.5 }}>{cameraError}</p>
+        ) : (
+          <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", background: "#000", maxWidth: 480, margin: "0 auto" }}>
+            <video ref={videoRef} muted playsInline style={{ width: "100%", display: "block" }} />
+            <canvas ref={canvasRef} style={{ display: "none" }} />
+            {checking && (
+              <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: 13 }}>
+                Verificando…
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
+
+      {result && (
+        <Card>
+          {!result.valid ? (
+            <div style={{ textAlign: "center" }}>
+              <AlertCircle size={32} color={COLORS.alert} style={{ margin: "0 auto 8px" }} />
+              <div style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 18, color: COLORS.alert }}>Boleto inválido</div>
+              <p style={{ fontSize: 13.5, color: COLORS.inkSoft, marginTop: 6 }}>{result.reason}</p>
+            </div>
+          ) : result.alreadyCheckedIn ? (
+            <div style={{ textAlign: "center" }}>
+              <AlertCircle size={32} color={COLORS.ochre} style={{ margin: "0 auto 8px" }} />
+              <div style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 18, color: COLORS.ochre }}>Ya había ingresado</div>
+              {reg && <p style={{ fontSize: 14, marginTop: 6 }}><strong>{reg.name}</strong> — {eventInfo?.title}</p>}
+              <p style={{ fontSize: 12.5, color: COLORS.slate, marginTop: 4 }}>Ingreso registrado: {new Date(result.checkedInAt).toLocaleString("es-CO")}</p>
+            </div>
+          ) : (
+            <div style={{ textAlign: "center" }}>
+              <Check size={32} color={COLORS.moss} style={{ margin: "0 auto 8px" }} />
+              <div style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 18, color: COLORS.moss }}>Ingreso confirmado</div>
+              {reg && <p style={{ fontSize: 14, marginTop: 6 }}><strong>{reg.name}</strong> — {eventInfo?.title}</p>}
+              {reg?.code && <p style={{ fontSize: 12.5, color: COLORS.slate, fontFamily: "IBM Plex Mono, monospace", marginTop: 4 }}>Código: {reg.code}</p>}
+            </div>
+          )}
+          <div style={{ textAlign: "center", marginTop: 14 }}>
+            <button onClick={resetScan} style={primaryButtonStyle}>Escanear siguiente</button>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
+
 function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -3317,7 +3496,12 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
     setSavingHomeSettings(true);
     const { error } = await supabase.from("admin_settings").upsert({ id: 1, ...homeSettings });
     setSavingHomeSettings(false);
-    showToast(error ? "No se pudo guardar." : "Página de inicio actualizada.", error ? "error" : "success");
+    if (error) {
+      console.error("Error guardando página de inicio:", error);
+      showToast(`No se pudo guardar: ${error.message || "revisa la consola para más detalle."}`, "error");
+    } else {
+      showToast("Página de inicio actualizada.");
+    }
   };
 
   const exportSubscribers = () => {
@@ -3329,6 +3513,18 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
   };
   const fileInputRef = useRef(null);
 
+  // Analítica simple: cuántas inscripciones tiene cada evento, para poder
+  // comparar contra sus vistas (events.view_count).
+  const [registrationCounts, setRegistrationCounts] = useState({});
+  const [showAnalytics, setShowAnalytics] = useState(false);
+
+  const loadRegistrationCounts = useCallback(async () => {
+    const { data } = await supabase.from("event_registrations").select("event_id");
+    const counts = {};
+    (data || []).forEach((r) => (counts[r.event_id] = (counts[r.event_id] || 0) + 1));
+    setRegistrationCounts(counts);
+  }, []);
+
   const loadEvents = useCallback(async () => {
     setLoading(true);
     const { data } = await supabase.from("events").select("*").order("event_date", { ascending: true }).order("start_hour", { ascending: true });
@@ -3338,7 +3534,8 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
 
   useEffect(() => {
     loadEvents();
-  }, [loadEvents]);
+    loadRegistrationCounts();
+  }, [loadEvents, loadRegistrationCounts]);
 
   const loadRegistrations = useCallback(async (eventId) => {
     if (!eventId) {
@@ -3646,6 +3843,46 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
           )}
         </div>
         <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 0" }}>Cursos, talleres o charlas con fecha y hora fija. Cambia el estado para controlar si se muestran y si aceptan inscripciones.</p>
+      </Card>
+
+      <Card>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+          <FieldLabel noMargin>Analítica</FieldLabel>
+          <button onClick={() => setShowAnalytics((s) => !s)} style={ghostButtonStyle}>
+            <TrendingUp size={15} /> {showAnalytics ? "Ocultar" : "Ver vistas vs. inscritos"}
+          </button>
+        </div>
+        {showAnalytics && (
+          <div style={{ overflowX: "auto", marginTop: 12, borderRadius: 14, border: "1px solid rgba(255,255,255,0.5)" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+              <thead>
+                <tr>
+                  {["Evento", "Vistas", "Inscritos", "Conversión"].map((h) => (
+                    <th key={h} style={{ textAlign: "left", padding: "8px 10px", borderBottom: "1px solid rgba(255,255,255,0.6)", color: COLORS.inkSoft, background: "rgba(255,255,255,0.3)" }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((e) => {
+                  const views = e.view_count || 0;
+                  const regs = registrationCounts[e.id] || 0;
+                  const conversion = views > 0 ? Math.round((regs / views) * 100) : null;
+                  return (
+                    <tr key={e.id}>
+                      <td style={{ padding: "7px 10px", borderBottom: "1px solid rgba(255,255,255,0.4)" }}>{e.title}</td>
+                      <td style={{ padding: "7px 10px", borderBottom: "1px solid rgba(255,255,255,0.4)", fontFamily: "IBM Plex Mono, monospace" }}>{views}</td>
+                      <td style={{ padding: "7px 10px", borderBottom: "1px solid rgba(255,255,255,0.4)", fontFamily: "IBM Plex Mono, monospace" }}>{regs}</td>
+                      <td style={{ padding: "7px 10px", borderBottom: "1px solid rgba(255,255,255,0.4)", fontFamily: "IBM Plex Mono, monospace" }}>{conversion === null ? "—" : `${conversion}%`}</td>
+                    </tr>
+                  );
+                })}
+                {events.length === 0 && (
+                  <tr><td colSpan={4} style={{ padding: 14, color: COLORS.slate }}>Sin eventos todavía.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
 
       {!isViewer && (
@@ -4425,6 +4662,10 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     return <EventsAdminPanel onBack={() => setSubView("topic")} isViewer={isViewer} session={session} showToast={showToast} />;
   }
 
+  if (subView === "checkin") {
+    return <CheckInView onBack={() => setSubView("topic")} session={session} showToast={showToast} />;
+  }
+
   if (!loadingTopics && topics.length === 0) {
     return (
       <>
@@ -4531,6 +4772,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
         <ToolbarDivider label="Otras secciones" />
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <button onClick={() => setSubView("events")} style={sectionNavButtonStyle}><Calendar size={15} /> Gestionar eventos</button>
+          <button onClick={() => setSubView("checkin")} style={sectionNavButtonStyle}><QrCode size={15} /> Check-in</button>
           <button onClick={() => setSubView("admins")} style={sectionNavButtonStyle}><ShieldCheck size={15} /> Administradores</button>
           <button onClick={() => setSubView("history")} style={sectionNavButtonStyle}><ClipboardList size={15} /> Historial completo</button>
         </div>
