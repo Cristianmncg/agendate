@@ -34,6 +34,11 @@ Deno.serve(async (req) => {
     const resendKey = Deno.env.get("RESEND_API_KEY");
     const fromAddress = Deno.env.get("NOTIFY_FROM") || "Agendate <onboarding@resend.dev>";
     const supabase = createClient(supabaseUrl!, serviceKey!);
+    const { data: identity } = await supabase.auth.getUser((req.headers.get("Authorization") || "").replace(/^Bearer /i, ""));
+    const { data: access } = identity?.user ? await supabase.from("admin_roles").select("role").eq("user_id",identity.user.id).maybeSingle() : {data:null};
+    if (!access || !["owner","agenda"].includes(access.role)) {
+      return new Response(JSON.stringify({error:"No tienes permiso para esta acción."}),{status:403,headers:corsHeaders()});
+    }
 
     const { data: topic } = await supabase.from("topics").select("name").eq("id", topic_id).single();
     const { data: invitees } = await supabase.from("invitees").select("name, email").eq("topic_id", topic_id);

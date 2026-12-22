@@ -1,0 +1,34 @@
+.workspace{margin-bottom:24px;color:#1e2a44}
+.workspace *{box-sizing:border-box}
+.workspace :is(.topline,.account,nav,button,a,.switcher,.welcome){display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.workspace :is(a,button){font:600 14px Inter,sans-serif;color:inherit;cursor:pointer;text-decoration:none;border:0;background:none;border-radius:12px;padding:12px;transition:background .15s}
+.workspace :is(a,button):hover{background:#ffffffb0}
+.workspace :is(a,button):focus-visible{outline:3px solid #da9b42}
+.workspace .topline,.workspace .switcher{justify-content:space-between}
+.workspace .brand{font:700 31px Fraunces,serif;padding:0;letter-spacing:-1px}
+.workspace .brand svg{color:#28755e}
+.workspace .topline nav,.workspace .control{border:1px solid #ffffffdc;background:#ffffff82;border-radius:17px;padding:4px}
+.workspace [aria-current]{background:white;color:#21614e;box-shadow:0 2px 8px #142e4010}
+.workspace .account a{border:1px solid #24395335}
+.workspace .welcome,.workspace .switcher{margin-top:24px;padding:24px;border-radius:22px;background:linear-gradient(115deg,#172c43,#20584f);color:white;gap:16px}
+.workspace .welcome>div{flex:1 1 275px}
+.workspace h1{font:600 clamp(24px,2.35vw,34px) Fraunces,serif;margin:7px 0 0}
+.workspace small{font:500 12px Inter,sans-serif;display:block;color:#d3eee3}
+.workspace .welcome>div small{letter-spacing:2px;font-size:10px}
+.workspace .welcome a{background:#ffffff12;border:1px solid #ffffff36;flex:1 1 250px;gap:12px;padding:18px;flex-wrap:nowrap}
+.workspace .welcome a:hover,.workspace .switcher a:hover{background:#ffffff26}
+.workspace .welcome a small{margin-top:5px}
+.workspace .welcome a svg:last-child{margin-left:auto}
+.workspace .control{margin-top:22px}
+.workspace .switcher{margin:0 0 4px;border-radius:13px;padding:10px 16px}
+.workspace .switcher [aria-current],.workspace .switcher [aria-current]:hover{background:#e2f4eb;color:#124f40}
+@media(max-width:760px){
+.workspace .brand{font-size:24px}
+.workspace .topline nav{order:3;width:100%;margin-top:10px;justify-content:space-around}
+.workspace :is(a,button){font-size:13px;padding:10px 7px}
+.workspace .welcome{padding:18px;gap:10px}
+.workspace .welcome a{padding:13px}
+.workspace .switcher{gap:5px;padding:9px}
+.workspace .control nav{gap:3px}
+.workspace .account{gap:0}
+}

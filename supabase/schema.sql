@@ -532,10 +532,7 @@ create policy "public puede leer asuntos abiertos"
 --   'owner'  -> puede crear/cerrar/borrar asuntos, gestionar invitados,
 --               cambiar configuración y administrar otros admins.
 --   'viewer' -> solo puede ver el panel y el historial, sin modificar nada.
--- Un usuario SIN fila en admin_roles se trata como 'owner' por defecto
--- (para no romper el acceso del admin que ya tenías antes de esta
--- actualización).
--- =========================================================
+-- Sin asignación explícita no hay acceso administrativo.
 create table if not exists admin_roles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   role text not null check (role in ('owner', 'viewer')),
@@ -557,17 +554,13 @@ create policy "admin puede leer roles"
 
 grant select on table admin_roles to authenticated;
 
--- Función auxiliar: ¿el usuario actual es 'owner'? (sin fila = owner)
 create or replace function is_admin_owner()
 returns boolean
 language sql
 security definer
 set search_path = public
 as $$
-  select coalesce(
-    (select role from admin_roles where user_id = auth.uid()) = 'owner',
-    true
-  );
+  select coalesce((select role from admin_roles where user_id=auth.uid())='owner',false);
 $$;
 
 -- A partir de aquí, las acciones de ESCRITURA en las tablas de admin
@@ -1000,3 +993,5 @@ as $$
 $$;
 
 grant execute on function increment_event_view(uuid) to anon, authenticated;
+
+-- Para completar la instalación ejecuta teams.sql y asigna el primer owner en admin_roles.

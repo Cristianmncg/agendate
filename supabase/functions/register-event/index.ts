@@ -161,6 +161,7 @@ Deno.serve(async (req) => {
     // --- Correo con diseño de boleto ---
     const resendKey = Deno.env.get("RESEND_API_KEY");
     const fromAddress = Deno.env.get("NOTIFY_FROM") || "Agendate <onboarding@resend.dev>";
+    let emailAccepted = false;
     if (resendKey) {
       try {
         const dateLabel = new Date(`${event.event_date}T00:00:00`).toLocaleDateString("es-CO", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
@@ -239,11 +240,13 @@ Deno.serve(async (req) => {
           emailPayload.attachments = [{ content: qrBase64, filename: "qr-boleto.png", content_id: "qr-code" }];
         }
 
-        await fetch("https://api.resend.com/emails", {
+        const delivery = await fetch("https://api.resend.com/emails", {
           method: "POST",
           headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
           body: JSON.stringify(emailPayload),
         });
+        emailAccepted = delivery.ok;
+        if (!delivery.ok) console.error("Resend",delivery.status);
       } catch (e) {
         console.error("No se pudo enviar el boleto:", e);
       }
@@ -269,6 +272,7 @@ Deno.serve(async (req) => {
           duration_hours: event.duration_hours,
           base_country: event.base_country,
         },
+        emailAccepted,
         ticketToken,
         qrDataUrl,
       }),

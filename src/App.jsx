@@ -1,3 +1,4 @@
+import {Navigation,resolvePanel,teamRoles,useNavigation} from "./Navigation";
 import { useState, useEffect, useCallback, useMemo, useRef, Fragment } from "react";
 import {
   PenLine,
@@ -534,10 +535,9 @@ export default function App() {
   // Enlace directo a un evento específico: si la URL trae
   // ?view=events&event=ID, se abre directo en la pestaña Eventos (agenda
   // completa) con ese evento ya resaltado. Si no, la app abre en el Home.
-  const [focusEventId, setFocusEventId] = useState(() => new URLSearchParams(window.location.search).get("event"));
-  const initialView = new URLSearchParams(window.location.search).get("view") === "events" || focusEventId ? "events" : "home";
+  const [route, navigate] = useNavigation();
+  const {view, focusEventId} = route;
 
-  const [view, setView] = useState(initialView);
   const [session, setSession] = useState(undefined);
   const [topics, setTopics] = useState([]);
   const [loadingTopics, setLoadingTopics] = useState(true);
@@ -557,23 +557,21 @@ export default function App() {
 
   const isAdmin = !!session;
 
-  // Rol del administrador actual (Fase 5, #5): 'owner' (todos los permisos)
-  // o 'viewer' (solo lectura). Sin fila en admin_roles = 'owner' por
-  // defecto, para no romper el acceso de quien ya usaba Agéndate antes.
-  const [adminRole, setAdminRole] = useState("owner");
+  const [access, setAccess] = useState(null);
+  const uid = session?.user.id;
   useEffect(() => {
-    if (!session) {
-      setAdminRole("owner");
-      return;
-    }
-    supabase
-      .from("admin_roles")
-      .select("role")
-      .eq("user_id", session.user.id)
-      .maybeSingle()
-      .then(({ data }) => setAdminRole(data?.role || "owner"));
-  }, [session]);
-  const isViewer = isAdmin && adminRole === "viewer";
+    setAccess(null);
+    if (!uid) return;
+    let active = true;
+    supabase.rpc("workspace_role").then(({data,error}) => {
+      if (active) setAccess({uid, role:error ? "error" : data});
+    });
+    return () => {active=false};
+  }, [uid, session?.access_token]);
+  const adminRole = access?.uid === uid ? access?.role : null;
+  const isViewer = adminRole?.endsWith("viewer");
+  const panel = resolvePanel(view,adminRole);
+  const adminProps = {session, isViewer, showToast};
 
   const loadTopics = useCallback(async () => {
     setLoadingTopics(true);
@@ -736,7 +734,7 @@ export default function App() {
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
-    setView("form");
+    navigate("home");
   };
 
   if (resultId) {
@@ -760,41 +758,27 @@ export default function App() {
       <GlassBackground />
 
       <div style={{ maxWidth: 1180, margin: "0 auto", padding: "28px 20px 60px", position: "relative", zIndex: 1 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16, marginBottom: 26 }}>
-          <div onClick={() => setView("home")} style={{ cursor: "pointer" }}>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
-              <h1 style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 34, margin: 0, color: COLORS.ink, letterSpacing: "-0.01em" }}>Agéndate</h1>
-              <span style={{ fontFamily: "IBM Plex Mono, monospace", fontSize: 12, color: COLORS.slate }}>disponibilidad de agenda</span>
-            </div>
-            <p style={{ margin: "4px 0 0", color: COLORS.inkSoft, fontSize: 14.5 }}>Coordina horarios con tu equipo, por asunto.</p>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={glassPanelStyle(4)}>
-              <TabButton active={view === "home"} onClick={() => setView("home")} icon={<Home size={16} />} label="Inicio" />
-              <TabButton active={view === "form"} onClick={() => setView("form")} icon={<PenLine size={16} />} label="Diligenciar" />
-              <TabButton active={view === "events"} onClick={() => setView("events")} icon={<Calendar size={16} />} label="Eventos" />
-              <TabButton active={view === "dashboard"} onClick={() => setView("dashboard")} icon={<BarChart3 size={16} />} label="Panel admin" />
-            </div>
-            {isAdmin && (
-              <button onClick={handleSignOut} title="Cerrar sesión" style={{ ...iconButtonStyle, ...glassPanelStyle(8), borderRadius: 12 }}>
-                <LogOut size={16} />
-              </button>
-            )}
-          </div>
-        </div>
+        <Navigation {...{view,navigate,adminRole,isAdmin,handleSignOut,panel}} />
 
         {view === "home" ? (
           <EventsHomeView
             showToast={showToast}
-            onSelectEvent={(id) => { setFocusEventId(id); setView("events"); }}
-            onSeeAll={() => setView("events")}
+            onSelectEvent={(id) => navigate("events",id)}
+            onSeeAll={() => navigate("events")}
+
           />
         ) : view === "form" ? (
           <FormView topics={topics.filter((t) => t.status === "open" && !t.archived_at)} loadingTopics={loadingTopics} showToast={showToast} />
         ) : view === "events" ? (
           <EventsPublicView showToast={showToast} focusEventId={focusEventId} />
-        ) : isAdmin ? (
+        ) : session === undefined || (session && !adminRole) ? <Card>Comprobando acceso…</Card>
+        : !session ? <AdminLogin showToast={showToast} />
+        : !panel ? <Card>{adminRole==="error" ? "No pudimos comprobar tus permisos. Recarga la página." : "Tu cuenta no tiene acceso a esta sección. Solicita acceso al responsable del equipo."}</Card>
+        : panel==="history" ? <HistoryView onBack={()=>navigate("agenda")} />
+        : panel==="admins" ? <AdminsPanel {...adminProps} onBack={()=>navigate("dashboard")} />
+        : panel==="checkin" ? <CheckInView {...adminProps} onBack={()=>navigate("manage-events")} />
+        : panel!=="agenda" ? <EventsAdminPanel {...adminProps} panel={panel} />
+        : (
           <DashboardView
             topics={topics}
             loadingTopics={loadingTopics}
@@ -809,8 +793,7 @@ export default function App() {
             session={session}
             showToast={showToast}
           />
-        ) : (
-          <AdminLogin showToast={showToast} />
+
         )}
       </div>
 
@@ -1162,7 +1145,7 @@ function EventRegistrationForm({ event, onDone, showToast }) {
         throw new Error(`No se pudo completar la inscripción (código ${res.status}). Verifica que la función "register-event" esté desplegada.`);
       }
       if (!res.ok) throw new Error(json.error || json.message || `No se pudo completar la inscripción (código ${res.status}).`);
-      showToast("¡Inscripción confirmada! Revisa tu correo.");
+      showToast(json.emailAccepted ? "Inscripción confirmada. Revisa tu correo." : "Inscripción confirmada. Descarga tu boleto aquí.", json.emailAccepted ? "success" : "error");
       onDone(json);
     } catch (e) {
       showToast(e.message || "No se pudo completar la inscripción.", "error");
@@ -1414,6 +1397,7 @@ function TicketCard({ ticketData }) {
 
   return (
     <div style={{ marginTop: 12, borderRadius: 16, overflow: "hidden", border: `1px solid ${COLORS.glassBorder}`, background: "#fff" }}>
+      {ticketData.emailAccepted === false && <p role="status" style={{padding:12}}>Tu cupo está reservado. No se pudo enviar el correo. Guarda el boleto en PDF.</p>}
       {event.media_url && event.media_type === "image" && <EventMedia url={event.media_url} type="image" aspectRatio={event.media_aspect_ratio} />}
       <div style={{ background: "linear-gradient(135deg, #2F7D64, #1E2A44)", padding: "14px 18px" }}>
         <div style={{ color: "#fff", fontSize: 10.5, letterSpacing: "1px", opacity: 0.85 }}>BOLETO DIGITAL</div>
@@ -1794,7 +1778,7 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
     (async () => {
       setLoading(true);
       const [eventsRes, occRes, catRes, settingsRes] = await Promise.all([
-        supabase.from("events").select("*").order("event_date", { ascending: true }),
+        supabase.from("events").select("*").in("status",["open","closed"]).order("event_date", { ascending: true }),
         supabase.from("public_event_occupancy").select("*"),
         supabase.from("event_categories").select("*").order("name", { ascending: true }),
         supabase.from("public_site_settings").select("*").maybeSingle(),
@@ -1974,7 +1958,7 @@ function EventsPublicView({ showToast, focusEventId }) {
     setLoading(true);
     const { data: eventsData } = await supabase
       .from("events")
-      .select("*")
+      .select("*").in("status",["open","closed"])
       .order("event_date", { ascending: true })
       .order("start_hour", { ascending: true });
     const { data: occData } = await supabase.from("public_event_occupancy").select("*");
@@ -2897,7 +2881,7 @@ function AdminsPanel({ onBack, session, isViewer, showToast }) {
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(true);
   const [newEmail, setNewEmail] = useState("");
-  const [newRole, setNewRole] = useState("viewer");
+  const [newRole, setNewRole] = useState("agenda_viewer");
   const [saving, setSaving] = useState(false);
 
   const callManageAdmin = useCallback(
@@ -2977,14 +2961,14 @@ function AdminsPanel({ onBack, session, isViewer, showToast }) {
         <FieldLabel noMargin>Administradores</FieldLabel>
       </div>
       <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 14px" }}>
-        <strong>Owner</strong>: puede crear, cerrar, borrar asuntos y gestionar otros administradores. <strong>Viewer</strong>: solo puede ver el panel y el historial, sin modificar nada.
-        {isViewer && " Como tu cuenta es 'viewer', puedes ver esta lista pero no hacer cambios."}
+        Asigna un equipo a cada cuenta. La edición permite gestionar registros y enviar correos. Solo la administración general puede cambiar permisos.
+
       </p>
 
       {!isViewer && (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 16, padding: 12, borderRadius: 12, background: "rgba(255,255,255,0.35)" }}>
           <input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="correo@ejemplo.com (debe existir ya en Authentication > Users)" style={{ ...inputStyle, flex: "1 1 260px" }} />
-          <SelectBox value={newRole} onChange={setNewRole} options={[{ value: "viewer", label: "Viewer (solo lectura)" }, { value: "owner", label: "Owner (permisos completos)" }]} />
+          <SelectBox value={newRole} onChange={setNewRole} options={teamRoles} />
           <button onClick={handleAdd} disabled={saving} style={{ ...primaryButtonStyle, opacity: saving ? 0.6 : 1 }}><UserPlus size={15} /> Asignar rol</button>
         </div>
       )}
@@ -2996,11 +2980,11 @@ function AdminsPanel({ onBack, session, isViewer, showToast }) {
           {admins.map((a) => (
             <div key={a.user_id} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "9px 12px", borderRadius: 10, background: "rgba(255,255,255,0.35)" }}>
               <span style={{ flex: "1 1 220px", fontSize: 13.5 }}>{a.email}</span>
-              {isViewer ? (
-                <span style={{ fontSize: 12, fontFamily: "IBM Plex Mono, monospace", color: COLORS.slate }}>{a.role}</span>
+              {isViewer || a.user_id===session.user.id ? (
+                <span style={{ fontSize: 12, fontFamily: "IBM Plex Mono, monospace", color: COLORS.slate }}>{teamRoles.find(r=>r.value===a.role)?.label || "Sin acceso"} · Tú</span>
               ) : (
                 <>
-                  <SelectBox value={a.role} onChange={(v) => handleChangeRole(a.email, v)} options={[{ value: "viewer", label: "Viewer" }, { value: "owner", label: "Owner" }]} />
+                  <SelectBox placeholder="Sin acceso" value={a.role} onChange={(v) => handleChangeRole(a.email, v)} options={teamRoles} />
                   <button title="Quitar acceso de administrador" onClick={() => handleRemove(a.email)} style={{ ...iconButtonStyle, color: COLORS.alert }}><Trash2 size={15} /></button>
                 </>
               )}
@@ -3453,7 +3437,7 @@ function CheckInView({ onBack, session, showToast }) {
   );
 }
 
-function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
+function EventsAdminPanel({ panel, isViewer, session, showToast }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showFormFor, setShowFormFor] = useState(null); // null=cerrado, "new", o el evento a editar
@@ -3478,9 +3462,8 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
 
   useEffect(() => {
     supabase
-      .from("admin_settings")
-      .select("institutional_title, institutional_description, institutional_image_url")
-      .eq("id", 1)
+      .from("public_site_settings").select("*")
+
       .single()
       .then(({ data }) => {
         if (data) setHomeSettings({ institutional_title: data.institutional_title || "", institutional_description: data.institutional_description || "", institutional_image_url: data.institutional_image_url || "" });
@@ -3494,7 +3477,7 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
 
   const saveHomeSettings = async () => {
     setSavingHomeSettings(true);
-    const { error } = await supabase.from("admin_settings").upsert({ id: 1, ...homeSettings });
+    const { error } = await supabase.rpc("save_institution", {title:homeSettings.institutional_title,description:homeSettings.institutional_description,image_url:homeSettings.institutional_image_url});
     setSavingHomeSettings(false);
     if (error) {
       console.error("Error guardando página de inicio:", error);
@@ -3516,7 +3499,6 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
   // Analítica simple: cuántas inscripciones tiene cada evento, para poder
   // comparar contra sus vistas (events.view_count).
   const [registrationCounts, setRegistrationCounts] = useState({});
-  const [showAnalytics, setShowAnalytics] = useState(false);
 
   const loadRegistrationCounts = useCallback(async () => {
     const { data } = await supabase.from("event_registrations").select("event_id");
@@ -3832,10 +3814,10 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
           onSave={handleSaveEvent}
         />
       )}
-      <Card>
+      {panel==="manage-events" && <Card>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <button onClick={onBack} style={iconButtonStyle}><ArrowLeft size={18} /></button>
+
             <FieldLabel noMargin>Eventos</FieldLabel>
           </div>
           {!isViewer && (
@@ -3843,16 +3825,14 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
           )}
         </div>
         <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 0" }}>Cursos, talleres o charlas con fecha y hora fija. Cambia el estado para controlar si se muestran y si aceptan inscripciones.</p>
-      </Card>
+      </Card>}
+      {panel==="analytics" && <Card>
 
-      <Card>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <FieldLabel noMargin>Analítica</FieldLabel>
-          <button onClick={() => setShowAnalytics((s) => !s)} style={ghostButtonStyle}>
-            <TrendingUp size={15} /> {showAnalytics ? "Ocultar" : "Ver vistas vs. inscritos"}
-          </button>
+
         </div>
-        {showAnalytics && (
+        {events.length===0 ? <p>Aún no hay eventos para comparar.</p> : (
           <div style={{ overflowX: "auto", marginTop: 12, borderRadius: 14, border: "1px solid rgba(255,255,255,0.5)" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
               <thead>
@@ -3883,13 +3863,13 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
             </table>
           </div>
         )}
-      </Card>
+      </Card>}
+      {panel==="site" && !isViewer && (
 
-      {!isViewer && (
         <Card>
           <FieldLabel>Página de inicio</FieldLabel>
           <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 12px" }}>
-            Marca el ⭐ de un evento para destacarlo, y el ✨ para usarlo como banner principal (solo uno a la vez) — ambos botones están en cada fila de la lista de abajo. Aquí solo se edita el texto institucional y se ve quién se suscribió a novedades.
+            En Programación, marca el ⭐ de un evento para destacarlo, y el ✨ para usarlo como banner principal (solo uno a la vez) — ambos botones están en cada fila de la lista. Aquí solo se edita el texto institucional y se ve quién se suscribió a novedades.
           </p>
           <div style={{ display: "grid", gap: 10 }}>
             <input value={homeSettings.institutional_title} onChange={(e) => setHomeSettings((p) => ({ ...p, institutional_title: e.target.value }))} placeholder="Título institucional (ej: Sobre Agéndate)" style={{ ...inputStyle, width: "100%" }} />
@@ -3920,6 +3900,7 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
         </Card>
       )}
 
+      {panel==="manage-events" && <>
       {loading ? (
         <Card><p style={{ color: COLORS.slate, fontSize: 14 }}>Cargando…</p></Card>
       ) : events.length === 0 ? (
@@ -4065,6 +4046,7 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
           )}
         </Card>
       )}
+      </>}
     </div>
   );
 }
@@ -4074,7 +4056,7 @@ function EventsAdminPanel({ onBack, isViewer, session, showToast }) {
 ========================================================================= */
 
 function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeTopic, reopenTopic, archiveTopic, unarchiveTopic, duplicateTopic, isViewer, session, showToast }) {
-  const [subView, setSubView] = useState("topic"); // 'topic' | 'history' | 'admins'
+
   const [topicId, setTopicId] = useState("");
   const [responses, setResponses] = useState([]);
   const [loadingResponses, setLoadingResponses] = useState(false);
@@ -4109,7 +4091,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
   }, [visibleTopics, topicId]);
 
   useEffect(() => {
-    supabase.from("admin_settings").select("notify_email").eq("id", 1).single().then(({ data }) => setNotifyEmail(data?.notify_email || ""));
+    supabase.rpc("team_notification").then(({data})=>setNotifyEmail(data || ""));
   }, []);
 
   const loadResponses = useCallback(async (tid) => {
@@ -4307,7 +4289,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
       return;
     }
     setSavingEmail(true);
-    const { error } = await supabase.from("admin_settings").upsert({ id: 1, notify_email: notifyEmail });
+    const { error } = await supabase.rpc("save_notification",{address:notifyEmail});
     setSavingEmail(false);
     showToast(error ? "No se pudo guardar el correo." : "Correo de notificaciones actualizado.", error ? "error" : "success");
   };
@@ -4650,22 +4632,6 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     }
   };
 
-  if (subView === "history") {
-    return <HistoryView onBack={() => setSubView("topic")} />;
-  }
-
-  if (subView === "admins") {
-    return <AdminsPanel onBack={() => setSubView("topic")} session={session} isViewer={isViewer} showToast={showToast} />;
-  }
-
-  if (subView === "events") {
-    return <EventsAdminPanel onBack={() => setSubView("topic")} isViewer={isViewer} session={session} showToast={showToast} />;
-  }
-
-  if (subView === "checkin") {
-    return <CheckInView onBack={() => setSubView("topic")} session={session} showToast={showToast} />;
-  }
-
   if (!loadingTopics && topics.length === 0) {
     return (
       <>
@@ -4673,7 +4639,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
         <Card>
           <EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title="Todavía no hay asuntos" text="Crea tu primer asunto para empezar a recibir respuestas de disponibilidad." />
           <div style={{ textAlign: "center", marginTop: 12 }}>
-            <button onClick={() => setShowNewTopicModal(true)} style={primaryButtonStyle}><Plus size={15} /> Crear asunto</button>
+            {!isViewer && <button onClick={() => setShowNewTopicModal(true)} style={primaryButtonStyle}><Plus size={15} /> Crear asunto</button>}
           </div>
         </Card>
       </>
@@ -4768,14 +4734,6 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             </div>
           </>
         )}
-
-        <ToolbarDivider label="Otras secciones" />
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <button onClick={() => setSubView("events")} style={sectionNavButtonStyle}><Calendar size={15} /> Gestionar eventos</button>
-          <button onClick={() => setSubView("checkin")} style={sectionNavButtonStyle}><QrCode size={15} /> Check-in</button>
-          <button onClick={() => setSubView("admins")} style={sectionNavButtonStyle}><ShieldCheck size={15} /> Administradores</button>
-          <button onClick={() => setSubView("history")} style={sectionNavButtonStyle}><ClipboardList size={15} /> Historial completo</button>
-        </div>
 
         {selectedTopic?.description && (
           <p style={{ margin: "14px 0 0", fontSize: 13, color: COLORS.inkSoft, background: "rgba(255,255,255,0.35)", padding: "9px 12px", borderRadius: 10, whiteSpace: "pre-wrap" }}>{selectedTopic.description}</p>
@@ -4898,7 +4856,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
       {loadingResponses ? (
         <Card><p style={{ color: COLORS.slate, fontSize: 14 }}>Cargando respuestas…</p></Card>
       ) : total === 0 ? (
-        <Card><EmptyState icon={<AlertCircle size={28} color={COLORS.slate} />} title="Sin respuestas todavía" text="Comparte la pestaña Diligenciar con tu equipo para este asunto. Esta pantalla se actualiza sola en cuanto llegue la primera." /></Card>
+        <Card><EmptyState icon={<AlertCircle size={28} color={COLORS.slate} />} title="Sin respuestas todavía" text="Comparte la pestaña Agenda con tu equipo para este asunto. Esta pantalla se actualiza sola en cuanto llegue la primera." /></Card>
       ) : (
         <>
           {best && (
