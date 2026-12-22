@@ -289,13 +289,7 @@ create extension if not exists pg_net;
 -- IMPORTANTE — antes de correr este bloque, reemplaza:
 --   <PROJECT_REF>        -> el ID de tu proyecto (está en la URL de tu
 --                            dashboard de Supabase, o en Project Settings > API)
---   <SERVICE_ROLE_KEY>   -> tu Service Role Key (Project Settings > API;
---                            NO la anon key, esta debe ser la secreta)
---
--- Alternativa sin tocar SQL: en el dashboard de Supabase ve a
--- Database > Cron Jobs > "Create a new cron job", elige la Edge
--- Function "send-event-reminder" y el horario "0 * * * *" (cada hora).
--- Esa opción arma este mismo bloque por ti, sin pegar la key a mano.
+-- Configura el mismo secreto aleatorio en Vault (agendate_cron) y en las funciones (AGENDATE_CRON_SECRET).
 -- =========================================================
 do $$
 begin
@@ -306,7 +300,7 @@ begin
       $cron$
       select net.http_post(
         url := 'https://<PROJECT_REF>.supabase.co/functions/v1/send-event-reminder',
-        headers := '{"Content-Type": "application/json", "Authorization": "Bearer <SERVICE_ROLE_KEY>"}'::jsonb,
+        headers := jsonb_build_object('Content-Type','application/json','Authorization','Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name='agendate_cron')),
         body := '{}'::jsonb
       );
       $cron$
@@ -983,7 +977,7 @@ begin
       $cron$
       select net.http_post(
         url := 'https://<PROJECT_REF>.supabase.co/functions/v1/remind-event-attendees',
-        headers := '{"Content-Type": "application/json", "Authorization": "Bearer <SERVICE_ROLE_KEY>"}'::jsonb,
+        headers := jsonb_build_object('Content-Type','application/json','Authorization','Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name='agendate_cron')),
         body := '{}'::jsonb
       );
       $cron$

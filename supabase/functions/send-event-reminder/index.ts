@@ -98,7 +98,11 @@ function formatLocalHour(utcInstant: Date, offsetHours: number) {
   return `${hh}:${mm}`;
 }
 
-Deno.serve(async (_req) => {
+Deno.serve(async (req) => {
+  const token = Deno.env.get("AGENDATE_CRON_SECRET");
+  if (!token || req.method !== "POST" || req.headers.get("Authorization") !== "Bearer " + token) {
+    return new Response("Unauthorized", {status: 401});
+  }
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
