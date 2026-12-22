@@ -3292,6 +3292,7 @@ function CheckInView({ onBack, session, showToast }) {
   const busyRef = useRef(false);
   const lastTokenRef = useRef(null);
 
+  const [cameraEnabled, enableCamera] = useState(false);
   const [cameraError, setCameraError] = useState(null);
   const [result, setResult] = useState(null);
   const [checking, setChecking] = useState(false);
@@ -3353,6 +3354,7 @@ function CheckInView({ onBack, session, showToast }) {
   }, [verifyToken]);
 
   useEffect(() => {
+    if (!cameraEnabled) return;
     let cancelled = false;
     (async () => {
       try {
@@ -3376,7 +3378,29 @@ function CheckInView({ onBack, session, showToast }) {
       stopCamera();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [cameraEnabled]);
+
+  const readImage = useCallback(async file => {
+    if (!file || busyRef.current) return;
+    busyRef.current = true;
+    try {
+      if (file.size > 12 * 1024 * 1024) throw new Error("Imagen demasiado grande");
+      const img = await createImageBitmap(file);
+      const scale = Math.min(1, 1800 / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      img.close();
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const qr = jsQR(data.data, data.width, data.height);
+      if (!qr?.data) throw new Error("Sin código");
+      await verifyToken(qr.data);
+    } catch {
+      setResult({valid:false,reason:"No se pudo leer el QR. Prueba con una imagen más nítida de hasta 12 MB."});
+    }
+  }, [verifyToken]);
 
   const resetScan = () => {
     setResult(null);
@@ -3398,7 +3422,14 @@ function CheckInView({ onBack, session, showToast }) {
           Apunta la cámara al código QR del boleto. Funciona con el de cualquier evento — no hace falta elegir uno primero. {scanCount > 0 && `· ${scanCount} escaneado(s) en esta sesión.`}
         </p>
 
-        {cameraError ? (
+        <label style={{display:"block",padding:16,background:"#fff",borderRadius:12,marginBottom:14}}>
+          <b>Validar desde una imagen</b>
+          <p style={{fontSize:13}}>Sube una captura del QR o pégala aquí. La validación registra la entrada al evento.</p>
+          <input type="file" accept="image/png,image/jpeg,image/webp" disabled={checking || !!result}
+            onPaste={e=>{const file=e.clipboardData.files[0];if(file){e.preventDefault();readImage(file)}}}
+            onChange={e=>{readImage(e.target.files[0]);e.target.value=""}}/>
+        </label>
+        {!cameraEnabled ? <button style={primaryButtonStyle} onClick={()=>enableCamera(true)}>Activar cámara</button> : cameraError ? (
           <p style={{ color: COLORS.alert, fontSize: 13.5 }}>{cameraError}</p>
         ) : (
           <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", background: "#000", maxWidth: 480, margin: "0 auto" }}>
