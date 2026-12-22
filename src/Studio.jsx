@@ -1,0 +1,237 @@
+import {useState,useEffect,useRef} from "react";
+import Markdown from "react-markdown";
+import gfm from "remark-gfm";
+import {ArrowUpRight,Download,MessageCircle,BookOpen,CalendarDays,FolderOpen,Layers,ChevronRight} from "lucide-react";
+import {supabase as db} from "./lib/supabaseClient";
+import "./studio.css";
+
+const kinds={post:"Blog",project:"Proyectos",quote:"Opiniones",resource:"Recursos",profile:"Mi portada"};
+const singular={post:"Artículo",project:"Proyecto",quote:"Opinión",resource:"Recurso",profile:"Perfil"};
+const storage=db.storage.from("community-files");
+const today=()=>new Date().toISOString();
+const date=x=>new Date(x).toLocaleDateString("es-CO",{day:"numeric",month:"short",year:"numeric"});
+const local=x=>new Date(new Date(x).getTime()-new Date(x).getTimezoneOffset()*60000).toISOString().slice(0,16);
+const live=x=>x.published_at && new Date(x.published_at)<=new Date();
+const url=x=>/^https:\/\//i.test(x||"") ? x : "";
+const routes={post:"blog",project:"projects",quote:"reviews",resource:"resources"};
+const href=x=>"?view="+routes[x.kind]+"&item="+x.id;
+const visibleFields="id,post_id,author,message,reply,approved,created_at";
+export const publicPages=["blog","projects","reviews","resources","community"];
+export const studioPages=["articles","comments","profile","project","quote","resource","moderation"];
+
+function useItems(kind,admin=false){
+ const [items,set]=useState(null),[error,fail]=useState(""),[revision,refresh]=useState(0);
+ useEffect(()=>{
+  let active=true;
+  let q=db.from("portfolio").select("*").order("featured",{ascending:false}).order("published_at",{ascending:false,nullsFirst:false}).order("created_at",{ascending:false});
+  if(kind) q=q.eq("kind",kind);
+  if(!admin) q=q.lte("published_at",today());
+  q.then(({data,error})=>{if(active){set(data||[]);fail(error?"No pudimos cargar el contenido.":"")}});
+  return ()=>{active=false};
+ },[kind,admin,revision]);
+ return [items,()=>refresh(v=>v+1),error];
+}
+
+function Picture({item}){
+ return url(item.cover)?<img loading="lazy" className="cover" src={item.cover} alt="" />:null;
+}
+function DownloadFile({item}){
+ const [error,set]=useState("");
+ async function download(){
+  const {data,error}=await storage.createSignedUrl(item.file_path,90,{download:item.file_name});
+  if(error)return set("No se pudo descargar el archivo.");
+  location.assign(data.signedUrl);
+ }
+ return <><button onClick={download}><Download size={16}/>Descargar {item.file_name}</button>{error}</>;
+}
+function Reading({item,preview=false}){
+ return <article className="paper reading">
+  <small>{item.category || singular[item.kind]} {item.published_at && " · "+date(item.published_at)}</small>
+  <h1>{item.title}</h1><p className="lead">{item.summary}</p><Picture item={item}/>
+  <Markdown remarkPlugins={[gfm]}>{item.body}</Markdown>
+  {item.tags && <small>{item.tags}</small>}
+  <div className="actions">{url(item.link)&&<a className="pill" href={item.link} target="_blank" rel="noopener noreferrer">Visitar enlace ↗</a>}
+  {item.file_path && !preview && <DownloadFile item={item}/>}
+  {!preview && <button className="light" onClick={async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(location.href);b.textContent="Enlace copiado"}catch{b.textContent="Copia la URL del navegador"}}}>Compartir</button>}</div>
+ </article>
+}
+function Tiles({items}){
+ return <div className="tiles">{items.map(x=><a className="paper tile" href={href(x)} key={x.id}>
+  <Picture item={x}/><small>{x.category||singular[x.kind]} {x.kind==="post" && " · "+date(x.published_at)}</small>
+  {x.kind==="quote" && <blockquote>“{x.summary}”</blockquote>}
+  <h3>{x.title} <ArrowUpRight size={16}/></h3>
+  {x.kind!=="quote" && <p>{x.summary}</p>}
+  {x.file_name && <small>{x.file_name}</small>}
+ </a>)}</div>
+}
+export function BrandHome({children}){
+ const [items,,error]=useItems();
+ const profile=items?.find(x=>x.kind==="profile");
+ const [messages,set]=useState([]);
+ useEffect(()=>{db.from("conversations").select(visibleFields).is("post_id",null).eq("approved",true).order("created_at",{ascending:false}).limit(2).then(({data})=>set(data||[]))},[]);
+ return <>
+ <div className="studio">
+  <section className="hero">
+   <div><small>PROYECTOS · APRENDIZAJE · COMUNIDAD</small>
+   <h1>{profile?.title||"Gestiona con Cristian"}</h1>
+   <p>{profile?.summary||"Aquí comparto lo que estoy construyendo, recursos para tus proyectos y espacios para aprender juntos."}</p>
+   <div className="actions"><a className="pill" href="?view=events">Ver eventos <ArrowUpRight size={17}/></a><a href="?view=form">Coordinar reunión →</a></div></div>
+   {url(profile?.cover)?<Picture item={profile}/>:<div className="monogram" aria-hidden="true">Gc<span>.</span></div>}
+  </section>
+  <div className="paths">{[[Layers,"projects","Proyectos"],[BookOpen,"blog","Blog"],[FolderOpen,"resources","Recursos"],[MessageCircle,"community","Comunidad"]].map(([Icon,key,title])=><a href={"?view="+key} key={key}><Icon/>{title}<ChevronRight size={16}/></a>)}</div>
+  {error && <p>{error}</p>}
+  {profile?.body && <div className="paper"><Markdown>{profile.body}</Markdown>{url(profile.link)&&<a href={profile.link}>Más sobre mí ↗</a>}</div>}
+  {["project","post","resource","quote"].map(kind=>{
+    const rows=items?.filter(x=>x.kind===kind).slice(0,3);
+    return rows?.length ? <section key={kind}><div className="between"><h2>{kind==="quote"?"Lo que dicen mis clientes":kinds[kind]}</h2><a href={"?view="+routes[kind]}>Ver más →</a></div><Tiles items={rows}/></section>:null
+  })}
+  <div className="between"><h2>Eventos</h2><a href="?view=archive">Histórico →</a></div>
+ </div>
+ {children}
+ <div className="studio"><div className="between"><h2>Conversaciones</h2><a href="?view=community">Ir a la comunidad →</a></div>
+ {messages.length?messages.map(m=><Message key={m.id} row={m}/>):<a className="paper tile" href="?view=community">¿Qué tema quieres que abordemos? Escribe tu pregunta →</a>}</div></>
+}
+export function Library({view,session,showToast}){
+ const kind=Object.keys(routes).find(k=>routes[k]===view);
+ const id=new URLSearchParams(location.search).get("item");
+ const [items,,error]=useItems(kind);
+ const [term,search]=useState(""),[category,choose]=useState("");
+ if(view==="community")return <div className="studio"><h1>Comunidad</h1><Conversation session={session} showToast={showToast}/></div>;
+ if(!items||error)return <p>{error||"Cargando…"}</p>;
+ const item=items.find(i=>i.id===id);
+ if(id)return <div className="studio"><a href={"?view="+view}>← {kinds[kind]}</a>{item?<><Reading item={item}/>{kind==="post"&&<Conversation session={session} post={id} showToast={showToast}/>}</>:<p>Esta publicación no está disponible.</p>}</div>;
+ const filtered=items.filter(i=>(!category||category===i.category)&&[i.title,i.summary,i.tags,i.body].join(" ").toLowerCase().includes(term.toLowerCase()));
+ return <div className="studio"><h1>{kinds[kind]}</h1>
+ <div className="actions"><input aria-label="Buscar" value={term} onChange={e=>search(e.target.value)} placeholder="Buscar por título, tema o etiqueta…"/>
+ <select aria-label="Categoría" value={category} onChange={e=>choose(e.target.value)}><option value="">Todas las categorías</option>{[...new Set(items.map(i=>i.category).filter(Boolean))].map(c=><option key={c}>{c}</option>)}</select></div>
+ {filtered.length?<Tiles items={filtered}/>:<p className="paper">{items.length?"No hay coincidencias.":"Aún no hay publicaciones en esta sección."}</p>}</div>
+}
+
+function Account(){
+ const [signup,toggle]=useState(true),[status,set]=useState(""),[busy,wait]=useState(false);
+ async function submit(e){
+  e.preventDefault();wait(true);
+  const {email,password}=Object.fromEntries(new FormData(e.currentTarget));
+  const {error}=signup?await db.auth.signUp({email,password,options:{emailRedirectTo:location.href}}):await db.auth.signInWithPassword({email,password});
+  set(error?(signup?"No se pudo crear la cuenta. Comprueba el correo y la contraseña o intenta iniciar sesión.":"Revisa tus credenciales y confirma tu correo."):"Revisa tu correo para confirmar el registro.");wait(false)
+ }
+ return <form className="paper" onSubmit={submit}><h3>{signup?"Regístrate para participar":"Entrar a la comunidad"}</h3>
+ <label>Correo<input name="email" type="email" autoComplete="email" required/></label>
+ <label>Contraseña<input name="password" type="password" minLength={8} autoComplete={signup?"new-password":"current-password"} placeholder="Mínimo 8 caracteres" required/></label>
+ <div className="actions"><button disabled={busy}>{signup?"Crear cuenta":"Entrar"}</button><button type="button" className="light" onClick={()=>{toggle(!signup);set("")}}>{signup?"Ya tengo cuenta":"Registrarme"}</button></div><p role="status">{status}</p></form>
+}
+function Message({row,children}){
+ return <article className="paper"><small>{row.author} · {date(row.created_at)}</small><p style={{whiteSpace:"pre-wrap"}}>{row.message}</p>
+ {row.reply&&<blockquote><b>Respuesta del equipo</b><p style={{whiteSpace:"pre-wrap"}}>{row.reply}</p></blockquote>}{children}</article>
+}
+function Conversation({session,post=null,showToast}){
+ const [rows,set]=useState([]),[busy,wait]=useState(false),[info,notify]=useState("");
+ useEffect(()=>{
+ let q=db.from("conversations").select(visibleFields).eq("approved",true).order("created_at",{ascending:false});
+ (post?q.eq("post_id",post):q.is("post_id",null)).then(({data,error})=>error?showToast(error.message,"error"):set(data));
+ },[post]);
+ async function submit(e){
+  e.preventDefault();wait(true);const form=e.currentTarget;
+  const {error}=await db.rpc("submit_message",{...Object.fromEntries(new FormData(form)),article:post});
+  if(!error)form.reset();notify(error?.message||"Mensaje recibido. Lo revisaremos antes de publicarlo.");wait(false)
+ }
+ return <section><h2>{post?"Comentarios":"Conversemos"}</h2>
+ <p>Tu nombre y mensaje serán públicos después de la aprobación. Evita publicar datos privados.</p>
+ {session?<form className="paper" onSubmit={submit}><label>Nombre público<input name="display_name" maxLength={70} required/></label><label>Mensaje<textarea rows={4} name="content" minLength={2} maxLength={1500} required/></label><button disabled={busy}>Enviar a revisión</button><p role="status">{info}</p></form>:<Account/>}
+ {rows.map(r=><Message row={r} key={r.id}/>)}</section>
+}
+
+function Moderation({comments,showToast}){
+ const [rows,set]=useState(null),[filter,choose]=useState("pending");
+ async function load(){
+  let q=db.from("conversations").select(visibleFields+",portfolio(title)").order("created_at",{ascending:false});
+  q=comments?q.not("post_id","is",null):q.is("post_id",null);
+  const {data,error}=await q;
+  if(error)showToast(error.message,"error");set(data||[])
+ }
+ useEffect(()=>{load()},[comments]);
+ async function change(r,patch){
+  if(!patch&&!confirm("¿Eliminar definitivamente este mensaje y su respuesta?"))return;
+  const q=db.from("conversations");
+  const {error}=await (patch?q.update(patch):q.delete()).eq("id",r.id);
+  if(error)return showToast(error.message,"error");load()
+ }
+ const shown=rows?.filter(r=>filter==="all"||r.approved===(filter==="public"));
+ return <div className="studio"><div className="between"><h2>{comments?"Comentarios del blog":"Mensajes de la comunidad"}</h2><button className="light" onClick={load}>Actualizar</button></div>
+ <select aria-label="Estado" value={filter} onChange={e=>choose(e.target.value)}><option value="pending">En revisión y ocultos</option><option value="public">Publicados</option><option value="all">Todos</option></select>
+ {!shown?<p>Cargando…</p>:!shown.length?<p className="paper">No hay mensajes en esta vista.</p>:shown.map(r=><Message key={r.id} row={r}>
+ <small>{r.approved?"Publicado":"Oculto"} {r.portfolio?.title}</small>
+ <form onSubmit={e=>{e.preventDefault();change(r,{reply:e.currentTarget.elements.reply.value.trim()})}}>
+ <label>Tu respuesta<textarea name="reply" defaultValue={r.reply} maxLength={3000}/></label>
+ <div className="actions"><button>Guardar respuesta</button><button type="button" className="light" onClick={e=>change(r,{approved:!r.approved,reply:e.currentTarget.form.elements.reply.value.trim()})}>{r.approved?"Ocultar":"Aprobar y publicar"}</button>
+ <button type="button" className="danger" onClick={()=>change(r,null)}>Eliminar</button></div></form></Message>)}</div>
+}
+
+function Editor({initial,close,showToast}){
+ const [x,set]=useState(initial),[preview,see]=useState(false),[busy,wait]=useState(false),[file,pick]=useState(null);
+ const text=useRef();
+ const update=(key,v)=>set(prev=>({...prev,[key]:v}));
+ const field=(key,label,type="text",extra={})=><label>{label}<input type={type} value={x[key]||""} onChange={e=>update(key,e.target.value)} {...extra}/></label>;
+ function format(mark,end=mark){
+  const el=text.current, a=el.selectionStart,b=el.selectionEnd;
+  update("body",el.value.slice(0,a)+mark+(el.value.slice(a,b)||"texto")+end+el.value.slice(b));
+  requestAnimationFrame(()=>{el.focus();el.setSelectionRange(a+mark.length,a+mark.length+(b-a||5))})
+ }
+ async function save(mode){
+  if(!x.title?.trim())return showToast("Escribe un título.","error");
+  if([x.cover,x.link].some(v=>v&&!url(v)))return showToast("Usa enlaces https://","error");
+  if(x.kind==="resource"&&!file&&!x.file_path&&!x.link)return showToast("Adjunta un archivo o escribe un enlace.","error");
+  if(mode==="schedule"&&!(new Date(x.published_at)>new Date()))return showToast("Elige una fecha futura.","error");
+  const data={...x,title:x.title.trim(),updated_at:today(),published_at:mode==="draft"?null:mode==="now"?today():x.published_at};
+  if(file&&file.size>20971520)return showToast("El archivo supera 20 MB.","error");
+  wait(true);
+  if(file){
+    const path=crypto.randomUUID()+"."+file.name.split(".").pop().replace(/[^a-z0-9]/gi,"");
+    const {error}=await storage.upload(path,file);
+    if(error){wait(false);return showToast(error.message,"error")}
+    data.file_path=path;data.file_name=file.name;
+  }
+  const table=db.from("portfolio");
+  const {error}=await (x.id?table.update(data).eq("id",x.id):table.insert(data)).select("id").single();
+  if(error){if(file)await storage.remove([data.file_path]);wait(false);return showToast(error.message,"error")}
+  if(file&&x.file_path)await storage.remove([x.file_path]);
+  showToast("Cambios guardados.");close()
+ }
+ const profile=x.kind==="profile",quote=x.kind==="quote";
+ return <section className="studio">
+ <div className="between"><h2>{singular[x.kind]}</h2><div className="actions"><button className="light" onClick={()=>see(!preview)}>{preview?"Editar":"Vista previa"}</button><button className="light" disabled={busy} onClick={()=>{if(!confirm("¿Salir sin guardar los cambios?"))return;close()}}>Salir</button></div></div>
+ {preview?<Reading item={x} preview/>:<div className="paper">
+ {field("title",profile?"Nombre de marca":quote?"Nombre del cliente":"Título","text",{maxLength:180})}
+ <label>{quote?"Testimonio autorizado":profile?"Presentación":"Resumen"}<textarea rows={3} value={x.summary||""} onChange={e=>update("summary",e.target.value)}/></label>
+ {!profile&&<div className="tiles">{field("category",quote?"Cargo o empresa":x.kind==="project"?"Estado del proyecto":"Categoría")}{field("tags","Etiquetas separadas por comas")}</div>}
+ <div className="tiles">{field("cover","Imagen de portada · URL https","url")}{field("link","Enlace externo · URL https","url")}</div>
+ {x.kind==="resource"&&<label>Archivo · PDF, Office, imagen o texto · máx. 20 MB {file?.name||x.file_name}<input type="file" accept=".pdf,.docx,.pptx,.xlsx,.jpg,.jpeg,.webp,.png,.txt" onChange={e=>pick(e.target.files[0])}/></label>}
+ <div className="actions">{[["Título","\n## ",""],["Negrita","**"],["Cursiva","*"],["Lista","\n- ",""],["Cita","\n> ",""],["Enlace","[","](https://)"],["Imagen","![","](https://)"]].map(([label,a,b])=><button className="light" key={label} onClick={()=>format(a,b)}>{label}</button>)}</div>
+ <label>Contenido · Markdown<textarea rows={x.kind==="post"?16:5} ref={text} value={x.body||""} onChange={e=>update("body",e.target.value)}/></label>
+ {!profile&&<label><input type="checkbox" checked={!!x.featured} onChange={e=>update("featured",e.target.checked)}/> Destacar en portada</label>}
+ <label>Fecha de publicación · hora local<input type="datetime-local" value={x.published_at?local(x.published_at):""} onChange={e=>update("published_at",e.target.value?new Date(e.target.value).toISOString():null)}/></label>
+ </div>}
+ <div className="actions"><button disabled={busy} onClick={()=>save(live(x)?"keep":"now")}>{live(x)?"Guardar publicación":"Publicar ahora"}</button><button disabled={busy} className="light" onClick={()=>save("schedule")}>Programar</button><button disabled={busy} className="light" onClick={()=>save("draft")}>{live(initial)?"Retirar a borrador":"Guardar borrador"}</button></div>
+ </section>
+}
+export function Studio({panel,showToast,isViewer}){
+ if(["comments","moderation"].includes(panel))return <Moderation key={panel} comments={panel==="comments"} showToast={showToast}/>;
+ return <Desk key={panel} kind={panel==="articles"?"post":panel} showToast={showToast} isViewer={isViewer}/>
+}
+function Desk({kind,showToast,isViewer}){
+ const [items,reload,error]=useItems(kind,true);
+ const [editing,edit]=useState(null),[term,search]=useState("");
+ async function remove(x){
+  if(!confirm("¿Eliminar definitivamente «"+x.title+"» con sus comentarios y archivos asociados?"))return;
+  const {error}=await db.from("portfolio").delete().eq("id",x.id).select("id").single();
+  if(error)return showToast(error.message,"error");
+  if(x.file_path)await storage.remove([x.file_path]);reload()
+ }
+ if(editing)return <Editor initial={editing} showToast={showToast} close={()=>{edit(null);reload()}}/>;
+ return <div className="studio"><div className="between"><h2>{kinds[kind]}</h2>
+ {!isViewer && items && !(kind==="profile"&&items.length>0)&&<button onClick={()=>edit({kind,title:kind==="profile"?"Gestiona con Cristian":""})}>+ Crear {singular[kind].toLowerCase()}</button>}</div>
+ {error||(!items?"Cargando…":!items.length?<p className="paper">Aún no hay contenido. Crea tu primera publicación aquí.</p>:<>
+ <input type="search" value={term} onChange={e=>search(e.target.value)} placeholder="Buscar por título"/>
+ {items.filter(x=>x.title.toLowerCase().includes(term.toLowerCase())).map(x=><div className="paper between" key={x.id}><div><small>{live(x)?"Publicado":x.published_at?"Programado":"Borrador"} {x.published_at&&new Date(x.published_at).toLocaleString("es-CO")}</small><h3>{x.title}</h3></div>
+ <div className="actions">{live(x)&&<a href={kind==="profile"?"./":href(x)}>Ver ↗</a>}{!isViewer&&<><button onClick={()=>edit(x)}>Editar</button><button className="danger" onClick={()=>remove(x)}>Eliminar</button></>}</div></div>)}</>)}</div>
+}

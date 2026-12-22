@@ -1,6 +1,6 @@
 begin;
 alter table public.admin_roles drop constraint if exists admin_roles_role_check;
-alter table public.admin_roles add constraint admin_roles_role_check check(role in ('owner','viewer','agenda','events','agenda_viewer','events_viewer'));
+alter table public.admin_roles add constraint admin_roles_role_check check(role in ('owner','viewer','agenda','events','agenda_viewer','events_viewer','blog','blog_viewer'));
 create or replace function public.workspace_role() returns text language sql stable security definer set search_path='' as $$
  select coalesce((select role from public.admin_roles where user_id=auth.uid()),'none')
 $$;

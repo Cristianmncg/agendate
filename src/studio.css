@@ -1,0 +1,45 @@
+.studio{--teal:#16655a;--navy:#162f3b;color:var(--navy);overflow-wrap:anywhere}
+.studio *{box-sizing:border-box}
+.studio :is(h1,h2,h3){font-family:Fraunces,Georgia,serif;line-height:1.12;margin:12px 0}
+.studio h1{font-size:clamp(34px,5vw,60px);letter-spacing:-.04em}
+.studio h2{font-size:clamp(25px,3vw,36px);letter-spacing:-.025em}
+.studio h3{font-size:23px}
+.studio p,.studio li{line-height:1.68;color:#435768}
+.studio a{color:var(--teal);font-weight:600;text-underline-offset:4px}
+.studio small{font:500 12px "IBM Plex Mono",monospace;color:#386c65}
+.studio .hero{background:radial-gradient(ellipse at 92% 130%,#268e77,transparent 58%),#132f3f;color:white;padding:clamp(25px,5vw,64px);border-radius:28px;display:grid;grid-template-columns:1.65fr 1fr;align-items:center;gap:24px;overflow:hidden}
+.studio .hero h1{font-size:clamp(45px,6vw,78px);line-height:.99;margin:24px 0}
+.studio .hero small{color:#afdccc;letter-spacing:1.7px}
+.studio .hero p{color:#def0ea;max-width:49ch;font-size:17px}
+.studio .hero a{color:white;text-decoration:none}
+.studio .hero .pill{background:#ffdda2;color:#153946}
+.studio .monogram{justify-self:center;position:relative;font:italic 600 clamp(90px,12vw,160px) Fraunces,serif;letter-spacing:-.09em;color:#eaf9ec;transform:rotate(-9deg)}
+.studio .monogram span{color:#ffcd80}
+.studio .monogram:after,.studio .monogram:before{content:"";position:absolute;inset:-22% -27%;border:1px solid #bfffe177;border-radius:50%;transform:rotate(-28deg)}
+.studio .monogram:after{transform:rotate(31deg);inset:-26% -32%}
+.studio .paths,.studio .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:16px;margin:18px 0}
+.studio .paths a,.studio .paper{display:block;background:#ffffffdc;border:1px solid white;border-radius:18px;padding:clamp(16px,2.3vw,28px);box-shadow:0 7px 28px #15334009;margin:14px 0}
+.studio .paths a{display:flex;align-items:center;gap:12px;margin:0;text-decoration:none;padding:21px}
+.studio .paths svg:last-child{margin-left:auto}
+.studio .tile{color:inherit;text-decoration:none;margin:0;transition:transform .18s}
+.studio :is(.tile,.paths a):hover{transform:translateY(-3px);background:white}
+.studio .tile p{font-weight:400;margin-bottom:0}
+.studio .between,.studio .actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0}
+.studio .between{justify-content:space-between;margin-top:30px}
+.studio :is(button,.pill){display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--teal);color:white;padding:12px 17px;border:0;border-radius:12px;text-decoration:none;font:600 14px Inter,sans-serif;cursor:pointer}
+.studio button.light{color:var(--teal);background:#e0f0e9}
+.studio button.danger{color:#973338;background:#ffeded}
+.studio button:disabled{opacity:.55;cursor:wait}
+.studio label{display:block;font-size:14px;font-weight:600;margin:14px 0}
+.studio :is(input:not([type=checkbox]),textarea,select){display:block;font:400 15px/1.5 Inter,sans-serif;padding:12px;background:white;border:1px solid #cbdad9;color:inherit;border-radius:11px;width:100%;margin:6px 0;min-width:0}
+.studio .actions :is(input,select){flex:1 1 210px}
+.studio img,.studio :is(pre,table){max-width:100%;overflow:auto}
+.studio .cover{width:100%;max-height:390px;object-fit:cover;border-radius:14px;margin-bottom:15px}
+.studio .tile .cover{aspect-ratio:16/9}
+.studio .reading{max-width:820px;margin:20px auto;padding:clamp(18px,5vw,64px);font-size:17px}
+.studio blockquote{margin:12px 0;padding:12px 18px;background:#edf6f0;border-left:3px solid #388773;line-height:1.6}
+.studio table{width:100%;border-collapse:collapse;display:block}
+.studio td,.studio th{padding:12px;text-align:left;border-bottom:1px solid #cfdadf}
+.studio .metric{display:block;font:600 36px Fraunces,serif;margin-top:8px}
+.studio progress{accent-color:var(--teal);width:105px;display:block}
+@media(max-width:760px){.studio .hero{grid-template-columns:1fr}.studio .monogram{display:none}.studio .paths{grid-template-columns:1fr 1fr;gap:8px}.studio .paths a{padding:12px;gap:6px;font-size:13px}.studio .paths svg:last-child{display:none}.workspace .topline nav{justify-content:center}.workspace .topline nav a{font-size:12px}.workspace .topline nav svg{display:none}}

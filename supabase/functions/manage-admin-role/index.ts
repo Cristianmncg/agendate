@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
 
     if (action === "set_role") {
       const { email, role } = body;
-      if (!email || !["owner","viewer","agenda","events","agenda_viewer","events_viewer"].includes(role)) {
+      if (!email || !["owner","viewer","agenda","events","agenda_viewer","events_viewer","blog","blog_viewer"].includes(role)) {
         return new Response(JSON.stringify({ error: "Correo o rol no válido." }), { status: 400, headers: corsHeaders() });
       }
       const { data: usersList, error: listErr } = await supabase.auth.admin.listUsers();

@@ -32,3 +32,4 @@
 .workspace .control nav{gap:3px}
 .workspace .account{gap:0}
 }
+.workspace .brand{font-size:clamp(19px,2vw,25px)}@media(max-width:1060px){.workspace .topline nav{order:3;width:100%;justify-content:center}}

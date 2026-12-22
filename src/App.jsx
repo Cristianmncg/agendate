@@ -1,3 +1,5 @@
+import {BrandHome,Library,Studio,publicPages,studioPages} from "./Studio";
+import {Metrics} from "./Metrics";
 import {Navigation,resolvePanel,teamRoles,useNavigation} from "./Navigation";
 import { useState, useEffect, useCallback, useMemo, useRef, Fragment } from "react";
 import {
@@ -761,19 +763,24 @@ export default function App() {
         <Navigation {...{view,navigate,adminRole,isAdmin,handleSignOut,panel}} />
 
         {view === "home" ? (
-          <EventsHomeView
+          <BrandHome><EventsHomeView
             showToast={showToast}
             onSelectEvent={(id) => navigate("events",id)}
             onSeeAll={() => navigate("events")}
 
-          />
+          /></BrandHome>
+        ) : publicPages.includes(view) ? (
+          <Library key={view} {...{view,session,showToast}}/>
         ) : view === "form" ? (
           <FormView topics={topics.filter((t) => t.status === "open" && !t.archived_at)} loadingTopics={loadingTopics} showToast={showToast} />
-        ) : view === "events" ? (
-          <EventsPublicView showToast={showToast} focusEventId={focusEventId} />
+        ) : ["events","archive"].includes(view) ? (
+          <><div className="studio"><div className="actions"><button className={view==="events"?"":"light"} onClick={()=>navigate("events")}>Próximos eventos</button><button className={view==="archive"?"":"light"} onClick={()=>navigate("archive")}>Histórico de eventos</button></div></div>
+          <EventsPublicView key={view} archive={view==="archive"} showToast={showToast} focusEventId={focusEventId} /></>
         ) : session === undefined || (session && !adminRole) ? <Card>Comprobando acceso…</Card>
         : !session ? <AdminLogin showToast={showToast} />
         : !panel ? <Card>{adminRole==="error" ? "No pudimos comprobar tus permisos. Recarga la página." : "Tu cuenta no tiene acceso a esta sección. Solicita acceso al responsable del equipo."}</Card>
+        : studioPages.includes(panel) ? <Studio key={panel} panel={panel} {...adminProps}/>
+        : panel==="analytics" ? <Metrics/>
         : panel==="history" ? <HistoryView onBack={()=>navigate("agenda")} />
         : panel==="admins" ? <AdminsPanel {...adminProps} onBack={()=>navigate("dashboard")} />
         : panel==="checkin" ? <CheckInView {...adminProps} onBack={()=>navigate("manage-events")} />
@@ -933,7 +940,7 @@ function AdminLogin({ showToast }) {
           <Lock size={22} color={COLORS.moss} />
         </div>
         <div style={{ fontFamily: "Fraunces, serif", fontWeight: 600, fontSize: 19, marginBottom: 4 }}>Acceso de administrador</div>
-        <p style={{ fontSize: 13.5, color: COLORS.inkSoft, marginBottom: 16 }}>Solo tú puedes ver las estadísticas, crear asuntos y cerrar rondas de disponibilidad.</p>
+        <p style={{ fontSize: 13.5, color: COLORS.inkSoft, marginBottom: 16 }}>Ingresa para acceder a los equipos que administras.</p>
         <div style={{ display: "grid", gap: 10 }}>
           <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Correo" type="email" style={inputStyle} onKeyDown={(e) => e.key === "Enter" && handleLogin()} />
           <input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Contraseña" type="password" style={inputStyle} onKeyDown={(e) => e.key === "Enter" && handleLogin()} />
@@ -1492,7 +1499,8 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
   const cardRef = useRef(null);
   const taken = occupancy[event.id] || 0;
   const isFull = event.capacity != null && taken >= event.capacity;
-  const isOpen = event.status === "open" && !isFull;
+  const finished = eventDateTimeUTC(event).end <= new Date();
+  const isOpen = !finished && event.status === "open" && !isFull;
 
   useEffect(() => {
     if (isFocused && cardRef.current) {
@@ -1547,7 +1555,7 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
               border: `1px solid ${isOpen ? "rgba(47,125,100,0.25)" : "rgba(176,82,79,0.25)"}`,
             }}
           >
-            {event.status === "closed" ? "Inscripciones cerradas" : isFull ? "Cupo lleno" : "Inscripciones abiertas"}
+            {finished ? "Finalizado" : event.status === "closed" ? "Inscripciones cerradas" : isFull ? "Cupo lleno" : "Inscripciones abiertas"}
           </span>
         </div>
 
@@ -1801,11 +1809,11 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
   }, []);
 
   const upcoming = useMemo(
-    () => events.filter((e) => e.event_date >= todayStr).sort((a, b) => a.event_date.localeCompare(b.event_date) || a.start_hour - b.start_hour),
+    () => events.filter((e) => eventDateTimeUTC(e).end > new Date()).sort((a, b) => a.event_date.localeCompare(b.event_date) || a.start_hour - b.start_hour),
     [events, todayStr]
   );
   const past = useMemo(
-    () => events.filter((e) => e.event_date < todayStr).sort((a, b) => b.event_date.localeCompare(a.event_date)).slice(0, 6),
+    () => events.filter((e) => e.in_history && eventDateTimeUTC(e).end <= new Date()).sort((a, b) => b.event_date.localeCompare(a.event_date)).slice(0, 6),
     [events, todayStr]
   );
 
@@ -1838,7 +1846,7 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
 
   return (
     <div style={{ display: "grid", gap: 24 }}>
-      <Card>
+      {upcoming.length>0 && <Card>
         <div style={{ position: "relative" }}>
           <Search size={15} style={{ position: "absolute", left: 11, top: 11, color: COLORS.slate }} />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar eventos…" style={{ ...inputStyle, paddingLeft: 34, width: "100%" }} />
@@ -1862,7 +1870,7 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
             ))}
           </div>
         )}
-      </Card>
+      </Card>}
 
       {isFiltering ? (
         <div>
@@ -1923,7 +1931,7 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
               <FieldLabel>Así fue</FieldLabel>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 14, marginTop: 12 }}>
                 {past.map((e) => (
-                  <div key={e.id} onClick={() => onSelectEvent(e.id)} style={{ cursor: "pointer", borderRadius: 16, overflow: "hidden", opacity: 0.92 }}>
+                  <div key={e.id} onClick={() => location.assign("?view=archive#"+e.id)} style={{ cursor: "pointer", borderRadius: 16, overflow: "hidden", opacity: 0.92 }}>
                     {e.media_url ? (
                       <EventMedia url={e.media_url} type={e.media_type} aspectRatio="4:5" />
                     ) : (
@@ -1949,7 +1957,7 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
   );
 }
 
-function EventsPublicView({ showToast, focusEventId }) {
+function EventsPublicView({ showToast, focusEventId, archive }) {
   const [events, setEvents] = useState([]);
   const [occupancy, setOccupancy] = useState({});
   const [loading, setLoading] = useState(true);
@@ -1964,7 +1972,7 @@ function EventsPublicView({ showToast, focusEventId }) {
     const { data: occData } = await supabase.from("public_event_occupancy").select("*");
     const map = {};
     (occData || []).forEach((row) => (map[row.event_id] = row.taken));
-    setEvents(eventsData || []);
+    setEvents((eventsData || []).filter(e=>archive ? e.in_history && eventDateTimeUTC(e).end <= new Date() : eventDateTimeUTC(e).end > new Date()).sort((a,b)=>(archive?-1:1)*(eventDateTimeUTC(a).start-eventDateTimeUTC(b).start)));
     setOccupancy(map);
     setLoading(false);
   }, []);
@@ -2025,7 +2033,7 @@ function EventsPublicView({ showToast, focusEventId }) {
   if (events.length === 0) {
     return (
       <Card>
-        <EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title="No hay eventos por ahora" text="Vuelve a revisar más adelante." />
+        <EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title={archive?"Aún no hay eventos publicados en el histórico":"No hay eventos por ahora"} text="Vuelve a revisar más adelante." />
       </Card>
     );
   }
@@ -2033,7 +2041,7 @@ function EventsPublicView({ showToast, focusEventId }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 20, alignItems: "start" }}>
       {events.map((event) => (
-        <EventCard key={event.id} event={event} occupancy={occupancy} showToast={showToast} isFocused={event.id === focusEventId} onRecheckCapacity={recheckCapacity} onRegistered={handleRegistered} />
+        <EventCard key={event.id} event={event} occupancy={occupancy} showToast={showToast} isFocused={event.id === (archive?location.hash.slice(1):focusEventId)} onRecheckCapacity={recheckCapacity} onRegistered={handleRegistered} />
       ))}
     </div>
   );
@@ -3496,17 +3504,6 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
   };
   const fileInputRef = useRef(null);
 
-  // Analítica simple: cuántas inscripciones tiene cada evento, para poder
-  // comparar contra sus vistas (events.view_count).
-  const [registrationCounts, setRegistrationCounts] = useState({});
-
-  const loadRegistrationCounts = useCallback(async () => {
-    const { data } = await supabase.from("event_registrations").select("event_id");
-    const counts = {};
-    (data || []).forEach((r) => (counts[r.event_id] = (counts[r.event_id] || 0) + 1));
-    setRegistrationCounts(counts);
-  }, []);
-
   const loadEvents = useCallback(async () => {
     setLoading(true);
     const { data } = await supabase.from("events").select("*").order("event_date", { ascending: true }).order("start_hour", { ascending: true });
@@ -3516,8 +3513,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
 
   useEffect(() => {
     loadEvents();
-    loadRegistrationCounts();
-  }, [loadEvents, loadRegistrationCounts]);
+  }, [loadEvents]);
 
   const loadRegistrations = useCallback(async (eventId) => {
     if (!eventId) {
@@ -3826,44 +3822,19 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
         </div>
         <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 0" }}>Cursos, talleres o charlas con fecha y hora fija. Cambia el estado para controlar si se muestran y si aceptan inscripciones.</p>
       </Card>}
-      {panel==="analytics" && <Card>
-
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-          <FieldLabel noMargin>Analítica</FieldLabel>
-
-        </div>
-        {events.length===0 ? <p>Aún no hay eventos para comparar.</p> : (
-          <div style={{ overflowX: "auto", marginTop: 12, borderRadius: 14, border: "1px solid rgba(255,255,255,0.5)" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
-              <thead>
-                <tr>
-                  {["Evento", "Vistas", "Inscritos", "Conversión"].map((h) => (
-                    <th key={h} style={{ textAlign: "left", padding: "8px 10px", borderBottom: "1px solid rgba(255,255,255,0.6)", color: COLORS.inkSoft, background: "rgba(255,255,255,0.3)" }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {events.map((e) => {
-                  const views = e.view_count || 0;
-                  const regs = registrationCounts[e.id] || 0;
-                  const conversion = views > 0 ? Math.round((regs / views) * 100) : null;
-                  return (
-                    <tr key={e.id}>
-                      <td style={{ padding: "7px 10px", borderBottom: "1px solid rgba(255,255,255,0.4)" }}>{e.title}</td>
-                      <td style={{ padding: "7px 10px", borderBottom: "1px solid rgba(255,255,255,0.4)", fontFamily: "IBM Plex Mono, monospace" }}>{views}</td>
-                      <td style={{ padding: "7px 10px", borderBottom: "1px solid rgba(255,255,255,0.4)", fontFamily: "IBM Plex Mono, monospace" }}>{regs}</td>
-                      <td style={{ padding: "7px 10px", borderBottom: "1px solid rgba(255,255,255,0.4)", fontFamily: "IBM Plex Mono, monospace" }}>{conversion === null ? "—" : `${conversion}%`}</td>
-                    </tr>
-                  );
-                })}
-                {events.length === 0 && (
-                  <tr><td colSpan={4} style={{ padding: 14, color: COLORS.slate }}>Sin eventos todavía.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>}
+      {panel==="manage-history" && <section className="studio">
+        <h2>Histórico de eventos</h2>
+        <p>Elige qué eventos finalizados mostrar en la portada y el histórico. Puedes dejar la selección lista antes de que terminen. Los borradores permanecen privados.</p>
+        {events.length===0 && <p className="paper">Aquí aparecerán los eventos que crees en Programación.</p>}
+        {events.slice().reverse().map(e=><div className="paper between" key={e.id}>
+          <div><small>{e.event_date} · {e.status==="draft"?"Borrador":!e.in_history?"Oculto":eventDateTimeUTC(e).end>new Date()?"Al finalizar":"Visible"}</small><h3>{e.title}</h3></div>
+          <label><input type="checkbox" disabled={isViewer} checked={!!e.in_history} onChange={async ev=>{
+            const {error}=await supabase.from("events").update({in_history:ev.target.checked}).eq("id",e.id).select("id").single();
+            if(error)return showToast(error.message,"error");
+            loadEvents();
+          }}/> Mostrar en el histórico</label>
+        </div>)}
+      </section>}
       {panel==="site" && !isViewer && (
 
         <Card>
