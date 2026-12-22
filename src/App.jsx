@@ -1,3 +1,4 @@
+import {RSVP,ReminderPanel} from "./Attendance";
 import {BrandHome,Library,Studio,publicPages,studioPages} from "./Studio";
 import {Metrics} from "./Metrics";
 import {Navigation,resolvePanel,teamRoles,useNavigation} from "./Navigation";
@@ -739,6 +740,7 @@ export default function App() {
     navigate("home");
   };
 
+  if(view==='rsvp')return <RSVP/>;
   if (resultId) {
     return (
       <div style={{ fontFamily: "Inter, sans-serif", minHeight: "100%", color: COLORS.ink, position: "relative" }}>
@@ -3954,6 +3956,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
         </Card>
       )}
 
+      {selectedEvent && <ReminderPanel key={selectedEvent.id} item={selectedEvent} kind="events" {...{isViewer,showToast}}/>}
       {selectedEvent && !isViewer && (
         <Card>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
@@ -4749,6 +4752,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             {hasPreviousWinner && ` · Horario acordado: ${previousWinnerLabel}`}
           </div>
         )}
+        {selectedTopic && <ReminderPanel key={selectedTopic.id} item={selectedTopic} kind="topics" {...{isViewer,showToast}}/>}
         {scheduleChanged && (
           <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 14px", borderRadius: 12, background: "rgba(240,220,220,0.5)", border: `1px solid rgba(176,82,79,0.3)` }}>
             <AlertCircle size={16} color={COLORS.alert} />

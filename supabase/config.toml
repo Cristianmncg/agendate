@@ -35,3 +35,6 @@ verify_jwt = false
 
 [functions.verify-ticket]
 verify_jwt = true
+
+[functions.attendance-mail]
+verify_jwt = false
