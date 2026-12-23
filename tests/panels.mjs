@@ -5,7 +5,7 @@ import {renderToStaticMarkup} from "react-dom/server";
 globalThis.location=new URL("https://example.org/");
 globalThis.localStorage=globalThis.sessionStorage={getItem:()=>null};
 globalThis.window={location};
-const result=await build({stdin:{contents:'export * from "./src/Planner";export * from "./src/Explore";export * from "./src/Meeting";export * from "./src/Sharing";export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
+const result=await build({stdin:{contents:'export * from "./src/Front";export * from "./src/EventIdentity";export * from "./src/Planner";export * from "./src/Explore";export * from "./src/Meeting";export * from "./src/Sharing";export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
 const {createRequire}=await import("node:module");
 const mod={exports:{}};
 new Function("module","require",result.outputFiles[0].text)(mod,createRequire(import.meta.url));
@@ -54,3 +54,16 @@ for(const k in api.paths){location.href=new URL(api.address(k),location.origin).
 location.href="https://example.org/inexistente";
 assert.equal(api.readRoute().view,"missing");
 console.log("Calendario y rutas públicas verificados");
+
+const {credits,phase}=await import("../supabase/functions/_shared/credit.mjs");
+const host={participation:{type:"host",owner:"Fundación de ejemplo",roles:["sponsor"]}};
+assert.ok(credits(host)[0].includes("Fundación"));
+assert.ok(!credits(host).join(" ").includes("Patrocinio"));
+assert.deepEqual(credits({}),[]);
+assert.equal(phase(10,20,9),"future");assert.equal(phase(10,20,10),"now");assert.equal(phase(10,20,20),"past");
+const props={event:{fields_config:{participation:{stream:"https://example.org",broadcast:true}}},period:{start:new Date(10),end:new Date(20)},time:15};
+assert.ok(render(api.Timing,props).includes("Ver transmisión"));
+assert.ok(!render(api.Timing,{...props,time:20}).includes("Ver transmisión"));
+const cover=render(api.Front,{items:["post","project","quote"].map(kind=>({id:kind,kind,title:"Título "+kind,summary:"Texto"}))});
+for(const dest of ["/punto-de-partida","/blog?item=post","/proyectos?item=project","/opiniones?item=quote"])assert.ok(cover.includes(dest));
+console.log("Atribución de eventos, límites horarios, transmisión y portada verificados");

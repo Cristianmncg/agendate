@@ -1,3 +1,4 @@
+import {Front} from "./Front";
 import {address,Skeleton} from "./Explore";
 import {Share} from "./Sharing";
 import {EmptyLibrary,TileMeta} from "./PageIntro";
@@ -104,13 +105,14 @@ export function BrandHome({brand,children}){
  <div className="studio">
   <Cover profile={profile} photo={url(profile?.cover)||"/cristian.png"} brand={brand}/>
   {error && <p>{error}</p>}
+  <Front items={items}/>
   <Impact/>
   {profile?.body && <div className="paper"><Markdown>{profile.body}</Markdown>{url(profile.link)&&<a href={profile.link}>Más sobre mí ↗</a>}</div>}
-  {["project","post","resource","course","quote"].map(kind=>{
+  {["resource","course"].map(kind=>{
     const rows=items?.filter(x=>x.kind===kind).slice(0,3);
     return rows?.length ? <section key={kind}><div className="between"><h2>{kind==="quote"?"Lo que dicen mis clientes":kinds[kind]}</h2><a href={"?view="+routes[kind]}>Ver más →</a></div><Tiles items={rows}/></section>:null
   })}
-  <div className="between"><h2>Eventos</h2><a href="?view=archive">Histórico →</a></div>
+  <div className="frontTitle"><h2>Eventos <em>y alianzas</em></h2><a href="/historico">Ver histórico ↗</a></div><p className="eventNote">Aquí encontrarás encuentros de Gestiona con Cristian y de otras organizaciones. En cada ficha puedes consultar quién presenta el evento y cómo participo.</p>
  </div>
  {children}
  <div className="studio"><div className="between"><h2>Conversaciones</h2><a href="?view=community">Ir a la comunidad →</a></div>

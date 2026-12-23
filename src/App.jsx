@@ -1,3 +1,5 @@
+import {Signature,Timing,ParticipationFields} from "./EventIdentity";
+import {credits,phase} from "../supabase/functions/_shared/credit.mjs";
 import {Receipt} from "./Office";
 import {Missing} from "./Explore";
 import {Countdown,MeetingFields,Room,useRoom,wall,instant,pretty} from "./Meeting";
@@ -1340,6 +1342,7 @@ async function downloadTicketPDF(ticketData) {
     y += 16;
   }
   const pdfRoles = Array.isArray(event.roles) && event.roles.length > 0 ? event.roles : event.organizer ? [{ category: "Dictado por", names: [event.organizer] }] : [];
+  for(const line of credits(event.fields_config)){doc.setFontSize(10);const lines=doc.splitTextToSize(line,pageWidth-40);doc.text(lines,20,y);y+=12*lines.length}
   if (pdfRoles.length > 0) {
     doc.setFontSize(10);
     doc.setTextColor(...slateRGB);
@@ -1437,7 +1440,7 @@ function TicketCard({ ticketData }) {
       <div style={{ padding: "16px 18px" }}>
         <p style={{ margin: "0 0 4px", fontSize: 13.5, fontWeight: 600, color: COLORS.ink }}>{formatEventDateLabel(event.event_date)}</p>
         <p style={{ margin: "0 0 4px", fontSize: 13, color: COLORS.inkSoft }}>{String(event.start_hour).padStart(2, "0")}:00 ({countryLabel(event.base_country)})</p>
-        {event.location && <p style={{ margin: "0 0 4px", fontSize: 13, color: COLORS.inkSoft }}>📍 {event.location}</p>}
+        <Signature event={event}/>{event.location && <p style={{ margin: "0 0 4px", fontSize: 13, color: COLORS.inkSoft }}>📍 {event.location}</p>}
         <RolesDisplay event={event} />
         {event.description && <p style={{ margin: "8px 0 0", fontSize: 12.5, color: COLORS.inkSoft }}>{event.description}</p>}
         <SocialLinksRow event={event} />
@@ -1515,11 +1518,7 @@ function SocialLinksRow({ event }) {
 }
 
 function EventExtras({event}){
- const [time,tick]=useState(Date.now());
- useEffect(()=>{const t=setInterval(()=>tick(Date.now()),30000);return()=>clearInterval(t)},[]);
- const start=eventDateTimeUTC(event).start.getTime(),mins=Math.ceil((start-time)/60000);
- return <div style={{borderTop:"5px solid "+(event.fields_config?.color||"#ff791b"),paddingTop:10}}>
- {mins>0&&<small>Faltan {Math.floor(mins/1440)} d · {Math.floor(mins%1440/60)} h · {mins%60} min</small>}
+ return <div><Signature event={event}/><Timing event={event} time={Date.now()} period={eventDateTimeUTC(event)}/>
  {!!event.fields_config?.gallery?.length&&<details><summary>Galería del evento</summary><div className="gcGallery">{event.fields_config.gallery.map((url,i)=><a href={url} target="_blank" rel="noreferrer" key={i}><img src={url} loading="lazy" alt={"Foto "+(i+1)} referrerPolicy="no-referrer"/></a>)}</div></details>}</div>
 }
 function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, onRegistered }) {
@@ -1576,7 +1575,7 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
           <div>
             <FieldLabel noMargin>{event.title}</FieldLabel>{event.location&&!/^https?:/i.test(event.location)&&!/(virtual|online|zoom|meet)/i.test(event.location)&&<a target="_blank" rel="noreferrer" href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(event.location)}>Cómo llegar ↗</a>}
             <RolesDisplay event={event} />
-            {isFocused&&!finished&&<Receipt target={event.id} kind="event"/>}{!finished&&<Share title={event.title} view="events" id={event.id}/>}
+            {!finished&&eventDateTimeUTC(event).start>new Date()&&<a className="eventSave" href={buildGoogleCalendarUrl(event.title,eventDateTimeUTC(event).start,eventDateTimeUTC(event).end)} target="_blank" rel="noreferrer"><CalendarPlus size={16}/> Guardar en mi calendario</a>}{isFocused&&!finished&&<Receipt target={event.id} kind="event"/>}{!finished&&<Share title={event.title} view="events" id={event.id}/>}
           </div>
           <span
             style={{
@@ -1679,7 +1678,7 @@ function EventHomeCard({ event, occupancy, onSelectEvent, categoryName }) {
   const ratio = event.media_aspect_ratio && event.media_aspect_ratio !== "auto" ? event.media_aspect_ratio : "16:9";
   return (
     <div
-      onClick={() => onSelectEvent(event.id)}
+      role="link" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter")onSelectEvent(event.id)}} onClick={() => onSelectEvent(event.id)}
       style={{ cursor: "pointer", borderRadius: 18, overflow: "hidden", background: COLORS.glassBg, backdropFilter: "blur(18px)", WebkitBackdropFilter: "blur(18px)", border: `1px solid ${COLORS.glassBorder}`, boxShadow: "0 8px 24px rgba(30,42,68,0.08)" }}
     >
       {event.media_url ? (
@@ -1696,7 +1695,7 @@ function EventHomeCard({ event, occupancy, onSelectEvent, categoryName }) {
             </span>
           )}
         </div>
-        <div style={{ fontFamily: "Fraunces, serif", fontWeight: 600, fontSize: 15.5, color: COLORS.ink, lineHeight: 1.25 }}>{event.title}</div>
+        <div style={{ fontFamily: "Fraunces, serif", fontWeight: 600, fontSize: 15.5, color: COLORS.ink, lineHeight: 1.25 }}>{event.title}</div><Signature event={event}/><Timing compact event={event} time={Date.now()} period={eventDateTimeUTC(event)}/>
         <div style={{ fontSize: 12, color: COLORS.slate, fontFamily: "IBM Plex Mono, monospace", marginTop: 6 }}>
           {formatEventDateLabel(event.event_date)} · {String(event.start_hour).padStart(2, "0")}:00
         </div>
@@ -1720,7 +1719,7 @@ function EventBanner({ event, onSelectEvent }) {
       <div style={{ position: "absolute", inset: 0, background: "linear-gradient(0deg, rgba(10,14,20,0.75), rgba(10,14,20,0.05) 65%)" }} />
       <div style={{ position: "relative", padding: 28, color: "#fff", width: "100%" }}>
         <div style={{ fontSize: 11, letterSpacing: "1px", opacity: 0.9, fontFamily: "IBM Plex Mono, monospace" }}>EVENTO DESTACADO</div>
-        <div style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 30, marginTop: 4 }}>{event.title}</div>
+        <div style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 30, marginTop: 4 }}>{event.title}</div><Signature event={event}/><Timing compact event={event} time={Date.now()} period={eventDateTimeUTC(event)}/>
         <div style={{ fontSize: 14, marginTop: 6, opacity: 0.92 }}>
           {formatEventDateLabel(event.event_date)} · {String(event.start_hour).padStart(2, "0")}:00{event.location ? ` · 📍 ${event.location}` : ""}
         </div>
@@ -1796,7 +1795,7 @@ function NewsletterSignup({ showToast }) {
   return (
     <div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tu-correo@ejemplo.com" type="email" style={{ ...inputStyle, flex: "1 1 240px" }} />
+        <input value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Correo para avisos de eventos" placeholder="tu-correo@ejemplo.com" type="email" style={{ ...inputStyle, flex: "1 1 240px" }} />
         <button onClick={handleSubmit} disabled={!canSubmit || submitting} style={{ ...primaryButtonStyle, opacity: !canSubmit || submitting ? 0.5 : 1 }}>
           {submitting ? "Enviando…" : "Avísame"}
         </button>
@@ -1814,59 +1813,55 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
   const [categories, setCategories] = useState([]);
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [signup,showSignup]=useState(false);
+  const [failed,fail]=useState(false);
   const [search, setSearch] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState(null);
 
   useEffect(() => {
-    (async () => {
-      setLoading(true);
+    let active=true;
+    async function refresh(){
       const [eventsRes, occRes, catRes, settingsRes] = await Promise.all([
         supabase.from("events").select("*").in("status",["open","closed"]).order("event_date", { ascending: true }),
         supabase.from("public_event_occupancy").select("*"),
         supabase.from("event_categories").select("*").order("name", { ascending: true }),
         supabase.from("public_site_settings").select("*").maybeSingle(),
       ]);
+      if(!active)return;
       const occMap = {};
       (occRes.data || []).forEach((row) => (occMap[row.event_id] = row.taken));
-      setEvents(eventsRes.data || []);
+      fail(!!eventsRes.error);if(eventsRes.data)setEvents(eventsRes.data);
       setOccupancy(occMap);
       setCategories(catRes.data || []);
       setSettings(settingsRes.data || null);
       setLoading(false);
-    })();
+    }
+    refresh();const timer=setInterval(()=>{if(!document.hidden)refresh()},60000);window.addEventListener("focus",refresh);return()=>{active=false;clearInterval(timer);window.removeEventListener("focus",refresh)};
   }, []);
 
   const categoryName = (id) => categories.find((c) => c.id === id)?.name;
 
-  const todayStr = useMemo(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  }, []);
-
-  const upcoming = useMemo(
-    () => events.filter((e) => eventDateTimeUTC(e).end > new Date()).sort((a, b) => a.event_date.localeCompare(b.event_date) || a.start_hour - b.start_hour),
-    [events, todayStr]
-  );
-  const past = useMemo(
-    () => events.filter((e) => e.in_history && eventDateTimeUTC(e).end <= new Date()).sort((a, b) => b.event_date.localeCompare(a.event_date)).slice(0, 6),
-    [events, todayStr]
-  );
-
+  const [now,tick]=useState(Date.now);
+  useEffect(()=>{const id=setInterval(()=>tick(Date.now()),15000);return()=>clearInterval(id)},[]);
+  const state=e=>{const {start,end}=eventDateTimeUTC(e);return phase(start,end,now)};
+  const running=events.filter(e=>state(e)==="now");
+  const upcoming=events.filter(e=>state(e)==="future").sort((a,b)=>eventDateTimeUTC(a).start-eventDateTimeUTC(b).start);
+  const past=events.filter(e=>e.in_history&&state(e)==="past").sort((a,b)=>eventDateTimeUTC(b).end-eventDateTimeUTC(a).end).slice(0,4);
   const bannerEvent = useMemo(() => upcoming.find((e) => e.is_banner) || null, [upcoming]);
   const featuredEvents = useMemo(
-    () => upcoming.filter((e) => e.is_featured).sort((a, b) => (a.featured_order ?? 999) - (b.featured_order ?? 999)),
+    () => upcoming.filter((e) => e.is_featured&&e.id!==bannerEvent?.id).sort((a, b) => (a.featured_order ?? 999) - (b.featured_order ?? 999)),
     [upcoming]
   );
 
   const isFiltering = search.trim() !== "" || selectedCategoryId !== null;
   const filteredUpcoming = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return upcoming.filter((e) => {
-      const matchesSearch = !q || e.title.toLowerCase().includes(q) || (e.description || "").toLowerCase().includes(q);
+    return [...running,...upcoming].filter((e) => {
+      const matchesSearch = !q || e.title.toLowerCase().includes(q) || credits(e.fields_config).join(" ").toLowerCase().includes(q) || (e.description || "").toLowerCase().includes(q);
       const matchesCategory = !selectedCategoryId || e.category_id === selectedCategoryId;
       return matchesSearch && matchesCategory;
     });
-  }, [upcoming, search, selectedCategoryId]);
+  }, [upcoming,running, search, selectedCategoryId]);
 
   const shownIds = useMemo(() => new Set([bannerEvent?.id, ...featuredEvents.map((e) => e.id)].filter(Boolean)), [bannerEvent, featuredEvents]);
   const nextEvents = useMemo(() => upcoming.filter((e) => !shownIds.has(e.id)).slice(0, 6), [upcoming, shownIds]);
@@ -1881,7 +1876,8 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
 
   return (
     <div style={{ display: "grid", gap: 24 }}>
-      {upcoming.length>0 && <Card>
+      {failed&&<p role="alert">No se pudo actualizar la agenda. <a href="/eventos">Consultar eventos</a></p>}
+      {(running.length+upcoming.length>3||isFiltering) && <Card>
         <div style={{ position: "relative" }}>
           <Search size={15} style={{ position: "absolute", left: 11, top: 11, color: COLORS.slate }} />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar eventos…" style={{ ...inputStyle, paddingLeft: 34, width: "100%" }} />
@@ -1922,6 +1918,8 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
         </div>
       ) : (
         <>
+          {running.length>0&&<section className="nowStage"><h3>En curso ahora</h3>{running.map(e=><article key={e.id}><div><a href={"/eventos?event="+e.id}>{e.title} ↗</a><Signature event={e}/></div><Timing event={e} period={eventDateTimeUTC(e)} time={now}/></article>)}</section>}
+          {!!upcoming.length&&<div className="comingHead"><h3>Próximos eventos · {upcoming.length}</h3><a href="/eventos">Ver la agenda ↗</a></div>}
           {bannerEvent && <EventBanner event={bannerEvent} onSelectEvent={onSelectEvent} />}
 
           {featuredEvents.length > 0 && (
@@ -1937,10 +1935,6 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
 
           {nextEvents.length > 0 && (
             <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-                <FieldLabel noMargin>Próximos eventos</FieldLabel>
-                <button onClick={onSeeAll} style={ghostButtonStyle}>Ver toda la agenda</button>
-              </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16, marginTop: 12 }}>
                 {nextEvents.map((e) => (
                   <EventHomeCard key={e.id} event={e} occupancy={occupancy} onSelectEvent={onSelectEvent} categoryName={categoryName(e.category_id)} />
@@ -1949,18 +1943,7 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
             </div>
           )}
 
-          {upcoming.length === 0 && (
-            <Card>
-              <EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title="No hay eventos próximos" text="Vuelve a revisar más adelante." />
-            </Card>
-          )}
-
-          {upcoming.length > 0 && (
-            <div style={{ textAlign: "center" }}>
-              <button onClick={onSeeAll} style={primaryButtonStyle}>Ver toda la agenda</button>
-            </div>
-          )}
-
+          {!failed&&!upcoming.length&&!running.length&&<aside className="quietEvent"><Calendar size={26}/><div><strong>Próximas fechas por anunciar</strong><p>Recibe un aviso cuando se abran nuevas inscripciones.</p></div></aside>}
           {past.length > 0 && (
             <div>
               <FieldLabel>Así fue</FieldLabel>
@@ -1972,7 +1955,7 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
                     ) : (
                       <div style={{ aspectRatio: "4/5", background: "rgba(30,42,68,0.06)", borderRadius: 14 }} />
                     )}
-                    <div style={{ padding: "8px 2px", fontSize: 12.5, color: COLORS.inkSoft, fontWeight: 600 }}>{e.title}</div>
+                    <div style={{ padding: "8px 2px", fontSize: 12.5, color: COLORS.inkSoft, fontWeight: 600 }}>{e.title}</div><Signature event={e}/>
                   </div>
                 ))}
               </div>
@@ -1981,11 +1964,7 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
 
           <InstitutionalSection settings={settings} />
 
-          <Card>
-            <FieldLabel noMargin>¿Quieres enterarte de nuevos eventos?</FieldLabel>
-            <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 14px" }}>Déjanos tu correo y te avisamos cuando publiquemos algo nuevo.</p>
-            <NewsletterSignup showToast={showToast} />
-          </Card>
+          <div className="eventSubscribe"><button aria-expanded={signup} onClick={()=>showSignup(!signup)}>{signup?"Cerrar suscripción":"Avisarme de nuevos eventos"} {signup?"−":"↗"}</button>{signup&&<NewsletterSignup showToast={showToast}/>}</div>
         </>
       )}
     </div>
@@ -1998,7 +1977,7 @@ function EventsPublicView({ showToast, focusEventId, archive }) {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
+
     const { data: eventsData } = await supabase
       .from("events")
       .select("*").in("status",["open","closed"])
@@ -2007,8 +1986,8 @@ function EventsPublicView({ showToast, focusEventId, archive }) {
     const { data: occData } = await supabase.from("public_event_occupancy").select("*");
     const map = {};
     (occData || []).forEach((row) => (map[row.event_id] = row.taken));
-    setEvents((eventsData || []).filter(e=>archive ? e.in_history && eventDateTimeUTC(e).end <= new Date() : (focusEventId && e.in_history) || eventDateTimeUTC(e).end > new Date()).sort((a,b)=>(archive?-1:1)*(eventDateTimeUTC(a).start-eventDateTimeUTC(b).start)));
-    setOccupancy(map);
+    if(eventsData)setEvents((eventsData || []).filter(e=>archive ? e.in_history && eventDateTimeUTC(e).end <= new Date() : (focusEventId && e.in_history) || eventDateTimeUTC(e).end > new Date()).sort((a,b)=>(archive?-1:1)*(eventDateTimeUTC(a).start-eventDateTimeUTC(b).start)));
+    if(occData)setOccupancy(map);
     setLoading(false);
   }, []);
 
@@ -2030,9 +2009,9 @@ function EventsPublicView({ showToast, focusEventId, archive }) {
   // Refresco automático cada 20 segundos mientras la persona esté viendo
   // la sección de Eventos.
   useEffect(() => {
-    const interval = setInterval(refreshOccupancy, 20000);
-    return () => clearInterval(interval);
-  }, [refreshOccupancy]);
+    const interval = setInterval(()=>{if(!document.hidden)load()}, 20000);
+    window.addEventListener("focus",load);return () => {clearInterval(interval);window.removeEventListener("focus",load)};
+  }, [load]);
 
   // Se llama justo antes de abrir el formulario de inscripción de un
   // evento: vuelve a consultar el cupo real en ese instante y dice si
@@ -2077,13 +2056,13 @@ function EventsPublicView({ showToast, focusEventId, archive }) {
     );
   }
 
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(320px,100%), 1fr))", gap: 20, alignItems: "start" }}>
-      {events.map((event) => (
-        <EventCard key={event.id} event={event} occupancy={occupancy} showToast={showToast} isFocused={event.id === (archive?location.hash.slice(1):focusEventId)} onRecheckCapacity={recheckCapacity} onRegistered={handleRegistered} />
-      ))}
-    </div>
-  );
+  const active=events.filter(e=>eventDateTimeUTC(e).start<=new Date());
+  const groups=archive?[["Histórico",events]]:[["En curso ahora",active],["Próximos eventos",events.filter(e=>!active.includes(e))]];
+  return <>{groups.map(([label,rows])=>rows.length?<section key={label}>
+    {!archive&&<h2>{label}</h2>}
+    <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(320px,100%),1fr))",gap:20,alignItems:"start" }}>
+      {rows.map(event=><EventCard key={event.id} event={event} occupancy={occupancy} showToast={showToast} isFocused={archive&&event.id===location.hash.slice(1)} onRecheckCapacity={recheckCapacity} onRegistered={handleRegistered}/>)}
+    </div></section>:null)}</>;
 }
 
 /* =========================================================================
@@ -3004,6 +2983,7 @@ function EventFormModal({ initial, onSave, onClose }) {
   const [slug,slugSet]=useState(initial?.fields_config?.slug||"");
   const [gallery,photos]=useState((initial?.fields_config?.gallery||[]).join("\n"));
   const [question,ask]=useState(initial?.fields_config?.question||"");
+  const [participation,participate]=useState({type:"",owner:"",roles:[],stream:"",broadcast:false,...initial?.fields_config?.participation});
   const [color,tint]=useState(initial?.fields_config?.color||"#ff791b");
   const initialFc = initial?.fields_config || { phone: "optional", age: "hidden", document_id: "hidden", notes: "hidden" };
   const [phoneMode, setPhoneMode] = useState(initialFc.phone || "optional");
@@ -3051,6 +3031,9 @@ function EventFormModal({ initial, onSave, onClose }) {
 
   const handleSave = async () => {
     if (!title.trim() || !eventDate) return;
+    if(["host","partner"].includes(participation.type)&&!participation.owner.trim())return alert("Escribe el nombre del responsable del evento.");
+    if(participation.type==="partner"&&!participation.roles.length)return alert("Elige cómo participas en el evento.");
+    if((participation.stream||participation.broadcast)&&!/^https:\/\/[^\s]+$/i.test(participation.stream))return alert("Añade un enlace público HTTPS válido o desactiva la transmisión.");
     setSaving(true);
     const cleanRoles = roles
       .filter((r) => r.category.trim() && r.namesText.trim())
@@ -3074,7 +3057,7 @@ function EventFormModal({ initial, onSave, onClose }) {
       duration_hours: Math.max(0.5, Number(durationHours) || 1),
       capacity: capacity === "" ? null : Math.max(1, Number(capacity)),
       status,
-      fields_config: { phone: phoneMode, age: ageMode, document_id: documentMode, notes: question&&notesMode==="hidden"?"optional":notesMode, slug,question,color,invitation,instructions,gallery:gallery.split(/\r?\n/).map(x=>x.trim()).filter(x=>/^https:\/\//i.test(x)).slice(0,12) },
+      fields_config: { phone: phoneMode, age: ageMode, document_id: documentMode, notes: question&&notesMode==="hidden"?"optional":notesMode, slug,question,color,invitation,instructions,participation:{...participation,owner:["host","partner"].includes(participation.type)?participation.owner.trim():"",roles:participation.type==="partner"?participation.roles:[]},gallery:gallery.split(/\r?\n/).map(x=>x.trim()).filter(x=>/^https:\/\//i.test(x)).slice(0,12) },
     });
     setSaving(false);
   };
@@ -3082,6 +3065,7 @@ function EventFormModal({ initial, onSave, onClose }) {
   return (
     <ModalOverlay onClose={onClose}>
       <div className="studio"><label>Enlace personalizado · ?event={slug||"identificador automático"}<input value={slug} maxLength={65} placeholder="encuentro-de-gestion" onChange={e=>slugSet(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,"-"))}/></label>
+      <ParticipationFields value={participation} onChange={participate}/>
       <label>Color del evento<input type="color" value={color} onChange={e=>tint(e.target.value)}/></label>
       <label>Galería · hasta 12 imágenes HTTPS, una por línea<textarea rows={2} value={gallery} onChange={e=>photos(e.target.value)}/></label>
       <label>Mensaje de invitación<textarea maxLength={500} value={invitation} onChange={e=>setInvitation(e.target.value)}/></label>
@@ -3931,7 +3915,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
                 <button onClick={(e) => { e.stopPropagation(); copyEventLink(event.id); }} style={iconButtonStyle} title="Copiar enlace directo a este evento"><Copy size={15} /></button>
                 {!isViewer && (
                   <>
-                    <button type="button" style={iconButtonStyle} title="Duplicar como borrador" onClick={e=>{e.stopPropagation();setShowFormFor({...event,id:null,title:event.title+" · Copia",status:"draft",event_date:"",fields_config:{...event.fields_config,slug:""}})}}><Copy size={15}/></button>
+                    <button type="button" style={iconButtonStyle} title="Duplicar como borrador" onClick={e=>{e.stopPropagation();setShowFormFor({...event,id:null,title:event.title+" · Copia",status:"draft",event_date:"",fields_config:{...event.fields_config,slug:"",participation:event.fields_config?.participation?{...event.fields_config.participation,broadcast:false,stream:""}:undefined}})}}><Copy size={15}/></button>
                     <button onClick={(e) => { e.stopPropagation(); setShowFormFor(event); }} style={iconButtonStyle} title="Editar"><PenLine size={15} /></button>
                     <button onClick={(e) => { e.stopPropagation(); deleteEvent(event); }} style={{ ...iconButtonStyle, color: COLORS.alert }} title="Eliminar"><Trash2 size={15} /></button>
                   </>

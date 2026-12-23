@@ -1,3 +1,4 @@
+import {credits} from "../_shared/credit.mjs";
 // =========================================================
 // Edge Function: register-event
 // Recibe la inscripción de una persona a un evento con fecha y hora fija.
@@ -211,6 +212,7 @@ Deno.serve(async (req) => {
                 <div style="border-top:6px solid ${/^#[a-f0-9]{6}$/i.test(fc.color)?fc.color:"#ff791b"};background:#181817;padding:16px 20px;">
                   <div style="color:#fff;font-size:11px;letter-spacing:1px;opacity:0.85;">BOLETO DIGITAL</div>
                   <div style="color:#fff;font-size:19px;font-weight:700;margin-top:2px;">${escapeHtml(event.title)}</div>
+                  ${credits(fc).map(line=>"<p style='color:white'>"+escapeHtml(line)+"</p>").join("")}
                 </div>
                 <div style="padding:18px 20px;">
                   <p style="margin:0 0 4px;font-size:14px;"><strong>${dateLabel}</strong></p>

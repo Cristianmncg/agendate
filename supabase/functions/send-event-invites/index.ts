@@ -1,3 +1,4 @@
+import {credits} from "../_shared/credit.mjs";
 // =========================================================
 // Edge Function: send-event-invites
 // NUEVA — le manda un correo a los invitados de un evento que TODAVÍA NO
@@ -71,6 +72,7 @@ Deno.serve(async (req) => {
             <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
               <h2>Todavía no te has inscrito</h2>
               <p>Hola ${clean(person.name)}, tienes pendiente inscribirte a <strong>"${clean(event?.title)}"</strong>${dateLabel ? ` (${dateLabel} · ${hh}:00)` : ""}.</p>
+              ${credits(event?.fields_config).map(line=>"<p>"+clean(line)+"</p>").join("")}
               <p>${clean(event?.fields_config?.invitation)}</p>
               ${event_url ? `<p><a href="${event_url}" style="background:#181817;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Inscribirme ahora</a></p>` : ""}
               <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>

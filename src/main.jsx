@@ -13,3 +13,4 @@ import "./edition.css";
 import "./tabs.css";
 
 import "./workspace.css";
+import "./front.css";
