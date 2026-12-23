@@ -1,10 +1,12 @@
+import {Decisions,Export} from "./Decisions.jsx";
+import {tools} from "./decisions.mjs";
 import React,{useState} from "react";
 import {example,model} from "./finance.mjs";
 const fmt=new Intl.NumberFormat("es-CO",{maximumFractionDigits:2});
 const cop=x=>x==null?"—":"$ "+fmt.format(x);
 const pct=(x,y)=>y?fmt.format(100*x/y)+" %":"—";
 const count=n=>n===null?"Inalcanzable":fmt.format(n);
-const tabs=["Equilibrio","Precios","Ventas","Estados financieros","ROI"];
+const tabs=["Equilibrio","Precios","Ventas","Estados financieros","ROI",...tools.map(t=>t.name)];
 const valid=(val,max)=>val!==""&&Number.isFinite(+val)&&+val>=0&&+val<=max;
 function Rows({rows}){
  return <dl>{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
@@ -16,7 +18,7 @@ function Investment(){
  return <div className="finGrid"><div><h3>Retorno de una inversión</h3>
  <p>Ejercicio independiente. Usa el mismo plazo para todas las cifras. Incluye en el retorno el capital recuperado.</p>
  {["Inversión inicial","Retorno bruto total","Gastos posteriores"].map((label,i)=><label key={label}>{label}<input type="number" min="0" max={1e12} value={values[i]} onChange={e=>set(values.map((v,j)=>i===j?e.target.value:v))}/></label>)}</div>
- <div role="status">{values.every(x=>valid(x,1e12))&&cost>0?<><Rows rows={[["Ganancia neta",cop(net)],["ROI del periodo",pct(net,cost)],["Retorno bruto para recuperar lo invertido",cop(cost+extra)]]}/><p>ROI = ganancia neta ÷ inversión inicial × 100. Este rendimiento es acumulado, sin anualizar ni descontar el valor del dinero en el tiempo.</p></>:<p>Indica una inversión positiva y completa los montos entre 0 y un billón.</p>}</div></div>
+ <div role="status">{values.every(x=>valid(x,1e12))&&cost>0?<><Rows rows={[["Ganancia neta",cop(net)],["ROI del periodo",pct(net,cost)],["Retorno bruto para recuperar lo invertido",cop(cost+extra)]]}/><p>ROI = ganancia neta ÷ inversión inicial × 100. Este rendimiento es acumulado, sin anualizar ni descontar el valor del dinero en el tiempo.</p><Export title="ROI" inputs={[["Inversión inicial",cost],["Retorno bruto",returned],["Gastos posteriores",extra]]} outputs={[["Ganancia neta",net,"COP"],["ROI",net*100/cost,"%"],["Retorno de equilibrio",cost+extra,"COP"]]} note="ROI acumulado sobre la inversión inicial, sin anualizar."/></>:<p>Indica una inversión positiva y completa los montos entre 0 y un billón.</p>}</div></div>
 }
 export function Finance(){
  const [type,choose]=useState(0),[tab,open]=useState(0),[data,set]=useState(example);
@@ -43,7 +45,8 @@ export function Finance(){
  <small>Simulador · COP</small><h2>¿Cómo gana dinero tu negocio?</h2>
  <div className="finModes">{tabs.map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>open(i)}>{name}</button>)}</div>
  <div hidden={tab!==4}><Investment/></div>
- {tab!==4&&<>
+ <Decisions index={tab-5}/>
+ {tab<4&&<>
  <label>Modelo de monetización<select value={type} onChange={e=>choose(+e.target.value)}>{["Venta directa","Suscripción mensual","Comisión por transacción"].map((name,i)=><option key={i} value={i}>{name}</option>)}</select></label>
  <p>{["Cada cliente nuevo realiza la misma cantidad de pedidos.","Cada suscriptor activo paga un mes completo, incluidas las altas. Las bajas salen antes del cobro.","Solo la comisión es ingreso propio. El descuento reduce tu comisión."][type]} Cambia de modelo para reutilizar los valores. Revisa el precio y el costo por unidad.</p>
  <div className="finGrid"><div className="finInputs">{fields.map(([key,label,max=1e8])=><label key={key}>{label}{key==="rate"?" (%)":""}<input type="number" required step="1" min="0" max={max} title={"0 – "+fmt.format(max)} value={data[key]} onChange={e=>set({...data,[key]:e.target.value})}/></label>)}<button className="light" onClick={()=>set(example)}>Restaurar ejemplo</button></div>
@@ -58,7 +61,8 @@ export function Finance(){
  {m.cash<0?<p>Faltan {cop(-m.cash)} para cubrir pagos. Ajusta los cobros o el aporte inicial para obtener un balance financiado.</p>:<><h3>Balance de cierre</h3><Rows rows={[["Efectivo",cop(m.cash)],["Cuentas por cobrar",cop(m.due)],["Activos",cop(m.cash+m.due)],["Pasivos",cop(0)],["Patrimonio",cop(m.equity)]]}/></>}
  </>}
  <small>Proyección educativa de un mes. Se pagan todos los costos al contado. Sin deuda, inventarios, impuestos, depreciación ni saldos previos aparte de la caja inicial. El guion indica que falta una base de cálculo.</small>
- </>}</div></div></>}
+ </>}</div></div>
+ {!error&&<Export title={tabs[tab]+" · "+["Venta directa","Suscripción mensual","Comisión"][type]} inputs={fields.map(([k,label])=>[label+(k==="rate"?" (%)":""),d[k]])} outputs={tab<3?results[tab].map(([k,v])=>{const n=Number(v.replace(/[$ %.]/g,"").replace(",","."));return [k,Number.isFinite(n)?n:v,v.includes("%")?"%":v.includes("$")?"COP":""]}):[["Ingresos",m.revenue],["Costos variables",m.variable],["Fijos y captación",m.fixed],["Resultado operativo",m.profit],["Cobros",m.receipts],["Pagos",m.fixed+m.variable],["Flujo operativo",m.flow],["Caja final",m.cash],["Cuentas por cobrar",m.due],...(m.cash>=0?[["Activos",m.cash+m.due],["Pasivos",0],["Patrimonio",m.equity]]:[])]} note="Proyección mensual en COP sin impuestos, deuda, inventarios ni depreciación. Una caja negativa indica pagos sin financiar."/>}</>}
  <p>Las cifras se quedan en esta pantalla. Al salir se restablece el ejemplo.</p>
  </section>
 }

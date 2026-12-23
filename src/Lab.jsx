@@ -65,7 +65,7 @@ export function Lab({items,Tiles}){
  return <div className="studio valueLab">
  <small>Gestiona con Cristian / Herramientas</small><h1>Laboratorio de valor</h1>
  <nav aria-label="Elige tu ruta">{Object.entries(routes).map(([k,r])=><a key={k} aria-current={route===k?"page":undefined} href={"/laboratorio?ruta="+k}>{r.label}</a>)}</nav>
- <a href="#simulador">Ir a las calculadoras de ROI, ventas, precios y equilibrio ↓</a><div className="valueSpread"><div><h2>{path.goal}</h2><p>{path.intro}</p>
+ <a href="#simulador">Explorar calculadoras de inversión, precios, costos y ventas ↓</a><div className="valueSpread"><div><h2>{path.goal}</h2><p>{path.intro}</p>
  {reading&&<p><a href={"/blog?item="+reading.id}>Lectura inicial · {reading.title} ↗</a></p>}
  <a href="/punto-de-partida">Preparar mi entrevista en Punto de partida →</a></div>
  <Challenge key={route} route={route}/></div>

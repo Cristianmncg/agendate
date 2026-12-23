@@ -31,3 +31,5 @@
 .finGrid dd{margin:0;font-weight:bold;text-align:right;font-variant-numeric:tabular-nums}
 .finInputs input:invalid{outline:2px solid #df5935}
 @media(max-width:840px){.finGrid{grid-template-columns:1fr}.finInputs label{min-width:0}.finInputs input{min-width:0;width:100%}}
+
+.finance .finGrid [role=status]{margin-bottom:16px}.finance .finInputs label{min-width:0}.finance .finInputs input{width:100%;min-width:0}.finance .finModes button:focus-visible{outline:3px solid #ec7926;outline-offset:2px}

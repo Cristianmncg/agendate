@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import {tools,investment} from "../src/decisions.mjs";
+import {workbook,pdfReport} from "../src/report.mjs";
+import * as X from "xlsx";
+import {jsPDF} from "jspdf";
+const run=(i,args)=>tools[i].run(args??tools[i].fields.map(f=>f[1])).map(r=>r[1]);
+assert.deepEqual(run(0),[18000,300000,30000,260000,-40000,5]);
+assert.deepEqual(run(0,[100,1,100,1,2,50,9]),[53,53,53,9,-44,1]);
+assert.equal(run(0,[101,1,100,1,2,50,9])[0],3);
+assert.equal(run(1,[1,2,2,1])[0],-1);
+const a=investment([100,10,110,0,0,0,0]);
+assert.ok(Math.abs(a[0][1])<1e-8&&Math.abs(a[1][1]-10)<1e-8);
+assert.equal(investment([100,0,50,100])[2][1],1.5);
+assert.equal(typeof investment([100,0,120,-10])[1][1],"string");
+assert.deepEqual(run(3),[9500000,10,20]);
+assert.deepEqual(run(4),[600000,100000,6,500000]);
+assert.equal(run(4,[1,50,0,10,1])[2],null);
+assert.deepEqual(run(5),[1900,100,3000000,650000,76]);
+assert.equal(run(6)[4],200000);
+for(const t of tools){
+ const input=t.fields.map(([k,v])=>[k,v]);
+ const rows=[[t.name],...input,...t.run(input.map(r=>r[1])),[t.note]];
+ const doc=pdfReport(jsPDF,rows);
+ assert.ok(doc.output("arraybuffer").byteLength>2000);
+ const file=X.write(workbook(X,rows),{type:"buffer",bookType:"xlsx"});
+ const sheet=X.read(file).Sheets["Análisis"];
+ assert.equal(sheet.B2.v,input[0][1]);
+ assert.equal(sheet["B"+(input.length+2)].v,rows[input.length+1][1]);
+}
+console.log("7 modelos y 14 exportaciones verificados");
