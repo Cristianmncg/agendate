@@ -148,10 +148,11 @@ async function makeDiploma(code){
  const {data}=await db.rpc("validate_award",{code});const r=data?.[0];
  if(!r)return alert("Este certificado no está vigente.");
  const [{default:PDF},{default:QR}]=await Promise.all([import("jspdf"),import("qrcode")]);
+ const {data:stamp}=await db.from("brand_options").select("issuer,accent").eq("id",1).maybeSingle();
  const doc=new PDF({orientation:"landscape",unit:"mm",format:"a4"});
  const center=(text,y,size)=>{doc.setFontSize(size);doc.setFontSize(Math.min(size,size*244/Math.max(1,doc.getTextWidth(text))));doc.text(text,148.5,y,{align:"center"})};
- doc.setFillColor(252,248,240);doc.rect(0,0,297,210,"F");doc.setDrawColor(229,101,23);doc.setLineWidth(1);doc.rect(9,9,279,192);
- doc.setTextColor(28,32,40);doc.setFont("helvetica","bold");center("GESTIONA CON CRISTIAN",29,15);doc.setFont("times","bold");center(r.activity.startsWith("Curso · ")?"Certificado de finalización":"Certificado de asistencia",56,34);
+ doc.setFillColor(252,248,240);doc.rect(0,0,297,210,"F");doc.setDrawColor(stamp?.accent||"#e56517");doc.setLineWidth(1);doc.rect(9,9,279,192);
+ doc.setTextColor(28,32,40);doc.setFont("helvetica","bold");center((stamp?.issuer||"Gestiona con Cristian").toUpperCase(),29,15);doc.setFont("times","bold");center(r.activity.startsWith("Curso · ")?"Certificado de finalización":"Certificado de asistencia",56,34);
  doc.setFont("helvetica","normal");center("Se certifica que",74,13);doc.setFont("times","italic");center(r.participant,92,32);doc.setFont("helvetica","normal");center(r.activity.startsWith("Curso · ")?"completó":"asistió a",106,13);doc.setFont("helvetica","bold");center(r.activity,121,21);doc.setFont("helvetica","normal");center("Fecha: "+r.held,133,13);
  doc.addImage(await QR.toDataURL(verified(code),{width:420,margin:3}),"PNG",129.5,141,38,38);center("Escanea el QR para verificar su validez",185,10);center(code,192,8);doc.save("certificado-"+code+".pdf")
 }
@@ -237,20 +238,22 @@ function Settings({brand,showToast}){
  <label>WhatsApp con prefijo internacional, sin +<input name="whatsapp" pattern="[0-9]{8,15}" defaultValue={brand.whatsapp}/></label>
  <label>Instagram sin @<input name="instagram" required pattern="[A-Za-z0-9._]+" defaultValue={brand.instagram}/></label>
  <label>Correo público de contacto<input type="email" name="contact" defaultValue={brand.contact}/></label>
+ <label>Nombre del emisor en los certificados<input name="issuer" required minLength={2} maxLength={70} defaultValue={brand.issuer||"Gestiona con Cristian"}/></label>
  <label>Color destacado<input type="color" name="accent" defaultValue={brand.accent}/></label>
  <label>Texto adicional de privacidad<textarea name="privacy" defaultValue={brand.privacy} rows={7}/></label><button>Guardar ajustes</button></form>
  <a href="?view=profile">Editar presentación de portada →</a></>
 }
 function Contacts({showToast}){
+ const [details]=useRows(()=>db.rpc("contact_details"));
  const [people,,err]=useRows(()=>db.rpc("contact_list"));
  const [notes,reload]=useRows(()=>db.from("contact_followup").select("*"));
  const [term,search]=useState("");
- const directory=people.map(p=>({...p,...notes.find(x=>x.email===p.email)})).filter(p=>([p.email,p.tags,p.organization,p.stage||"Nuevo"].join(" ")).toLowerCase().includes(term.toLowerCase())).sort((a,b)=>(a.followup||"9999").localeCompare(b.followup||"9999"));
+ const directory=people.map(p=>({...p,...details.find(x=>x.address===p.email),...notes.find(x=>x.email===p.email)})).filter(p=>([p.email,p.tags,p.organization,p.stage||"Nuevo"].join(" ")).toLowerCase().includes(term.toLowerCase())).sort((a,b)=>(a.followup||"9999").localeCompare(b.followup||"9999"));
  return <><h1>Contactos</h1><p>Inscripciones y reservas por correo. Solo administración general. Las respuestas de Punto de partida se mantienen fuera del directorio.</p>
  <label>Buscar correo, organización, estado o etiqueta<input type="search" value={term} onChange={e=>search(e.target.value)}/></label>
  {err||(!directory.length&&<p>Sin resultados.</p>)}
  {directory.map(p=><details className="paper" key={p.email}><summary>{p.email} · {p.stage||"Nuevo"} {p.followup&&" · Seguimiento "+p.followup}</summary>
- <Timeline email={p.email}/><p>{p.registrations} inscripciones · {p.attended} asistencias QR · {p.meetings} reservas · {p.certificates} certificados</p>
+ {p.latest&&<p>Último registro · {date(p.latest)}<br/>{p.shared} descargas compartidas · {p.diagnostics} diagnósticos vinculados {p.forms&&" · "+p.forms}</p>}<Timeline email={p.email}/><p>{p.registrations} inscripciones · {p.attended} asistencias QR · {p.meetings} reservas · {p.certificates} certificados</p>
  <form onSubmit={e=>{e.preventDefault();const f=values(e);action(db.from("contact_followup").upsert({...f,followup:f.followup||null,email:p.email}),showToast,reload)}}>
  <label>Organización<input name="organization" maxLength={100} defaultValue={p.organization||""}/></label><label>Estado<select name="stage" defaultValue={p.stage||"Nuevo"}>{["Nuevo","Contactado","En acompañamiento","En pausa","Finalizado"].map(x=><option key={x}>{x}</option>)}</select></label><label>Etiquetas<input name="tags" maxLength={200} defaultValue={p.tags||""}/></label>
  <label>Seguimiento<input name="followup" type="date" defaultValue={p.followup||""}/></label>

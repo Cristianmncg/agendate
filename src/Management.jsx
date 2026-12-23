@@ -17,7 +17,7 @@ export function Trends(){
 }
 export function Timeline({email}){
  const [rows,set]=useState(null);
- return <details onToggle={e=>{if(e.currentTarget.open&&!rows)Promise.all([db.rpc("contact_timeline",{address:email}),db.rpc("contact_resources",{address:email})]).then(([r,d])=>set([...(r.data||[]),...(d.data||[]).map(x=>({activity:x.label,day:x.day,details:"Descarga compartida"}))]))}}><summary>Actividad por fecha</summary>{rows?.map((r,i)=><p key={i}>{r.day} · {r.activity} · {r.details}</p>)}</details>
+ return <details onToggle={e=>{if(e.currentTarget.open&&!rows)Promise.all([db.rpc("contact_timeline",{address:email}),db.rpc("contact_resources",{address:email})]).then(([r,d])=>set([...(r.data||[]),...(d.data||[]).map(x=>({activity:x.label,day:x.day,details:"Descarga compartida"}))].sort((a,b)=>b.day.localeCompare(a.day))))}}><summary>Actividad por fecha</summary>{rows?.map((r,i)=><p key={i}>{r.day} · {r.activity} · {r.details}</p>)}</details>
 }
 export function Inbox({role}){
  const [entries,set]=useState([]);

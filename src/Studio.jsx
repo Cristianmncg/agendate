@@ -30,6 +30,7 @@ function useItems(kind,admin=false){
  const [items,set]=useState(null),[error,fail]=useState(""),[revision,refresh]=useState(0);
  useEffect(()=>{
   let active=true;
+  if(kind==="disabled")return;
   let q=db.from("portfolio").select("*").order("featured",{ascending:false}).order("published_at",{ascending:false,nullsFirst:false}).order("created_at",{ascending:false});
   if(kind) q=q.eq("kind",kind);
   if(!admin) q=q.lte("published_at",today());
@@ -64,11 +65,19 @@ function Lessons({item,preview}){
  {lessons.map((body,i)=><div className="paper" key={i}><button className="light" aria-expanded={i===active} onClick={()=>open(active===i?-1:i)}>{done.includes(i)?"✓ ":""}Lección {i+1}</button>
  {active===i&&<><Markdown>{body}</Markdown>{!preview&&<Favorite item={item.id} lesson={i} changed={checked=>set(x=>checked?[...new Set([...x,i])]:x.filter(v=>v!==i))}/>}</>}</div>)}{!preview&&next<0&&<Assessment item={item}/>}</>
 }
+function ProjectRelation({item}){
+ const [rows,set]=useState([]);
+ useEffect(()=>{let active=true;const q=db.from("portfolio").select("id,title,kind,summary").lte("published_at",today());
+ (item.kind==="quote"?q.eq("kind","project").eq("id",item.project_ref):q.eq("kind","quote").eq("project_ref",item.id)).then(({data})=>{if(active)set(data||[])});
+ return ()=>{active=false}},[item.id,item.project_ref]);
+ return rows.length?<section><h3>{item.kind==="quote"?"Proyecto relacionado":"Opiniones de este proyecto"}</h3><Tiles items={rows}/></section>:null
+}
 function Reading({item,preview=false}){
  const counted=useRef("");useEffect(()=>{if(!preview&&counted.current!==item.id){counted.current=item.id;db.rpc("record_content",{target:item.id,download:false}).then(()=>{})}},[item.id,preview]);
  return <article className="paper reading">
   <small>{item.category || singular[item.kind]} {item.published_at && " · "+date(item.published_at)}</small>
   <h1>{item.title}</h1>{item.kind==="post"&&<small>{Math.max(1,Math.ceil((item.body||"").split(/\s+/).length/210))} min de lectura</small>}<p className="lead">{item.summary}</p><Picture item={item}/>
+  {!preview&&(item.kind==="project"||item.kind==="quote"&&item.project_ref)&&<ProjectRelation item={item}/>}
   {!preview&&<div className="actions"><Favorite item={item.id}/><Mark target={item.id} kind="helpful" label="Me resultó útil"/></div>}
   {item.kind==="course"?<Lessons item={item} preview={preview}/>:<Markdown>{item.body}</Markdown>}
   {item.tags && <small>{item.tags}</small>}
@@ -79,7 +88,7 @@ function Reading({item,preview=false}){
 }
 function Tiles({items}){
  return <div className="tiles contentTiles" data-kind={items[0]?.kind}>{items.map(x=><a className="paper tile" href={href(x)} key={x.id}>
-  <Picture item={x}/><small>{x.category||singular[x.kind]} {x.kind==="post" && " · "+date(x.published_at)}</small>
+  <Picture item={x}/><small>{x.case_study&&"Caso de éxito · "}{x.category||singular[x.kind]} {x.kind==="post" && " · "+date(x.published_at)}</small>
   {x.kind==="quote" && <blockquote>“{x.summary}”</blockquote>}
   <h3>{x.title} <ArrowUpRight size={16}/></h3>
   {x.kind!=="quote" && <p>{x.summary}</p>}
@@ -250,6 +259,7 @@ function Editor({uid,initial,close,showToast}){
   sessionStorage.removeItem(key);showToast("Cambios guardados.");close()
  }
  const profile=x.kind==="profile",quote=x.kind==="quote";
+ const [projects]=useItems(quote?"project":"disabled");
  return <section className="studio">
  <div className="between"><h2>{singular[x.kind]}</h2><div className="actions"><button className="light" onClick={()=>see(!preview)}>{preview?"Editar":"Vista previa"}</button><button className="light" disabled={busy} onClick={()=>{if(!confirm("¿Salir sin guardar los cambios?"))return;close()}}>Salir</button></div></div>
  <p>{restore?<><button onClick={()=>{set({...x,...restore});offer(null)}}>Recuperar texto de esta pestaña</button> <button className="light" onClick={()=>{sessionStorage.removeItem(key);offer(null)}}>Descartar copia local</button></>:"Respaldo temporal del texto en esta pestaña. Guarda el borrador antes de cerrarla."}</p>
@@ -258,6 +268,8 @@ function Editor({uid,initial,close,showToast}){
  {preview?<Reading item={x} preview/>:<div className="paper">
  {field("title",profile?"Nombre de marca":quote?"Nombre del cliente":"Título","text",{maxLength:180})}
  <label>{quote?"Testimonio autorizado":profile?"Presentación":"Resumen"}<textarea rows={3} value={x.summary||""} onChange={e=>update("summary",e.target.value)}/></label>
+ {x.kind==="project"&&<label><input type="checkbox" checked={!!x.case_study} onChange={e=>update("case_study",e.target.checked)}/> Mostrar como caso de éxito</label>}
+ {quote&&<label>Proyecto publicado relacionado<select value={x.project_ref||""} onChange={e=>update("project_ref",e.target.value||null)}><option value="">Sin vincular</option>{projects?.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>}
  {!profile&&<div className="tiles">{field("category",quote?"Cargo o empresa":x.kind==="project"?"Estado del proyecto":"Categoría")}{field("tags","Etiquetas separadas por comas")}</div>}
  <div className="tiles">{field("cover","Imagen de portada · URL https","url")}{field("link","Enlace externo · URL https","url")}</div>
  {x.kind==="post"&&<details><summary>Vista previa para redes</summary><article className="paper"><Picture item={x}/><small>GESTIONA CON CRISTIAN</small><h3>{x.title}</h3><p>{x.summary}</p></article></details>}
@@ -288,6 +300,8 @@ function FileHistory({item,showToast,reload}){
 function Desk({uid,kind,showToast,isViewer}){
  const [items,reload,error]=useItems(kind,true);
  const [editing,edit]=useState(()=>!isViewer&&kind!=="profile"&&new URLSearchParams(location.search).has("new")?{kind,title:""}:null),[term,search]=useState("");
+ const [totals,mark]=useState([]);
+ useEffect(()=>{db.rpc("mark_totals").then(({data})=>mark(data||[]))},[kind]);
  const [trash,toggleTrash]=useState(false);
  async function moveTrash(x){const {error}=await db.from("portfolio").update({published_at:null,trashed_at:x.trashed_at?null:today()}).eq("id",x.id).select("id").single();if(error)return showToast(error.message,"error");reload()}
  async function remove(x){
@@ -302,6 +316,6 @@ function Desk({uid,kind,showToast,isViewer}){
  {!isViewer && items && !(kind==="profile"&&items.length>0)&&<button onClick={()=>edit({kind,title:kind==="profile"?"Gestiona con Cristian":""})}>+ Crear {singular[kind].toLowerCase()}</button>}</div>
  {error||(!items?"Cargando…":!items.length?<p className="paper">Aún no hay contenido. Crea tu primera publicación aquí.</p>:<>
  <input type="search" value={term} onChange={e=>search(e.target.value)} placeholder="Buscar por título"/>
- {!isViewer&&<button className="light" onClick={()=>toggleTrash(!trash)}>{trash?"Volver al contenido":"Papelera · "+items.filter(x=>x.trashed_at).length}</button>} {items.filter(x=>!!x.trashed_at===trash&&x.title.toLowerCase().includes(term.toLowerCase())).map(x=><div className="paper between" key={x.id}><div><small>{live(x)?"Publicado":x.published_at?"Programado":"Borrador"} {x.published_at&&new Date(x.published_at).toLocaleString("es-CO")}</small><h3>{x.title}</h3><ContentStats item={x}/>{kind==="resource"&&<FileHistory item={x} {...{showToast,reload}}/>}</div>
+ {!isViewer&&<button className="light" onClick={()=>toggleTrash(!trash)}>{trash?"Volver al contenido":"Papelera · "+items.filter(x=>x.trashed_at).length}</button>} {items.filter(x=>!!x.trashed_at===trash&&x.title.toLowerCase().includes(term.toLowerCase())).map(x=><div className="paper between" key={x.id}><div><small>{live(x)?"Publicado":x.published_at?"Programado":"Borrador"} {x.published_at&&new Date(x.published_at).toLocaleString("es-CO")}</small><h3>{x.title}</h3><ContentStats item={x}/><small> · {totals.find(t=>t.item===x.id)?.total||0} valoraciones útiles</small>{kind==="resource"&&<FileHistory item={x} {...{showToast,reload}}/>}</div>
  <div className="actions">{live(x)&&<><a href={kind==="profile"?"./":href(x)}>Ver ↗</a><Share view={routes[kind]||"home"} id={x.id} title={x.title}/></>}{!isViewer&&(trash?<><button onClick={()=>moveTrash(x)}>Restaurar como borrador</button><button className="danger" onClick={()=>remove(x)}>Eliminar definitivamente</button></>:<><button onClick={()=>edit(x)}>Editar</button><button className="light" onClick={()=>moveTrash(x)}>Mover a papelera</button></>)}</div></div>)}</>)}</div>
 }
