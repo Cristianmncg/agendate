@@ -1,3 +1,5 @@
+import {Share,TopicList,DayPicker,Summary} from "./Sharing";
+import {PageIntro} from "./PageIntro";
 import StartingPoint from "./StartingPoint";
 import {Platform,platformAdmin,platformPublic,Footer,Waiting,Security,useBrand} from "./Platform";
 import {Account} from "./Studio";
@@ -768,7 +770,8 @@ export default function App() {
       <div className={panel?"hkShell":view==="home"?"publicShell edition":"publicShell"}>
         <Navigation {...{view,navigate,adminRole,isAdmin,handleSignOut,panel}} />
 
-        <main className={view==="start"||platformPublic.includes(view)||platformAdmin.includes(panel)||studioPages.includes(panel)||publicPages.includes(view)||view==="home"?"":"legacy"}>
+        <PageIntro view={view} panel={panel} role={adminRole}/>
+        <main data-view={view} className={view==="start"||platformPublic.includes(view)||platformAdmin.includes(panel)||studioPages.includes(panel)||publicPages.includes(view)||view==="home"?"":"legacy"}>
         {adminRole==="challenge"? <div className="studio"><Security challenge showToast={showToast}/></div> : view==="start"?<StartingPoint Captcha={TurnstileWidget}/>: platformPublic.includes(view)? <Platform key={view} panel={view} {...adminProps} brand={brand} Account={Account} TicketCard={TicketCard}/> : view === "home" ? (
           <BrandHome brand={brand}><EventsHomeView
             showToast={showToast}
@@ -777,12 +780,12 @@ export default function App() {
 
           /></BrandHome>
         ) : publicPages.includes(view) ? (
-          <Library key={view} {...{view,session,showToast}}/>
+          <Library key={view+(route.item||"")} {...{view,session,showToast,adminRole}}/>
         ) : view === "form" ? (
-          <FormView topics={topics.filter((t) => t.status === "open" && !t.archived_at)} loadingTopics={loadingTopics} showToast={showToast} />
+          <FormView key={route.topic||"list"} topics={topics.filter((t) => t.status === "open" && !t.archived_at)} loadingTopics={loadingTopics} showToast={showToast} />
         ) : ["events","archive"].includes(view) ? (
-          <><div className="studio"><div className="actions"><button className={view==="events"?"":"light"} onClick={()=>navigate("events")}>Próximos eventos</button><button className={view==="archive"?"":"light"} onClick={()=>navigate("archive")}>Histórico de eventos</button></div></div>
-          <EventsPublicView key={view} archive={view==="archive"} showToast={showToast} focusEventId={focusEventId} /></>
+          <>
+          <EventsPublicView key={view+(focusEventId||"")} archive={view==="archive"} showToast={showToast} focusEventId={focusEventId} /></>
         ) : session === undefined || (session && !adminRole) ? <Card>Comprobando acceso…</Card>
         : !session ? <AdminLogin showToast={showToast} />
         : !panel ? <Card>{adminRole==="error" ? "No pudimos comprobar tus permisos. Recarga la página." : "Tu cuenta no tiene acceso a esta sección. Solicita acceso al responsable del equipo."}</Card>
@@ -1563,6 +1566,7 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
           <div>
             <FieldLabel noMargin>{event.title}</FieldLabel>
             <RolesDisplay event={event} />
+            {!finished&&<Share title={event.title} view="events" id={event.id}/>}
           </div>
           <span
             style={{
@@ -1993,7 +1997,7 @@ function EventsPublicView({ showToast, focusEventId, archive }) {
     const { data: occData } = await supabase.from("public_event_occupancy").select("*");
     const map = {};
     (occData || []).forEach((row) => (map[row.event_id] = row.taken));
-    setEvents((eventsData || []).filter(e=>archive ? e.in_history && eventDateTimeUTC(e).end <= new Date() : eventDateTimeUTC(e).end > new Date()).sort((a,b)=>(archive?-1:1)*(eventDateTimeUTC(a).start-eventDateTimeUTC(b).start)));
+    setEvents((eventsData || []).filter(e=>archive ? e.in_history && eventDateTimeUTC(e).end <= new Date() : (focusEventId && e.in_history) || eventDateTimeUTC(e).end > new Date()).sort((a,b)=>(archive?-1:1)*(eventDateTimeUTC(a).start-eventDateTimeUTC(b).start)));
     setOccupancy(map);
     setLoading(false);
   }, []);
@@ -2077,8 +2081,9 @@ function EventsPublicView({ showToast, focusEventId, archive }) {
 ========================================================================= */
 
 function FormView({ topics, loadingTopics, showToast }) {
-  const [topicId, setTopicId] = useState("");
-  const [initialApplied, setInitialApplied] = useState(false);
+  const topicId=new URLSearchParams(window.location.search).get("topic");
+  const [step,go]=useState(0),[grid,table]=useState(false);
+  const advance=n=>{go(n);setTurnstileToken("");window.scrollTo(0,0)};
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [notes, setNotes] = useState("");
@@ -2107,14 +2112,7 @@ function FormView({ topics, loadingTopics, showToast }) {
   const [lookingUp, setLookingUp] = useState(false);
   const [editingExisting, setEditingExisting] = useState(false);
 
-  useEffect(() => {
-    if (initialApplied || topics.length === 0) return;
-    const params = new URLSearchParams(window.location.search);
-    const t = params.get("topic");
-    if (t && topics.some((x) => x.id === t)) setTopicId(t);
-    else if (!topicId) setTopicId(topics[0].id);
-    setInitialApplied(true);
-  }, [topics, initialApplied, topicId]);
+
 
   const selectedTopic = topics.find((t) => t.id === topicId);
   const fc = selectedTopic?.fields_config || { phone: "optional", age: "hidden", notes: "optional" };
@@ -2247,7 +2245,7 @@ function FormView({ topics, loadingTopics, showToast }) {
   const notesOk = fc.notes !== "required" || !!notes.trim();
 
   const canSubmit =
-    topicId && name.trim() && /\S+@\S+\.\S+/.test(email) && slots.size > 0 &&
+    selectedTopic && name.trim() && /\S+@\S+\.\S+/.test(email) && slots.size > 0 &&
     acceptedTerms && phoneOk && ageOk && notesOk && (!requiresCaptcha || turnstileToken);
 
   const handleSubmit = async () => {
@@ -2277,10 +2275,12 @@ function FormView({ topics, loadingTopics, showToast }) {
           // Cupo lleno justo cuando iba a enviar: refresca la ocupación y
           // pide que elija otro horario, en vez de un error genérico.
           loadOccupancy();
+          advance(1);
           setSlots(new Set());
         }
         throw new Error(json.error || "No se pudo enviar.");
       }
+      advance(3);
       showToast(editingExisting ? "¡Listo! Actualizamos tu respuesta anterior." : "¡Gracias! Tu disponibilidad quedó registrada.");
       setName("");
       setEmail("");
@@ -2348,14 +2348,18 @@ function FormView({ topics, loadingTopics, showToast }) {
     );
   }
 
+  if(loadingTopics)return <p role="status">Buscando tu invitación…</p>;
+  if(topicId===null)return <TopicList topics={topics}/>;
+  if(!selectedTopic)return <div className="topicList"><h2>Esta invitación ya no está disponible</h2><p>Puede haber cerrado o el enlace está incompleto. Pide el enlace actualizado a quien te invitó.</p><a href="?view=form">Ver asuntos abiertos →</a></div>;
+  if(step===3)return <div className="topicList"><h2>Respuesta guardada</h2><p>Gracias por responder a «{selectedTopic.name}».</p><a href="/">Volver al inicio →</a></div>;
+  const validDetails=!!name.trim()&&/^\S+@\S+\.\S+$/.test(email.trim())&&phoneOk&&ageOk&&notesOk;
   return (
-    <div style={{ display: "grid", gap: 20 }}>
+    <div className="invitation">
       {termsOpen && <TermsModal onClose={() => setTermsOpen(false)} />}
-      <Card>
-        <div className="studio"><div className="actions"><a className="pill" href="?view=book">Reservar una reunión</a><a href="?view=start">Preparar mi entrevista →</a></div></div>
-        <FieldLabel>Coordinar en grupo · Asunto de la reunión</FieldLabel>
-        <p style={{ margin: "0 0 10px", fontSize: 13, color: COLORS.inkSoft }}>Elige el tema por el cual te están consultando disponibilidad.</p>
-        <SelectBox value={topicId} onChange={setTopicId} disabled={loadingTopics} placeholder={loadingTopics ? "Cargando asuntos…" : "Selecciona un asunto"} options={topics.map((t) => ({ value: t.id, label: t.name }))} />
+      <aside><a href="?view=form">← Agenda</a><h1>{selectedTopic.name}</h1>
+      <ol>{["Tus datos","Horarios","Confirmación"].map((label,i)=><li aria-current={i===step?"step":undefined} key={label}>{label}</li>)}</ol>
+      <p>{durationHours} h · {selectedTopic.specific_date||"Semana habitual"}</p>
+      {step===0&&<>
         {selectedTopic?.description && (
           <p style={{ margin: "10px 0 0", fontSize: 13, color: COLORS.inkSoft, background: "rgba(255,255,255,0.4)", padding: "10px 12px", borderRadius: 10, whiteSpace: "pre-wrap" }}>{selectedTopic.description}</p>
         )}
@@ -2363,9 +2367,6 @@ function FormView({ topics, loadingTopics, showToast }) {
           <p style={{ margin: "10px 0 0", fontSize: 12.5, color: COLORS.moss, display: "flex", alignItems: "center", gap: 6 }}>
             <Calendar size={13} /> Este asunto es para una fecha específica: {new Date(`${selectedTopic.specific_date}T00:00:00`).toLocaleDateString("es-CO", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}. Por eso solo se habilita ese día en la grilla.
           </p>
-        )}
-        {durationHours > 1 && (
-          <p style={{ margin: "6px 0 0", fontSize: 12.5, color: COLORS.inkSoft }}>Cada reunión dura {durationHours} horas seguidas. Al marcar una celda se selecciona automáticamente el bloque completo de {durationHours}h a partir de esa hora.</p>
         )}
         {selectedTopic?.capacity_enabled && (
           <p style={{ margin: "10px 0 0", fontSize: 12.5, color: COLORS.moss, display: "flex", alignItems: "center", gap: 6 }}>
@@ -2386,9 +2387,9 @@ function FormView({ topics, loadingTopics, showToast }) {
             </div>
           )}
         </div>
-      </Card>
-
-      <Card>
+      </>}</aside>
+      <div>
+      {step===0&&<Card>
         <FieldLabel>Tus datos</FieldLabel>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre completo" style={{ ...inputStyle, flex: "1 1 220px" }} />
@@ -2434,16 +2435,13 @@ function FormView({ topics, loadingTopics, showToast }) {
             <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej: solo puedo de forma virtual, o tengo un compromiso a partir de las 5pm…" rows={2} style={{ ...inputStyle, width: "100%", resize: "vertical", fontFamily: "Inter, sans-serif" }} />
           </div>
         )}
-      </Card>
-
-      <Card>
+        <div className="stepActions"><button disabled={!validDetails} onClick={()=>advance(1)}>Elegir horarios →</button></div>
+      </Card>}
+      {step===1&&<Card>
         <FieldLabel>{selectedTopic?.capacity_enabled ? "Elige tu horario de inscripción" : "Marca los días y horas en que podrías reunirte"}</FieldLabel>
-        <p style={{ margin: "0 0 14px", fontSize: 13, color: COLORS.inkSoft }}>
-          {selectedTopic?.capacity_enabled
-            ? "Clic en el horario en el que quieres inscribirte (uno solo). El número muestra los cupos ocupados sobre el total."
-            : "Clic en una celda para marcarla. Clic en un día o una hora para marcar toda la columna o fila."}
-        </p>
-        <AvailabilityGrid
+        <p>Hora de {COUNTRIES.find(c=>c.code===effectiveCountry)?.label||effectiveCountry}. {selectedTopic.capacity_enabled?"Elige un solo bloque. Las cifras indican ocupados y capacidad.":"Elige uno o varios bloques por día."}</p>
+        <button className="switchGrid" onClick={()=>table(!grid)}>{grid?"Elegir por día":"Ver semana completa"}</button>
+        {!grid?<DayPicker days={daysForGrid} duration={durationHours} toggle={toggleSlot} slots={slots} labels={capacityLabels} disabled={capacityFullKeys} single={selectedTopic.capacity_enabled}/>:<AvailabilityGrid
           days={daysForGrid}
           selected={slots}
           onToggleCell={toggleSlot}
@@ -2453,7 +2451,13 @@ function FormView({ topics, loadingTopics, showToast }) {
           singleSelect={!!selectedTopic?.capacity_enabled}
           disabledKeys={capacityFullKeys}
           cellLabels={selectedTopic?.capacity_enabled ? capacityLabels : null}
-        />
+        />}
+        <Summary days={daysForGrid} slots={slots}/>
+        <div className="stepActions"><button onClick={()=>advance(0)}>Atrás</button><button disabled={!slots.size||loadingOccupancy} onClick={()=>advance(2)}>Revisar →</button></div>
+      </Card>}
+      {step===2&&<Card><FieldLabel>Revisa tu respuesta</FieldLabel><p>{name} · {email}</p><p>Hora de {COUNTRIES.find(c=>c.code===effectiveCountry)?.label||effectiveCountry}</p>
+        <Summary days={daysForGrid} slots={slots}/>
+        <button className="switchGrid" disabled={submitting} onClick={()=>advance(1)}>Cambiar horarios</button>
 
         <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 16, fontSize: 12.8, color: COLORS.inkSoft }}>
           <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} style={{ marginTop: 2 }} />
@@ -2468,11 +2472,9 @@ function FormView({ topics, loadingTopics, showToast }) {
           <button onClick={handleSubmit} disabled={!canSubmit || submitting} style={{ ...primaryButtonStyle, opacity: !canSubmit || submitting ? 0.5 : 1, cursor: !canSubmit || submitting ? "not-allowed" : "pointer", padding: "11px 22px", fontSize: 14.5 }}>
             {submitting ? "Enviando…" : "Enviar disponibilidad"}
           </button>
-          <span style={{ fontSize: 12.5, color: COLORS.slate, fontFamily: "IBM Plex Mono, monospace" }}>
-            {slots.size} bloque{slots.size !== 1 ? "s" : ""} seleccionado{slots.size !== 1 ? "s" : ""}
-          </span>
+
         </div>
-      </Card>
+      </Card>}</div>
     </div>
   );
 }
@@ -4782,6 +4784,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <button onClick={exportCSV} style={ghostButtonStyle}><Download size={15} /> Exportar CSV</button>
               <button onClick={exportPDF} style={ghostButtonStyle}><Download size={15} /> Exportar PDF</button>
+                {selectedTopic.status==="open"&&<Share title={selectedTopic.name} view="form" id={selectedTopic.id}/>}
               {selectedTopic.status === "closed" && selectedTopic.winner_day && (
                 <button onClick={() => copyResultLink(selectedTopic.id)} style={ghostButtonStyle}><Copy size={15} /> Compartir resultado</button>
               )}

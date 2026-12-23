@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders() });
 
   try {
-    const { topic_id, form_url } = await req.json();
+    const { topic_id } = await req.json();
     if (!topic_id) {
       return new Response(JSON.stringify({ error: "topic_id es requerido" }), { status: 400, headers: corsHeaders() });
     }
@@ -41,7 +41,9 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({error:"No tienes permiso para esta acción."}),{status:403,headers:corsHeaders()});
     }
 
-    const { data: topic } = await supabase.from("topics").select("name").eq("id", topic_id).single();
+    const { data: topic } = await supabase.from("topics").select("name,status,archived_at").eq("id", topic_id).single();
+    if (!topic || topic.status !== "open" || topic.archived_at) return new Response(JSON.stringify({error:"Asunto no disponible"}),{status:409,headers:corsHeaders()});
+    const escapeHtml = (value:string) => (value || "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
     const { data: invitees } = await supabase.from("invitees").select("name, email").eq("topic_id", topic_id);
     const { data: responses } = await supabase.from("responses").select("email").eq("topic_id", topic_id);
 
@@ -54,7 +56,7 @@ Deno.serve(async (req) => {
 
     let sent = 0;
     for (const person of pending) {
-      const link = form_url ? `${form_url}${form_url.includes("?") ? "&" : "?"}topic=${topic_id}` : null;
+      const link = "https://gestiona.cristianmncg.tech/?view=form&topic="+encodeURIComponent(topic_id);
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
@@ -65,9 +67,9 @@ Deno.serve(async (req) => {
           html: `
             <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
               <h2>Todavía nos falta tu disponibilidad</h2>
-              <p>Hola ${person.name || ""}, para el asunto <strong>"${topic?.name || ""}"</strong> aún no hemos recibido tu respuesta.</p>
+              <p>Hola ${escapeHtml(person.name)}, para el asunto <strong>"${escapeHtml(topic.name)}"</strong> aún no hemos recibido tu respuesta.</p>
               <p>Al entrar al siguiente enlace, ese asunto ya va a estar seleccionado automáticamente — solo marca tu disponibilidad y envía.</p>
-              ${link ? `<p><a href="${link}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Responder a "${topic?.name || ""}"</a></p>` : ""}
+              ${link ? `<p><a href="${link}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Responder a "${escapeHtml(topic.name)}"</a></p>` : ""}
               <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
             </div>
           `,

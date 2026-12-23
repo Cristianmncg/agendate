@@ -1,3 +1,5 @@
+import {Share} from "./Sharing";
+import {EmptyLibrary,TileMeta} from "./PageIntro";
 import {CourseTools,Assessment,Versions,ContentStats} from "./Learning";
 import Cover from "./Cover";
 import {Favorite,Impact} from "./Platform";
@@ -71,16 +73,16 @@ function Reading({item,preview=false}){
   {item.tags && <small>{item.tags}</small>}
   <div className="actions">{url(item.link)&&<a className="pill" href={item.link} target="_blank" rel="noopener noreferrer">Visitar enlace ↗</a>}
   {item.file_path && !preview && <DownloadFile item={item}/>}
-  {!preview && <button className="light" onClick={async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(location.href);b.textContent="Enlace copiado"}catch{b.textContent="Copia la URL del navegador"}}}>Compartir</button>}</div>
+  {!preview&&<Share view={routes[item.kind]} id={item.id} title={item.title}/>}</div>
  </article>
 }
 function Tiles({items}){
- return <div className="tiles">{items.map(x=><a className="paper tile" href={href(x)} key={x.id}>
+ return <div className="tiles contentTiles" data-kind={items[0]?.kind}>{items.map(x=><a className="paper tile" href={href(x)} key={x.id}>
   <Picture item={x}/><small>{x.category||singular[x.kind]} {x.kind==="post" && " · "+date(x.published_at)}</small>
   {x.kind==="quote" && <blockquote>“{x.summary}”</blockquote>}
   <h3>{x.title} <ArrowUpRight size={16}/></h3>
   {x.kind!=="quote" && <p>{x.summary}</p>}
-  {x.file_name && <small>{x.file_name}</small>}
+  {x.file_name && <small>{x.file_name}</small>}<TileMeta item={x}/>
  </a>)}</div>
 }
 export function BrandHome({brand,children}){
@@ -104,21 +106,25 @@ export function BrandHome({brand,children}){
  <div className="studio"><div className="between"><h2>Conversaciones</h2><a href="?view=community">Ir a la comunidad →</a></div>
  {messages.length?messages.map(m=><Message key={m.id} row={m}/>):<a className="paper tile" href="?view=community">¿Qué tema quieres que abordemos? Escribe tu pregunta →</a>}</div></>
 }
-export function Library({view,session,showToast}){
+export function Library({view,session,showToast,adminRole}){
  const kind=Object.keys(routes).find(k=>routes[k]===view);
  const id=new URLSearchParams(location.search).get("item");
  const [items,,error]=useItems(kind);
+ const [progress,setProgress]=useState([]);
+ useEffect(()=>{if(session&&kind==="course")db.from("saved_content").select("item,lesson").gte("lesson",0).then(({data})=>setProgress(data||[]))},[kind,session?.user.id]);
  const [term,search]=useState(""),[category,choose]=useState(""),[order,sort]=useState("featured");
- if(view==="community")return <div className="studio"><h1>Comunidad</h1><Conversation session={session} showToast={showToast}/></div>;
- if(!items||error)return <p>{error||"Cargando…"}</p>;
+ if(view==="community")return <div className="studio"><Conversation session={session} showToast={showToast}/></div>;
+ if(!items||error)return <p role="status" className="loadSection">{error||"Cargando…"}</p>;
  const item=items.find(i=>i.id===id);
  if(id)return <div className="studio"><a href={"?view="+view}>← {kinds[kind]}</a>{item?<><Reading key={item.id} item={item}/>{kind==="post"&&items.some(x=>x.id!==id&&x.category===item.category)&&<><h3>Más sobre este tema</h3><Tiles items={items.filter(x=>x.id!==id&&x.category===item.category).slice(0,3)}/></>}{kind==="post"&&<Conversation session={session} post={id} showToast={showToast}/>}</>:<p>Esta publicación no está disponible.</p>}</div>;
+ if(!items.length)return <div className="studio"><EmptyLibrary kind={kind} role={adminRole}/></div>;
  const filtered=items.filter(i=>(!category||category===i.category)&&[i.title,i.summary,i.tags,i.body].join(" ").toLowerCase().includes(term.toLowerCase()));
- return <div className="studio"><h1>{kinds[kind]}</h1>
- <div className="actions"><input aria-label="Buscar" value={term} onChange={e=>search(e.target.value)} placeholder="Buscar por título, tema o etiqueta…"/>
+ const current=kind==="course"&&items.find(x=>{const n=progress.filter(p=>p.item===x.id).length;return n&&n<(x.body||"").split(/\r?\n---\r?\n/).length});
+ return <div className="studio library">{current&&<a href={href(current)} className="resumeCourse"><small>CONTINUAR CURSO</small><h2>{current.title} →</h2><progress value={progress.filter(p=>p.item===current.id).length} max={current.body.split(/\r?\n---\r?\n/).length}/></a>}<div className="between"><h2>{{post:"Últimas lecturas",course:"Catálogo de cursos",project:"En desarrollo",quote:"Testimonios",resource:"Archivos y enlaces"}[kind]}</h2><small role="status">{filtered.length} de {items.length}</small></div>
+ <div className="actions filtersBar"><input type="search" aria-label="Buscar" value={term} onChange={e=>search(e.target.value)} placeholder="Buscar por título, tema o etiqueta…"/>
  <select aria-label="Ordenar" value={order} onChange={e=>sort(e.target.value)}><option value="featured">Destacados</option><option value="date">Más recientes</option><option value="title">Título A–Z</option></select>
  <select aria-label="Categoría" value={category} onChange={e=>choose(e.target.value)}><option value="">Todas las categorías</option>{[...new Set(items.map(i=>i.category).filter(Boolean))].map(c=><option key={c}>{c}</option>)}</select></div>
- {filtered.length?<Tiles items={order==="featured"?filtered:filtered.slice().sort((a,b)=>order==="date"?Date.parse(b.published_at)-Date.parse(a.published_at):a.title.localeCompare(b.title,"es"))}/>:<p className="paper">{items.length?"No hay coincidencias.":"Aún no hay publicaciones en esta sección."}</p>}</div>
+ {filtered.length?<Tiles items={order==="featured"?filtered:filtered.slice().sort((a,b)=>order==="date"?Date.parse(b.published_at)-Date.parse(a.published_at):a.title.localeCompare(b.title,"es"))}/>:<div className="paper"><p>No encontramos coincidencias. Prueba otra palabra o categoría.</p><button className="light" onClick={()=>{search("");choose("")}}>Limpiar filtros</button></div>}</div>
 }
 
 export function Account(){
@@ -149,17 +155,17 @@ function Conversation({session,post=null,showToast}){
   const {error}=await db.rpc("submit_message",{...Object.fromEntries(new FormData(form)),article:post});
   if(!error)form.reset();notify(error?.message||"Mensaje recibido. Lo revisaremos antes de publicarlo.");wait(false)
  }
- return <section><h2>{post?"Comentarios":"Conversemos"}</h2>
+ return <section className={post?"":"talkGrid"}><div><h2>{post?"Comentarios":"Haz una pregunta"}</h2>
  <p>Tu nombre y mensaje serán públicos después de la aprobación. Evita publicar datos privados.</p>
  {session?<form className="paper" onSubmit={submit}><label>Nombre público<input name="display_name" maxLength={70} required/></label><label>Mensaje<textarea rows={4} name="content" minLength={2} maxLength={1500} required/></label><button disabled={busy}>Enviar a revisión</button><p role="status">{info}</p></form>:<Account/>}
- <Thread rows={rows}/></section>
+ </div><div>{!post&&<h2>Conversaciones</h2>}{!post&&!rows.length?<div className="firstTalk"><span>“</span><h3>¿Qué te gustaría resolver esta semana?</h3><p>Abre la primera conversación. Cuenta qué intentaste y en qué punto necesitas otra perspectiva.</p></div>:<Thread rows={rows}/>}</div></section>
 }
 
 function Thread({rows}){
  const [q,search]=useState(""),[answered,toggle]=useState(false);
  const visible=rows.filter(r=>(!answered||r.reply)&&[r.message,r.author,r.reply].join(" ").toLowerCase().includes(q.toLowerCase()));
  return <><div className="actions"><input type="search" aria-label="Buscar en la conversación" placeholder="Buscar preguntas y respuestas" value={q} onChange={e=>search(e.target.value)}/><button className={answered?"":"light"} aria-pressed={answered} onClick={()=>toggle(!answered)}>Con respuesta</button></div>
- {visible.map(r=><Message row={r} key={r.id}/>)}{!visible.length&&<p>Sin mensajes para mostrar.</p>}</>
+ {visible.map(r=><Message row={r} key={r.id}/>)}{!visible.length&&<p>Todavía no hay conversaciones en esta vista.</p>}</>
 }
 function Moderation({comments,showToast}){
  const [rows,set]=useState(null),[filter,choose]=useState("pending");
@@ -263,5 +269,5 @@ function Desk({uid,kind,showToast,isViewer}){
  {error||(!items?"Cargando…":!items.length?<p className="paper">Aún no hay contenido. Crea tu primera publicación aquí.</p>:<>
  <input type="search" value={term} onChange={e=>search(e.target.value)} placeholder="Buscar por título"/>
  {items.filter(x=>x.title.toLowerCase().includes(term.toLowerCase())).map(x=><div className="paper between" key={x.id}><div><small>{live(x)?"Publicado":x.published_at?"Programado":"Borrador"} {x.published_at&&new Date(x.published_at).toLocaleString("es-CO")}</small><h3>{x.title}</h3><ContentStats item={x}/></div>
- <div className="actions">{live(x)&&<a href={kind==="profile"?"./":href(x)}>Ver ↗</a>}{!isViewer&&<><button onClick={()=>edit(x)}>Editar</button><button className="danger" onClick={()=>remove(x)}>Eliminar</button></>}</div></div>)}</>)}</div>
+ <div className="actions">{live(x)&&<><a href={kind==="profile"?"./":href(x)}>Ver ↗</a><Share view={routes[kind]||"home"} id={x.id} title={x.title}/></>}{!isViewer&&<><button onClick={()=>edit(x)}>Editar</button><button className="danger" onClick={()=>remove(x)}>Eliminar</button></>}</div></div>)}</>)}</div>
 }

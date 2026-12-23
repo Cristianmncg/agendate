@@ -1,3 +1,4 @@
+import {Share} from "./Sharing";
 import {Trends,Timeline} from "./Management";
 import Health from "./Health";
 import React,{useState,useEffect} from "react";
@@ -109,23 +110,24 @@ function Slots({panel,session,isViewer,showToast}){
  const {weeks,...slot}=data;const batch=Array.from({length:Number(weeks)},(_,i)=>{const t=new Date(data.starts);t.setDate(t.getDate()+7*i);return {...slot,starts:t.toISOString()}});
  action(db.from("office_hours").insert(batch),showToast,()=>{form.reset();refresh()})
  }
- const shown=slots.filter(s=>manager||s.available||bookings.some(b=>b.slot===s.id&&b.member===session?.user.id));
- return <section><h2>{manager?"Horarios y reservas":"Reserva una reunión"}</h2><p>Horarios en tu zona local · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+ const exact=panel==="book"&&new URLSearchParams(location.search).get("slot");
+ const shown=slots.filter(s=>!exact||exact===s.id).filter(s=>manager||s.available||bookings.some(b=>b.slot===s.id&&b.member===session?.user.id));
+ return <section>{exact&&<a href="?view=book">← Todos los horarios</a>}{panel!=="book"&&<h2>{manager?"Horarios y reservas":"Mis reservas"}</h2>}<p>Horarios en tu zona local · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
  {manager&&<AgendaTools {...{slots,isViewer,showToast}}/>}
  {manager&&!isViewer&&<form className="paper" onSubmit={create}><div className="tiles"><label>Asunto<input name="label" maxLength={100} required/></label><label>Inicio<input name="starts" type="datetime-local" required/></label><label>Duración en minutos<input type="number" name="minutes" defaultValue={30} min={10} max={240} required/></label><label>Descanso posterior en minutos<input name="buffer" type="number" min={0} max={120} required defaultValue={0}/></label><label>Semanas consecutivas<input type="number" name="weeks" min="1" max="12" required defaultValue="1"/></label></div><button>Abrir horario</button></form>}
- {panel==="book"&&<p>¿Quieres preparar la conversación? <a href="?view=start">Cuéntame tu caso →</a></p>}
+
  {panel==="member"&&<details className="paper"><summary>Historial de reservas ({past.length})</summary>{past.map((r,i)=><p key={i}>{r.label} · {date(r.starts)} · {r.cancelled?"Cancelada":"Fecha pasada"}</p>)}</details>}
- {err||(!shown.length&&<p>No hay horarios disponibles en este momento.</p>)}
+ {err||(!shown.length&&<div className="emptyLibrary"><div><h2>{exact?"Este horario ya no está disponible":"Sin horarios disponibles"}</h2><p>Vuelve más tarde o prepara tu entrevista mientras se abren nuevas fechas.</p></div>{!manager&&<a className="pill" href="?view=start">Preparar entrevista →</a>}</div>)}
  {shown.map(s=>{const b=bookings.find(b=>b.slot===s.id);return <div className="paper" key={s.id}><small>{date(s.starts)} · {s.minutes} min</small><h3>{s.label}</h3>
  {b&&<p>{answers.find(r=>r.booking===b.id)?.status||"Reserva registrada"}</p>}{manager&&<p>{b?.email||(s.available?"Disponible":"Reservado")}</p>}<div className="actions">
  {b&&b.member===session?.user.id&&!manager&&<details><summary>Reprogramar</summary><form onSubmit={e=>{e.preventDefault();if(confirm("¿Cambiar el horario de la reunión?"))action(db.rpc("move_booking",{old_slot:s.id,new_slot:values(e).newSlot}),showToast,refresh,"Horario actualizado.")}}><select aria-label="Nuevo horario" name="newSlot" required defaultValue=""><option value="">Selecciona un horario</option>{slots.filter(t=>t.available&&t.label===s.label&&t.minutes===s.minutes).map(t=><option value={t.id} key={t.id}>{date(t.starts)}</option>)}</select><button>Guardar cambio</button></form></details>}
  {b&&<a href={calendar(s)} target="_blank" rel="noreferrer">Añadir a Google Calendar ↗</a>}
  {(!manager||!isViewer)&&(b||s.available&&!manager)&&<button onClick={()=>{
- if(!session){location.href=link("member");return}
+ if(!session){location.href="?view=member&reserve="+encodeURIComponent(s.id);return}
  if(b){const reason=prompt("¿Cancelar la reserva del "+date(s.starts)+"? Motivo opcional. No incluyas datos personales.","");if(reason!==null)action(db.rpc("cancel_booking_with_reason",{target:s.id,reason}),showToast,refresh);return}
  if(confirm("¿Reservar el "+date(s.starts)+"?"))action(db.rpc("handle_booking",{target:s.id}),showToast,refresh)
  }}>{b?"Cancelar reserva":"Reservar"}</button>}
- {manager&&!isViewer&&s.available&&<button className="danger" onClick={()=>confirm("¿Retirar este horario disponible?")&&action(db.from("office_hours").delete().eq("id",s.id).eq("available",true),showToast,refresh)}>Retirar horario</button>}
+ {s.available&&panel!=="member"&&<Share view="book" id={s.id} title={s.label+" · "+date(s.starts)}/>}{manager&&!isViewer&&s.available&&<button className="danger" onClick={()=>confirm("¿Retirar este horario disponible?")&&action(db.from("office_hours").delete().eq("id",s.id).eq("available",true),showToast,refresh)}>Retirar horario</button>}
  </div></div>})}</section>
 }
 async function makeDiploma(code){
@@ -186,13 +188,15 @@ export function Security({showToast,challenge=false}){
  </section>
 }
 function Member(props){
+ const reserve=new URLSearchParams(location.search).get("reserve");
+ useEffect(()=>{if(props.session&&reserve)location.replace("?view=book&slot="+encodeURIComponent(reserve))},[props.session,reserve]);
  const {session,showToast,Account}=props;
- if(!session)return <section className="reading"><h1>Mi espacio</h1><p>Usa el correo con el que te inscribiste para ver tus boletos y certificados.</p><Account/></section>;
+ if(!session)return <section className="reading"><p>Usa el correo con el que te inscribiste para ver tus boletos y certificados.</p><Account/></section>;
  return <MemberArea {...props}/>
 }
 function MemberArea(props){
  const {session,showToast}=props;
- const [section,set]=useState(new URLSearchParams(location.search).get("tab")==="reservas"?"Reservas":"Inicio");
+ const [section,set]=useState(({reservas:"Reservas",entradas:"Entradas",guardados:"Guardados"})[new URLSearchParams(location.search).get("tab")]||"Inicio");
  const [pending]=useRows(()=>db.rpc("pending_surveys"));
  const [shared,refreshShared]=useRows(()=>db.from("shared_downloads").select("item,portfolio(title)").eq("member",session.user.id));
  const [diplomas]=useRows(()=>db.from("course_passes").select("id,portfolio(title)").eq("member",session.user.id));

@@ -29,9 +29,9 @@ export function resolvePanel(view,role){
   return view==="dashboard" ? routes[0] : routes.includes(view) ? view : null;
 }
 
-function readRoute(){
+export function readRoute(){
   const q=new URLSearchParams(location.search);
-  return {view:q.has("event") ? "events" : q.get("view") || "home",focusEventId:q.get("event")};
+  return {view:q.has("event") ? "events" : q.has("topic")?"form":q.get("view") || "home",focusEventId:q.get("event"),topic:q.get("topic"),item:q.get("item")};
 }
 
 export function useNavigation(){
@@ -64,19 +64,32 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  const link=(key,label,Icon,current=false)=><a key={key} href={key==="home"?"/":"?view="+key} aria-current={current?"page":undefined}
  onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();toggle(false);navigate(key)}}}>{Icon&&<Icon size={16}/>}{label}</a>;
  const Brand=<button className="brand" onClick={()=>navigate("home")}><span className="brand-icon">Gc</span><span>Gestiona con Cristian</span></button>;
+ const currentGroup=groups.find(g=>Object.hasOwn(g[2],panel));
+ const publicGroups=[["Agenda",["book","form","start"]],["Eventos",["events","archive"]],["Aprender",["courses","resources","blog"]],["Sobre mí",["projects","reviews"]]];
+ const [fly,expand]=useState(null);
+ useEffect(()=>{const dismiss=e=>{if(e.key==="Escape"||e.type==="pointerdown"&&!e.target.closest(".siteNav,.rail,.mobileMenu")){expand(null);toggle(false)}};document.addEventListener("keydown",dismiss);document.addEventListener("pointerdown",dismiss);return()=>{document.removeEventListener("keydown",dismiss);document.removeEventListener("pointerdown",dismiss)}},[]);
+ useEffect(()=>expand(null),[view]);
  const tools=<><button onClick={()=>theme(!dark)} aria-label={dark?"Modo claro":"Modo oscuro"}>{dark?<Sun size={17}/>:<Moon size={17}/>}</button>
  {isAdmin&&<button title="Cerrar sesión" aria-label="Cerrar sesión" onClick={handleSignOut}><LogOut size={17}/></button>}</>;
  if(panel)return <header className="workspace hk">
  <div className="topline"><button className="mobileMenu" aria-expanded={open} onClick={()=>toggle(!open)}>{open?<X/>:<Menu/>} Gestión</button>
- {link("home","Ver sitio",Home)}<div className="account"><Inbox role={adminRole}/>{create.length>0&&<details className="hkDrop"><summary>+ Crear</summary><div>{create.map(([key,label])=><a key={key} href={"?view="+key+"&new=1"}>{label}</a>)}</div></details>}{link("member","Mi espacio",UserRound)}{tools}</div></div>
+ <div className="hkPath">{link("home","Ver sitio",Home)}{currentGroup&&<span>{currentGroup[0]} / <strong>{currentGroup[2][panel]}</strong></span>}</div><div className="account"><Inbox role={adminRole}/>{create.length>0&&<details className="hkDrop"><summary>+ Crear</summary><div>{create.map(([key,label])=><a key={key} href={"?view="+key+"&new=1"}>{label}</a>)}</div></details>}{link("member","Mi espacio",UserRound)}{tools}</div></div>
+ {currentGroup&&Object.keys(currentGroup[2]).length>1&&<nav className="hkPages" aria-label="En esta sección">{Object.entries(currentGroup[2]).map(([key,label])=>link(key,label,null,panel===key))}</nav>}
  <aside className={open?"rail opened":"rail"}>{Brand}<small>{teamRoles.find(r=>r.value===adminRole)?.label}</small>
  <input type="search" className="hkSearch" placeholder="Buscar en Gestión" aria-label="Buscar en Gestión" value={query} onChange={e=>filter(e.target.value)}/>
  {groups.map(([label,Icon,items])=>[label,Icon,Object.fromEntries(Object.entries(items).filter(([k,v])=>(label+" "+v).toLowerCase().includes(query.toLowerCase())))]).filter(g=>Object.keys(g[2]).length).map(([label,Icon,items])=><nav key={label} aria-label={label}><b><Icon size={15}/>{label}</b>
  {Object.entries(items).map(([key,title])=>link(key,title,null,panel===key))}</nav>)}
  {link("member","Seguridad y perfil",ShieldCheck)}</aside></header>;
- return <header className="workspace"><div className="topline">{Brand}
- <nav aria-label="Sitio público">{["home","start","form","events","blog","resources","courses","community"].map(k=>link(k,titles[k],null,view===k))}</nav>
+ return <header className="workspace siteNav"><div className="topline">{Brand}
+ <button className="mobileToggle" aria-expanded={open} aria-controls="publicNav" onClick={()=>{expand(null);toggle(!open)}}>{open?<X/>:<Menu/>} Menú</button>
+ <nav id="publicNav" className={open?"isOpen":""} aria-label="Sitio público" onClick={e=>{if(e.target.closest("a"))expand(null)}}>
+ {link("home","Inicio",null,view==="home")}
+ {publicGroups.map(([label,keys])=><div key={label} className="navGroup" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))expand(v=>v===label?null:v)}}>
+ {open?<strong>{label}</strong>:<button aria-expanded={fly===label} className={keys.includes(view)?"selected":""} onClick={()=>expand(fly===label?null:label)}>{label}<span aria-hidden="true">⌄</span></button>}
+ {(open||fly===label)&&<div className="navList">{keys.map(k=>link(k,titles[k],null,view===k))}</div>}</div>)}
+ {link("community","Comunidad",null,view==="community")}
+ </nav>
  <div className="account">{link("member","Mi espacio",UserRound,view==="member")}
  {link("dashboard","Gestión",ShieldCheck,view==="dashboard")}{tools}</div></div></header>
 }
-const titles={dashboard:"Gestión",start:"Punto de partida",home:"Inicio",form:"Agenda",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar",certificate:"Verificar certificado",privacy:"Privacidad"};
+const titles={dashboard:"Gestión",start:"Punto de partida",home:"Inicio",form:"Responder invitación",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula virtual",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar reunión",certificate:"Verificar certificado",privacy:"Privacidad"};

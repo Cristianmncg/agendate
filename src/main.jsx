@@ -10,3 +10,4 @@ ReactDOM.createRoot(document.getElementById("root")).render(
 
 import "./platform.css";
 import "./edition.css";
+import "./tabs.css";
