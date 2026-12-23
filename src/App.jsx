@@ -1,3 +1,4 @@
+import {createPortal} from "react-dom";
 import {Signature,Timing,ParticipationFields} from "./EventIdentity";
 import {credits,phase} from "../supabase/functions/_shared/credit.mjs";
 import {Receipt} from "./Office";
@@ -1876,6 +1877,7 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
 
   return (
     <div style={{ display: "grid", gap: 24 }}>
+      {running.length>0&&document.getElementById("liveSpot")&&createPortal(<a className="liveSpot" href={running.length===1?"/eventos?event="+running[0].id:"/eventos"}><span/> {running.length>1?running.length+" eventos en curso":"En curso · "+running[0].title} ↗</a>,document.getElementById("liveSpot"))}
       {failed&&<p role="alert">No se pudo actualizar la agenda. <a href="/eventos">Consultar eventos</a></p>}
       {(running.length+upcoming.length>3||isFiltering) && <Card>
         <div style={{ position: "relative" }}>

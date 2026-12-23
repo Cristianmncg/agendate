@@ -12,7 +12,7 @@ export default function Cover({profile,photo,brand}){
  },[]);
  const instagram=brand.instagram||"gestionaconcristian";
  return <div className="gcCover">
- <div className="lead"><div><span className="eyebrow">Hola, soy Cristian</span>
+ <div className="lead"><div><div id="liveSpot" aria-live="polite"/><span className="eyebrow">Hola, soy Cristian</span>
  <h1>{profile?.title&&profile.title!=="Gestiona con Cristian"?profile.title:<>Gestiona<br/><em>con Cristian.</em></>}</h1>
  <p>{profile?.summary||"Un espacio para organizar tus ideas, aprender con otros y poner en marcha tus proyectos."}</p>
  <div className="ctas"><a href="/punto-de-partida">Punto de partida ↗</a><a href="/agenda">Agendar reunión →</a></div></div>
