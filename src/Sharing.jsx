@@ -1,12 +1,9 @@
+import {address} from "./Explore";
 import React,{useState} from "react";
 import {Copy,Check,Mail,MessageCircle,Share2} from "lucide-react";
 
 export function directLink(view,id){
- const url=new URL("/",location.origin);
- if(view==="home")return url.href;
- url.searchParams.set("view",view);
- if(id)url.searchParams.set(view==="events"?"event":view==="form"?"topic":view==="book"?"slot":"item",id);
- return url.href;
+ return new URL(view==="home"?"/":address(view,id),location.origin).href;
 }
 export function Share({title,view,id}){
  const [open,toggle]=useState(false),[copied,mark]=useState(false);

@@ -1,1 +1,13 @@
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://gestiona.cristianmncg.tech/</loc></url><url><loc>https://gestiona.cristianmncg.tech/?view=projects</loc></url><url><loc>https://gestiona.cristianmncg.tech/?view=blog</loc></url><url><loc>https://gestiona.cristianmncg.tech/?view=events</loc></url><url><loc>https://gestiona.cristianmncg.tech/?view=archive</loc></url><url><loc>https://gestiona.cristianmncg.tech/?view=resources</loc></url><url><loc>https://gestiona.cristianmncg.tech/?view=courses</loc></url><url><loc>https://gestiona.cristianmncg.tech/?view=community</loc></url><url><loc>https://gestiona.cristianmncg.tech/?view=reviews</loc></url><url><loc>https://gestiona.cristianmncg.tech/?view=form</loc></url><url><loc>https://gestiona.cristianmncg.tech/?view=book</loc></url><url><loc>https://gestiona.cristianmncg.tech/?view=start</loc></url></urlset>
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://gestiona.cristianmncg.tech/</loc></url>
+<url><loc>https://gestiona.cristianmncg.tech/agenda</loc></url>
+<url><loc>https://gestiona.cristianmncg.tech/punto-de-partida</loc></url>
+<url><loc>https://gestiona.cristianmncg.tech/eventos</loc></url>
+<url><loc>https://gestiona.cristianmncg.tech/historico</loc></url>
+<url><loc>https://gestiona.cristianmncg.tech/aula</loc></url>
+<url><loc>https://gestiona.cristianmncg.tech/blog</loc></url>
+<url><loc>https://gestiona.cristianmncg.tech/recursos</loc></url>
+<url><loc>https://gestiona.cristianmncg.tech/comunidad</loc></url>
+<url><loc>https://gestiona.cristianmncg.tech/proyectos</loc></url>
+<url><loc>https://gestiona.cristianmncg.tech/opiniones</loc></url>
+<url><loc>https://gestiona.cristianmncg.tech/trayectoria</loc></url></urlset>

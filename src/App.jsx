@@ -1,3 +1,4 @@
+import {Missing} from "./Explore";
 import {Countdown,MeetingFields,Room,useRoom,wall,instant,pretty} from "./Meeting";
 import {Share,TopicList,DayPicker,Summary} from "./Sharing";
 import {PageIntro} from "./PageIntro";
@@ -776,7 +777,7 @@ export default function App() {
 
         <PageIntro view={view} panel={panel} role={adminRole}/>
         <main data-view={view} className={view==="start"||platformPublic.includes(view)||platformAdmin.includes(panel)||studioPages.includes(panel)||publicPages.includes(view)||view==="home"?"":"legacy"}>
-        {adminRole==="challenge"? <div className="studio"><Security challenge showToast={showToast}/></div> : view==="start"?<StartingPoint Captcha={TurnstileWidget}/>: platformPublic.includes(view)? <Platform key={view} panel={view} {...adminProps} brand={brand} Account={Account} TicketCard={TicketCard}/> : view === "home" ? (
+        {view==="missing"?<Missing/>:adminRole==="challenge"? <div className="studio"><Security challenge showToast={showToast}/></div> : view==="start"?<StartingPoint Captcha={TurnstileWidget}/>: platformPublic.includes(view)? <Platform key={view} panel={view} {...adminProps} brand={brand} Account={Account} TicketCard={TicketCard}/> : view === "home" ? (
           <BrandHome brand={brand}><EventsHomeView
             showToast={showToast}
             onSelectEvent={(id) => navigate("events",id)}
@@ -1572,7 +1573,7 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
         {event.media_url && <EventMedia url={event.media_url} type={event.media_type} aspectRatio={event.media_aspect_ratio} />}
         <div style={{ marginTop: event.media_url ? 14 : 0, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
           <div>
-            <FieldLabel noMargin>{event.title}</FieldLabel>
+            <FieldLabel noMargin>{event.title}</FieldLabel>{event.location&&!/^https?:/i.test(event.location)&&!/(virtual|online|zoom|meet)/i.test(event.location)&&<a target="_blank" rel="noreferrer" href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(event.location)}>Cómo llegar ↗</a>}
             <RolesDisplay event={event} />
             {!finished&&<Share title={event.title} view="events" id={event.id}/>}
           </div>
@@ -3461,7 +3462,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showFormFor, setShowFormFor] = useState(!isViewer&&panel==="manage-events"&&new URLSearchParams(window.location.search).has("new")?"new":null); // null=cerrado, "new", o el evento a editar
-  const [selectedEventId, setSelectedEventId] = useState("");
+  const [selectedEventId, setSelectedEventId] = useState(()=>new URLSearchParams(location.search).get("focus")||"");
   const [registrations, setRegistrations] = useState([]);
   const [loadingRegs, setLoadingRegs] = useState(false);
 
@@ -3945,7 +3946,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
         <Card>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
             <FieldLabel noMargin>Invitados a "{selectedEvent.title}"</FieldLabel>
-            {invitees.length > 0 && <span style={{ fontSize: 12, fontFamily: "IBM Plex Mono, monospace", color: COLORS.slate }}>{invitees.length - pendingInvitees.length} de {invitees.length} inscritos</span>}
+            {invitees.length > 0 && <span style={{ fontSize: 12, fontFamily: "IBM Plex Mono, monospace", color: COLORS.slate }}>{invitees.length - pendingInvitees.length} de {invitees.length} inscritos · {Math.round(100*(invitees.length-pendingInvitees.length)/invitees.length)} % de conversión</span>}
           </div>
           <p style={{ margin: "6px 0 10px", fontSize: 13, color: COLORS.inkSoft }}>Agrega a quién debe inscribirse. Si todavía no lo hace, puedes mandarle un recordatorio con el enlace directo a este evento.</p>
 
@@ -4076,7 +4077,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
   const visibleTopics = useMemo(() => (showArchived ? topics : topics.filter((t) => !t.archived_at)), [topics, showArchived]);
 
   useEffect(() => {
-    if (!topicId && visibleTopics.length > 0) setTopicId(visibleTopics[0].id);
+    if (!topicId && visibleTopics.length > 0) setTopicId(visibleTopics.find(t=>t.id===new URLSearchParams(location.search).get("focus"))?.id||visibleTopics[0].id);
   }, [visibleTopics, topicId]);
 
   useEffect(() => {

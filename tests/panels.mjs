@@ -5,7 +5,7 @@ import {renderToStaticMarkup} from "react-dom/server";
 globalThis.location=new URL("https://example.org/");
 globalThis.localStorage=globalThis.sessionStorage={getItem:()=>null};
 globalThis.window={location};
-const result=await build({stdin:{contents:'export * from "./src/Meeting";export * from "./src/Sharing";export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
+const result=await build({stdin:{contents:'export * from "./src/Planner";export * from "./src/Explore";export * from "./src/Meeting";export * from "./src/Sharing";export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
 const {createRequire}=await import("node:module");
 const mod={exports:{}};
 new Function("module","require",result.outputFiles[0].text)(mod,createRequire(import.meta.url));
@@ -46,3 +46,11 @@ assert.ok(render(api.Countdown,{start:date,end:date}).includes("Faltan"));
 assert.ok(render(api.BookingMeeting,{b:{id:"a"},s:{starts:date,minutes:30},edit:true}).includes("Definir hora y enlace"));
 assert.ok(!render(api.BookingMeeting,{b:{id:"a"},s:{starts:date,minutes:30},edit:false}).includes("Definir hora y enlace"));
 console.log("Zona horaria, cuenta regresiva y edición de reservas verificadas");
+
+assert.deepEqual(api.range("2028-02-29","Semana"),["2028-02-28","2028-02-29","2028-03-01","2028-03-02","2028-03-03","2028-03-04","2028-03-05"]);
+assert.equal(api.range("2027-08-30","Mes").length,42);
+assert.equal(api.resolvePanel("planner","blog"),null);
+for(const k in api.paths){location.href=new URL(api.address(k),location.origin).href;assert.equal(api.readRoute().view,k)}
+location.href="https://example.org/inexistente";
+assert.equal(api.readRoute().view,"missing");
+console.log("Calendario y rutas públicas verificados");

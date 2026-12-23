@@ -1,3 +1,79 @@
 {
-  "crons": [{ "path": "/api/health", "schedule": "0 16 * * *" }]
+  "crons": [
+    {
+      "path": "/api/health",
+      "schedule": "0 16 * * *"
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/blog",
+      "has": [
+        {
+          "type": "query",
+          "key": "item"
+        }
+      ],
+      "destination": "/api/share?section=blog"
+    },
+    {
+      "source": "/recursos",
+      "has": [
+        {
+          "type": "query",
+          "key": "item"
+        }
+      ],
+      "destination": "/api/share?section=recursos"
+    },
+    {
+      "source": "/aula",
+      "has": [
+        {
+          "type": "query",
+          "key": "item"
+        }
+      ],
+      "destination": "/api/share?section=aula"
+    },
+    {
+      "source": "/opiniones",
+      "has": [
+        {
+          "type": "query",
+          "key": "item"
+        }
+      ],
+      "destination": "/api/share?section=opiniones"
+    },
+    {
+      "source": "/proyectos",
+      "has": [
+        {
+          "type": "query",
+          "key": "item"
+        }
+      ],
+      "destination": "/api/share?section=proyectos"
+    },
+    {
+      "source": "/eventos",
+      "has": [
+        {
+          "type": "query",
+          "key": "event"
+        }
+      ],
+      "destination": "/api/share?section=eventos"
+    },
+    {
+      "source": "/((?!api/|assets/|.*[.]).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "functions": {
+    "api/share.js": {
+      "includeFiles": "dist/index.html"
+    }
+  }
 }

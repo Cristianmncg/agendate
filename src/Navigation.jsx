@@ -1,3 +1,4 @@
+import {Finder,paths,address} from "./Explore";
 import {Inbox} from "./Management";
 import {useEffect,useState} from "react";
 import {CalendarDays, CalendarCheck, Home, ShieldCheck, LogOut, Users, Layers, LayoutDashboard, Sun, Moon, Menu, UserRound, Settings, X} from "lucide-react";
@@ -11,7 +12,7 @@ export const teamRoles = Object.entries({
 
 function sections(role){
   const both = ["owner","viewer"].includes(role);
-  const groups = role && teamRoles.some(t=>t.value===role)?[["Resumen",LayoutDashboard,{dashboard:"Panel general"}]]:[];
+  const groups = role && teamRoles.some(t=>t.value===role)?[["Resumen",LayoutDashboard,{dashboard:"Panel general",...((both||role.startsWith("events")||role.startsWith("agenda"))&&{planner:"Calendario"})}]]:[];
   if(both || ["agenda","agenda_viewer"].includes(role))
     groups.push(["Agenda",CalendarDays,{agenda:"Reuniones y asuntos",slots:"Reservas",history:"Historial"}]);
   if(both || ["events","events_viewer"].includes(role)){
@@ -31,7 +32,7 @@ export function resolvePanel(view,role){
 
 export function readRoute(){
   const q=new URLSearchParams(location.search);
-  return {view:q.has("event") ? "events" : q.has("topic")?"form":q.get("view") || "home",focusEventId:q.get("event"),topic:q.get("topic"),item:q.get("item")};
+  return {view:q.has("event") ? "events" : q.has("topic")?"form":q.get("view") || Object.keys(paths).find(v=>"/"+paths[v]===location.pathname.replace(/\/$/,"")) || (location.pathname==="/"||location.pathname==="/index.html"?"home":"missing"),focusEventId:q.get("event"),topic:q.get("topic"),item:q.get("item")};
 }
 
 export function useNavigation(){
@@ -43,9 +44,9 @@ export function useNavigation(){
   },[]);
   function navigate(view,id){
     const url=new URL(location.href);
-    url.search="";
+    url.pathname="/";url.search="";
     url.hash="";
-    if(view!=="home") url.searchParams.set("view",view);
+    if(paths[view])url.pathname=address(view);else if(view!=="home") url.searchParams.set("view",view);
     if(id) url.searchParams.set("event",id);
     if(url.href!==location.href) history.pushState(null,"",url);
     setRoute(readRoute());
@@ -61,15 +62,15 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  const [open,toggle]=useState(false),[dark,theme]=useState(()=>localStorage.getItem("gc-theme")==="dark");
  useEffect(()=>{document.documentElement.dataset.theme=dark?"dark":"light";localStorage.setItem("gc-theme",dark?"dark":"light")},[dark]);
  useEffect(()=>{toggle(false);filter("");document.title=(titles[view]||groups.flatMap(g=>Object.entries(g[2])).find(([k])=>k===view)?.[1]||"Inicio")+" · Gestiona con Cristian"},[view]);
- const link=(key,label,Icon,current=false)=><a key={key} href={key==="home"?"/":"?view="+key} aria-current={current?"page":undefined}
+ const link=(key,label,Icon,current=false)=><a key={key} href={key==="home"?"/":address(key)} aria-current={current?"page":undefined}
  onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();toggle(false);navigate(key)}}}>{Icon&&<Icon size={16}/>}{label}</a>;
  const Brand=<button className="brand" onClick={()=>navigate("home")}><span className="brand-icon">Gc</span><span>Gestiona con Cristian</span></button>;
  const currentGroup=groups.find(g=>Object.hasOwn(g[2],panel));
- const publicGroups=[["Agenda",["book","form","start"]],["Eventos",["events","archive"]],["Aprender",["courses","resources","blog"]],["Sobre mí",["projects","reviews"]]];
+ const publicGroups=[["Agenda",["book","form","start"]],["Eventos",["events","archive"]],["Aprender",["courses","resources","blog"]],["Sobre mí",["career","projects","reviews"]]];
  const [fly,expand]=useState(null);
  useEffect(()=>{const dismiss=e=>{if(e.key==="Escape"||e.type==="pointerdown"&&!e.target.closest(".siteNav,.rail,.mobileMenu")){expand(null);toggle(false)}};document.addEventListener("keydown",dismiss);document.addEventListener("pointerdown",dismiss);return()=>{document.removeEventListener("keydown",dismiss);document.removeEventListener("pointerdown",dismiss)}},[]);
  useEffect(()=>expand(null),[view]);
- const tools=<><button onClick={()=>theme(!dark)} aria-label={dark?"Modo claro":"Modo oscuro"}>{dark?<Sun size={17}/>:<Moon size={17}/>}</button>
+ const tools=<><Finder groups={panel?groups:[]}/><button onClick={()=>theme(!dark)} aria-label={dark?"Modo claro":"Modo oscuro"}>{dark?<Sun size={17}/>:<Moon size={17}/>}</button>
  {isAdmin&&<button title="Cerrar sesión" aria-label="Cerrar sesión" onClick={handleSignOut}><LogOut size={17}/></button>}</>;
  if(panel)return <header className="workspace hk">
  <div className="topline"><button className="mobileMenu" aria-expanded={open} onClick={()=>toggle(!open)}>{open?<X/>:<Menu/>} Gestión</button>
@@ -92,4 +93,4 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  <div className="account">{link("member","Mi espacio",UserRound,view==="member")}
  {link("dashboard","Gestión",ShieldCheck,view==="dashboard")}{tools}</div></div></header>
 }
-const titles={dashboard:"Gestión",start:"Punto de partida",home:"Inicio",form:"Responder invitación",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula virtual",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar reunión",certificate:"Verificar certificado",privacy:"Privacidad"};
+const titles={career:"Trayectoria",missing:"Página no encontrada",planner:"Calendario",dashboard:"Gestión",start:"Punto de partida",home:"Inicio",form:"Responder invitación",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula virtual",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar reunión",certificate:"Verificar certificado",privacy:"Privacidad"};
