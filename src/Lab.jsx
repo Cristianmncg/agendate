@@ -1,3 +1,4 @@
+import {Finance} from "./Finance.jsx";
 import React,{useState} from "react";
 import {Contribution} from "./Contribution";
 import "./lab.css";
@@ -57,17 +58,18 @@ function Challenge({route}){
  {done===7&&<button onClick={()=>update(0)}>Repetir el reto</button>}</section>
 }
 export function Lab({items,Tiles}){
+ React.useEffect(()=>{if(location.hash==="#simulador")document.getElementById("simulador")?.scrollIntoView()},[]);
  const route=new URLSearchParams(location.search).get("ruta")==="negocio"?"negocio":"idea";
  const path=routes[route];
  const reading=items.find(x=>x.id==="c9a80402-d024-4828-8569-f0827843420"+path.reading);
  return <div className="studio valueLab">
  <small>Gestiona con Cristian / Herramientas</small><h1>Laboratorio de valor</h1>
  <nav aria-label="Elige tu ruta">{Object.entries(routes).map(([k,r])=><a key={k} aria-current={route===k?"page":undefined} href={"/laboratorio?ruta="+k}>{r.label}</a>)}</nav>
- <div className="valueSpread"><div><h2>{path.goal}</h2><p>{path.intro}</p>
+ <a href="#simulador">Ir a las calculadoras de ROI, ventas, precios y equilibrio ↓</a><div className="valueSpread"><div><h2>{path.goal}</h2><p>{path.intro}</p>
  {reading&&<p><a href={"/blog?item="+reading.id}>Lectura inicial · {reading.title} ↗</a></p>}
  <a href="/punto-de-partida">Preparar mi entrevista en Punto de partida →</a></div>
  <Challenge key={route} route={route}/></div>
- <h2>Prueba tus números</h2><p>Simula un cambio de precio, volumen o costo por pedido. Compara cuánto queda para cubrir los gastos fijos.</p>
+ <Finance/><h2>Prueba tus números</h2><p>Simula un cambio de precio, volumen o costo por pedido. Compara cuánto queda para cubrir los gastos fijos.</p>
  <Contribution/>
  <a href="/recursos">Ver las guías y recursos →</a>
  <h2>Biblioteca de conceptos</h2>

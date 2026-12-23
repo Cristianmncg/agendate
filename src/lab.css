@@ -20,3 +20,14 @@
 .studio .weeklyValue{background:radial-gradient(circle at 103% 120%,#ff8020 0 16%,transparent 16.2%),#ffdfbf;margin:40px 0;padding-right:18%}
 .studio .weeklyValue,.studio .weeklyValue :is(h2,p,a,small){color:#191714}
 @media(max-width:780px){.valueSpread{grid-template-columns:1fr}.edition .gcCover .lead h1{font-size:clamp(35px,10vw,64px)}}
+
+.finance{scroll-margin-top:100px}
+.finance .finModes{display:flex;flex-wrap:wrap;gap:6px;margin:24px 0}
+.studio .finance .finModes button{border-radius:30px;background:transparent;color:inherit;border:1px solid var(--edge);padding:10px 14px}
+.studio .finance .finModes button[aria-pressed=true]{background:#ff923c;color:#181613}
+.finGrid,.finInputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.finance .finGrid [role=status]{margin:0;overflow-wrap:anywhere}
+.finGrid dl div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--edge)}
+.finGrid dd{margin:0;font-weight:bold;text-align:right;font-variant-numeric:tabular-nums}
+.finInputs input:invalid{outline:2px solid #df5935}
+@media(max-width:840px){.finGrid{grid-template-columns:1fr}.finInputs label{min-width:0}.finInputs input{min-width:0;width:100%}}
