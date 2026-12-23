@@ -1,0 +1,22 @@
+.edition .gcCover .lead h1{font-size:clamp(38px,5.45vw,84px);line-height:1.02;letter-spacing:-.07em}
+.edition .gcCover .lead p{max-width:48ch;font-size:clamp(16px,1.4vw,20px)}
+.edition .gcCover .lead .ctas a:last-child{border:1px solid #ffffff66;border-radius:40px;padding:12px 18px}
+.studio.valueLab{max-width:1120px;margin:auto;padding-block:clamp(24px,5vw,64px)}
+.valueLab>h2,.valueLab>section>h2{margin-top:2em}
+.valueLab>nav{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0}
+.studio.valueLab>nav a{border:1px solid currentColor;color:inherit;border-radius:32px;padding:12px 18px;text-decoration:none;font-weight:650}
+.studio.valueLab>nav a[aria-current],.studio.valueLab>nav a:hover{background:#ff923c;color:#151515;border-color:transparent}
+.valueSpread{display:grid;grid-template-columns:4fr 6fr;gap:clamp(18px,4vw,64px);margin:32px 0}
+.valueSpread>div{align-self:start}
+.studio .valueSpread h2,.studio .weeklyValue h2{font:italic clamp(30px,3.6vw,54px)/1.06 Georgia,serif;letter-spacing:-.045em;margin:18px 0}
+.valueSteps,.weeklyValue{border-radius:24px;padding:clamp(18px,3vw,40px)}
+.valueSteps{background:var(--panel);border:1px solid var(--edge)}
+.valueSteps progress{display:block;width:100%;accent-color:#ed7415;margin:12px 0}
+.studio .valueSteps label{display:grid;grid-template-columns:20px 46px 1fr;gap:10px;align-items:start;padding:15px 0;border-bottom:1px solid var(--edge);font-weight:400;line-height:1.5;cursor:pointer}
+.studio .valueSteps input[type=checkbox]{width:18px;height:18px;margin:3px 0;accent-color:#eb7615}
+.valueSteps input:checked~span{text-decoration:line-through}
+.valueLab>details{padding:18px 0;border-bottom:1px solid var(--edge)}
+.valueLab summary{font-weight:650;cursor:pointer}
+.studio .weeklyValue{background:radial-gradient(circle at 103% 120%,#ff8020 0 16%,transparent 16.2%),#ffdfbf;margin:40px 0;padding-right:18%}
+.studio .weeklyValue,.studio .weeklyValue :is(h2,p,a,small){color:#191714}
+@media(max-width:780px){.valueSpread{grid-template-columns:1fr}.edition .gcCover .lead h1{font-size:clamp(35px,10vw,64px)}}

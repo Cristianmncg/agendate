@@ -1,8 +1,8 @@
 import React,{useState,useRef,useEffect} from "react";
 import {Search,X,ArrowUpRight} from "lucide-react";
 import {supabase as db} from "./lib/supabaseClient";
-export const paths={book:"agenda",form:"invitaciones",start:"punto-de-partida",events:"eventos",archive:"historico",blog:"blog",projects:"proyectos",resources:"recursos",courses:"aula",community:"comunidad",reviews:"opiniones",career:"trayectoria"};
-const names={book:"Reservar reunión",form:"Responder invitación",start:"Preparar entrevista",events:"Eventos",archive:"Histórico",blog:"Blog",projects:"Proyectos",resources:"Recursos",courses:"Aula virtual",community:"Comunidad",reviews:"Opiniones",career:"Trayectoria"};
+export const paths={lab:"laboratorio",book:"agenda",form:"invitaciones",start:"punto-de-partida",events:"eventos",archive:"historico",blog:"blog",projects:"proyectos",resources:"recursos",courses:"aula",community:"comunidad",reviews:"opiniones",career:"trayectoria"};
+const names={lab:"Laboratorio de valor",book:"Reservar reunión",form:"Responder invitación",start:"Preparar entrevista",events:"Eventos",archive:"Histórico",blog:"Blog",projects:"Proyectos",resources:"Recursos",courses:"Aula virtual",community:"Comunidad",reviews:"Opiniones",career:"Trayectoria"};
 const types={post:"blog",project:"projects",resource:"resources",course:"courses",quote:"reviews"};
 export const normalize=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 export function address(view,id){

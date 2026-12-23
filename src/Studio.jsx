@@ -1,3 +1,4 @@
+import {Lab,Weekly} from "./Lab";
 import {Contribution} from "./Contribution";
 import {Front} from "./Front";
 import {address,Skeleton} from "./Explore";
@@ -25,7 +26,7 @@ const url=x=>/^https:\/\//i.test(x||"") ? x : "";
 const routes={course:"courses",post:"blog",project:"projects",quote:"reviews",resource:"resources"};
 const href=x=>address(routes[x.kind],x.id);
 const visibleFields="id,post_id,author,message,reply,approved,created_at,featured,solved,category,parent_id";
-export const publicPages=["career","courses","blog","projects","reviews","resources","community"];
+export const publicPages=["lab","career","courses","blog","projects","reviews","resources","community"];
 export const studioPages=["course","articles","comments","profile","project","quote","resource","moderation"];
 
 function useItems(kind,admin=false){
@@ -127,8 +128,9 @@ export function Library({view,session,showToast,adminRole}){
  const [progress,setProgress]=useState([]);
  useEffect(()=>{if(session&&kind==="course")db.from("saved_content").select("item,lesson").gte("lesson",0).then(({data})=>setProgress(data||[]))},[kind,session?.user.id]);
  const [term,search]=useState(""),[category,choose]=useState(""),[order,sort]=useState("featured");
- if(view==="community")return <div className="studio"><Conversation session={session} showToast={showToast}/></div>;
+ if(view==="community")return <div className="studio"><Weekly/><Conversation session={session} showToast={showToast}/></div>;
  if(!items)return <Skeleton/>;if(error)return <p role="alert">{error} <button onClick={()=>location.reload()}>Reintentar</button></p>;
+ if(view==="lab")return <Lab items={items} Tiles={Tiles}/>;
  if(view==="career")return <div className="studio"><h1>Mi trayectoria</h1>{items.filter(x=>x.kind==="profile").map(x=><Reading key={x.id} item={x}/>)}<h2>Proyectos y experiencias</h2><Tiles items={items.filter(x=>x.kind==="project")}/><a href="/opiniones">Lo que dicen mis clientes →</a></div>;
  const item=items.find(i=>i.id===id);
  const track=kind==="course"&&item?.category?items.filter(x=>x.category===item.category).sort((a,b)=>a.published_at.localeCompare(b.published_at)):[];

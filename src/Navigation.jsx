@@ -66,7 +66,7 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();toggle(false);navigate(key)}}}>{Icon&&<Icon size={16}/>}{label}</a>;
  const Brand=<button className="brand" onClick={()=>navigate("home")}><span className="brand-icon">Gc</span><span>Gestiona con Cristian</span></button>;
  const currentGroup=groups.find(g=>Object.hasOwn(g[2],panel));
- const publicGroups=[["Agenda",["book","form","start"]],["Eventos",["events","archive"]],["Aprender",["courses","resources","blog"]],["Sobre mí",["career","projects","reviews"]]];
+ const publicGroups=[["Agenda",["book","form","start"]],["Eventos",["events","archive"]],["Aprender",["lab","courses","resources","blog"]],["Sobre mí",["career","projects","reviews"]]];
  const [fly,expand]=useState(null);
  useEffect(()=>{const dismiss=e=>{if(e.key==="Escape"||e.type==="pointerdown"&&!e.target.closest(".siteNav,.rail,.mobileMenu")){expand(null);toggle(false)}};document.addEventListener("keydown",dismiss);document.addEventListener("pointerdown",dismiss);return()=>{document.removeEventListener("keydown",dismiss);document.removeEventListener("pointerdown",dismiss)}},[]);
  useEffect(()=>expand(null),[view]);
@@ -93,4 +93,4 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  <div className="account">{link("member","Mi espacio",UserRound,view==="member")}
  {link("dashboard","Gestión",ShieldCheck,view==="dashboard")}{tools}</div></div></header>
 }
-const titles={career:"Trayectoria",missing:"Página no encontrada",planner:"Calendario",dashboard:"Gestión",start:"Punto de partida",home:"Inicio",form:"Responder invitación",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula virtual",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar reunión",certificate:"Verificar certificado",privacy:"Privacidad"};
+const titles={lab:"Laboratorio de valor",career:"Trayectoria",missing:"Página no encontrada",planner:"Calendario",dashboard:"Gestión",start:"Punto de partida",home:"Inicio",form:"Responder invitación",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula virtual",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar reunión",certificate:"Verificar certificado",privacy:"Privacidad"};
