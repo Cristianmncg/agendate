@@ -71,8 +71,8 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  {Object.entries(items).map(([key,title])=>link(key,title,null,panel===key))}</nav>)}
  {link("member","Seguridad y perfil",ShieldCheck)}</aside></header>;
  return <header className="workspace"><div className="topline">{Brand}
- <nav aria-label="Sitio público">{["home","form","events","blog","resources","courses","community"].map(k=>link(k,titles[k],null,view===k))}</nav>
+ <nav aria-label="Sitio público">{["home","start","form","events","blog","resources","courses","community"].map(k=>link(k,titles[k],null,view===k))}</nav>
  <div className="account">{link("member","Mi espacio",UserRound,view==="member")}
  {link("dashboard","Gestión",ShieldCheck,view==="dashboard")}{tools}</div></div></header>
 }
-const titles={home:"Inicio",form:"Agenda",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar",certificate:"Verificar certificado",privacy:"Privacidad"};
+const titles={start:"Punto de partida",home:"Inicio",form:"Agenda",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar",certificate:"Verificar certificado",privacy:"Privacidad"};

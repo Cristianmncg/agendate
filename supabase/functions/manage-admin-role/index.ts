@@ -30,12 +30,21 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
+    async function directory(){
+      const users: Array<{id:string,email?:string}>=[];
+      for(let page=1;;page++){
+        const {data,error}=await supabase.auth.admin.listUsers({page,perPage:100});
+        if(error)throw error;
+        users.push(...data.users);
+        if(!data.nextPage || !data.users.length)break;
+      }
+      return {users};
+    }
     const { action } = body;
 
     if (action === "list") {
       // Listar todos los usuarios (auth.admin) y cruzarlos con sus roles guardados
-      const { data: usersList, error: listErr } = await supabase.auth.admin.listUsers();
-      if (listErr) throw listErr;
+      const usersList = await directory();
       const { data: roles } = await supabase.from("admin_roles").select("user_id, role");
       const roleByUser: Record<string, string> = {};
       (roles || []).forEach((r: any) => (roleByUser[r.user_id] = r.role));
@@ -52,8 +61,7 @@ Deno.serve(async (req) => {
       if (!email || !["owner","viewer","agenda","events","agenda_viewer","events_viewer","blog","blog_viewer"].includes(role)) {
         return new Response(JSON.stringify({ error: "Correo o rol no válido." }), { status: 400, headers: corsHeaders() });
       }
-      const { data: usersList, error: listErr } = await supabase.auth.admin.listUsers();
-      if (listErr) throw listErr;
+      const usersList = await directory();
       const target = (usersList.users || []).find((u: any) => (u.email || "").toLowerCase() === String(email).trim().toLowerCase());
       if (!target) {
         return new Response(JSON.stringify({ error: "No existe un usuario con ese correo. Créalo primero en Authentication > Users." }), { status: 404, headers: corsHeaders() });
@@ -66,8 +74,7 @@ Deno.serve(async (req) => {
 
     if (action === "remove") {
       const { email } = body;
-      const { data: usersList, error: listErr } = await supabase.auth.admin.listUsers();
-      if (listErr) throw listErr;
+      const usersList = await directory();
       const target = (usersList.users || []).find((u: any) => (u.email || "").toLowerCase() === String(email).trim().toLowerCase());
       if (!target) {
         return new Response(JSON.stringify({ error: "No existe un usuario con ese correo." }), { status: 404, headers: corsHeaders() });

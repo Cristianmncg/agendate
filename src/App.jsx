@@ -1,3 +1,4 @@
+import StartingPoint from "./StartingPoint";
 import {Platform,platformAdmin,platformPublic,Footer,Waiting,Security,useBrand} from "./Platform";
 import {Account} from "./Studio";
 import {RSVP,ReminderPanel} from "./Attendance";
@@ -764,11 +765,11 @@ export default function App() {
       <style>{FONT_IMPORT}</style>
       
 
-      <div className={panel?"hkShell":"publicShell"}>
+      <div className={panel?"hkShell":view==="home"?"publicShell edition":"publicShell"}>
         <Navigation {...{view,navigate,adminRole,isAdmin,handleSignOut,panel}} />
 
-        <main className={platformPublic.includes(view)||platformAdmin.includes(panel)||studioPages.includes(panel)||publicPages.includes(view)||view==="home"?"":"legacy"}>
-        {adminRole==="challenge"? <div className="studio"><Security challenge showToast={showToast}/></div> : platformPublic.includes(view)? <Platform key={view} panel={view} {...adminProps} brand={brand} Account={Account} TicketCard={TicketCard}/> : view === "home" ? (
+        <main className={view==="start"||platformPublic.includes(view)||platformAdmin.includes(panel)||studioPages.includes(panel)||publicPages.includes(view)||view==="home"?"":"legacy"}>
+        {adminRole==="challenge"? <div className="studio"><Security challenge showToast={showToast}/></div> : view==="start"?<StartingPoint Captcha={TurnstileWidget}/>: platformPublic.includes(view)? <Platform key={view} panel={view} {...adminProps} brand={brand} Account={Account} TicketCard={TicketCard}/> : view === "home" ? (
           <BrandHome brand={brand}><EventsHomeView
             showToast={showToast}
             onSelectEvent={(id) => navigate("events",id)}
@@ -961,7 +962,7 @@ function AdminLogin({ showToast }) {
 
 /* ---------------------------- captcha (Cloudflare Turnstile) ---------------------------- */
 
-function TurnstileWidget({ onToken, resetSignal }) {
+function TurnstileWidget({ onToken, resetSignal, purpose }) {
   const containerRef = useRef(null);
   const widgetIdRef = useRef(null);
   const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
@@ -973,6 +974,7 @@ function TurnstileWidget({ onToken, resetSignal }) {
       if (window.turnstile && containerRef.current && widgetIdRef.current === null) {
         widgetIdRef.current = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
+          ...(purpose?{action:purpose,size:"flexible"}:{}),
           callback: (token) => onToken(token),
           "expired-callback": () => onToken(""),
           "error-callback": () => onToken(""),
@@ -982,7 +984,7 @@ function TurnstileWidget({ onToken, resetSignal }) {
     };
     interval = setInterval(tryRender, 300);
     tryRender();
-    return () => clearInterval(interval);
+    return () => {clearInterval(interval);if(widgetIdRef.current!==null){window.turnstile?.remove(widgetIdRef.current);widgetIdRef.current=null}};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [siteKey]);
 

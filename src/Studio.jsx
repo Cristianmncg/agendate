@@ -1,3 +1,4 @@
+import Cover from "./Cover";
 import {Favorite,Impact} from "./Platform";
 import {useState,useEffect,useRef} from "react";
 import Markdown from "react-markdown";
@@ -73,14 +74,7 @@ export function BrandHome({brand,children}){
  useEffect(()=>{db.from("conversations").select(visibleFields).is("post_id",null).eq("approved",true).order("created_at",{ascending:false}).limit(2).then(({data})=>set(data||[]))},[]);
  return <>
  <div className="studio">
-  <section className="hero">
-   <div className="intro"><a className="instagram" href={"https://www.instagram.com/"+(brand.instagram||"gestionaconcristian")+"/"} target="_blank" rel="noopener noreferrer"><Instagram size={17}/> @{brand.instagram||"gestionaconcristian"}</a>
-   <h1>{profile?.title||<>Gestiona<br/>con <em>Cristian</em></>}</h1>
-   <p>{profile?.summary||"Conoce mis proyectos, descarga recursos y participa en encuentros para aprender en comunidad."}</p>
-   <div className="actions"><a className="pill" href="?view=events">Ver eventos <ArrowUpRight size={17}/></a><a href="?view=book">Reservar reunión →</a>{brand.whatsapp&&<a href={"https://wa.me/"+brand.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>}</div></div>
-   <img className="portrait" src={url(profile?.cover)||"/cristian.png"} alt="Cristian, creador de Gestiona con Cristian" width="1080" height="1350" fetchPriority="high"/>
-  </section>
-  <div className="paths">{[[Layers,"projects","Proyectos"],[BookOpen,"blog","Blog"],[FolderOpen,"resources","Recursos"],[MessageCircle,"community","Comunidad"]].map(([Icon,key,title])=><a href={"?view="+key} key={key}><Icon/>{title}<ChevronRight size={16}/></a>)}</div>
+  <Cover profile={profile} photo={url(profile?.cover)||"/cristian.png"} brand={brand}/>
   {error && <p>{error}</p>}
   <Impact/>
   {profile?.body && <div className="paper"><Markdown>{profile.body}</Markdown>{url(profile.link)&&<a href={profile.link}>Más sobre mí ↗</a>}</div>}
