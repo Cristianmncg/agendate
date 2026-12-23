@@ -29,7 +29,7 @@ export function Inbox({role}){
  if(role==="owner")checks.push(["Comunidad pendiente","moderation",db.from("conversations").select("id",{count:"exact",head:true}).is("post_id",null).eq("approved",false)],["Seguimientos vencidos o para hoy","contacts",db.from("contact_followup").select("email",{count:"exact",head:true}).lte("followup",new Date().toLocaleDateString("sv-SE"))]);
  if(["owner","blog"].includes(role))checks.push(["Comentarios por revisar","comments",db.from("conversations").select("id",{count:"exact",head:true}).not("post_id","is",null).eq("approved",false)]);
  if(events)checks.push(["En lista de espera","manage-events",db.from("event_wait").select("id",{count:"exact",head:true})]);
- if(agenda)checks.push(["Citas en las próximas 24 h","slots",db.from("appointments").select("id,office_hours!inner(starts)",{count:"exact",head:true}).gte("office_hours.starts",new Date().toISOString()).lt("office_hours.starts",new Date(Date.now()+86400000).toISOString())]);
+ if(agenda)checks.push(["Reservas por confirmar","slots&status=pending",db.from("appointments").select("id,office_hours!inner(starts)",{count:"exact",head:true}).is("confirmed_at",null).gt("office_hours.starts",new Date().toISOString())],["Citas en las próximas 24 h","slots",db.from("appointments").select("id,office_hours!inner(starts)",{count:"exact",head:true}).gte("office_hours.starts",new Date().toISOString()).lt("office_hours.starts",new Date(Date.now()+86400000).toISOString())]);
  const results=await Promise.all(checks.map(async([title,url,q])=>{const r=await q;return {title,url,n:r.error?"—":r.count}}));
  if(active)set(results)
  }

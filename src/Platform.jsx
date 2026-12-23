@@ -1,8 +1,8 @@
 import {Notices} from "./Alerts";
 import {Daily,Media} from "./Office";
 import {Planner} from "./Planner";
-import {BookingMeeting} from "./Meeting";
-import {Share} from "./Sharing";
+import {Reservations,Contact,History} from "./Reservations";
+
 import {Trends,Timeline} from "./Management";
 import Health from "./Health";
 import React,{useState,useEffect} from "react";
@@ -94,7 +94,7 @@ function WorkHours({isViewer,showToast}){
  <label><input type="checkbox" name="off" defaultChecked={rule&&!rule.enabled}/> Día no laborable</label>
  <button>Guardar jornada</button>{rule&&<button type="button" className="light" onClick={()=>action(db.from("office_rules").delete().eq("day",day),showToast,reload)}>Quitar límite</button>}</fieldset></form>)}</details>
 }
-function AgendaTools({slots,isViewer,showToast}){
+function AgendaTools({slots,isViewer,showToast,choose}){
  const [days,reload]=useRows(()=>db.from("agenda_breaks").select("*").order("first_day"));
  const [cancelled]=useRows(()=>db.from("cancelled_bookings").select("*").order("cancelled_at",{ascending:false}).limit(50),[],30000);
  const [anchor,shift]=useState(new Date()),[weekly,week]=useState(false);
@@ -105,46 +105,13 @@ function AgendaTools({slots,isViewer,showToast}){
  <div className="gcCalendar">{["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map(x=><b key={x}>{x}</b>)}{Array.from({length:weekly?7:42},(_,i)=>{
  const day=new Date(first);day.setDate(first.getDate()+i);
  const key=[day.getFullYear(),String(day.getMonth()+1).padStart(2,"0"),String(day.getDate()).padStart(2,"0")].join("-");
- return <div key={i} style={{opacity:weekly||day.getMonth()===anchor.getMonth()?1:.5}}>{day.getDate()}{days.some(d=>d.first_day<=key&&d.last_day>=key)&&<small>Bloqueado</small>}{slots.filter(s=>new Date(s.starts).toDateString()===day.toDateString()).map(s=><small key={s.id} title={s.label}>{new Date(s.starts).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit",hour12:false})} {s.available?"Libre":"Cita"}</small>)}</div>})}</div>
+ return <div key={i} style={{opacity:weekly||day.getMonth()===anchor.getMonth()?1:.5}}>{day.getDate()}{days.some(d=>d.first_day<=key&&d.last_day>=key)&&<small>Bloqueado</small>}{slots.filter(s=>new Date(s.starts).toDateString()===day.toDateString()).map(s=><button type="button" className="rsDay" key={s.id} title={s.label} onClick={()=>choose(s)}>{new Date(s.starts).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit",hour12:false})} {s.available?"Libre":"Cita"}</button>)}</div>})}</div>
  <WorkHours {...{isViewer,showToast}}/><details className="paper"><summary>Vacaciones y días bloqueados · Colombia</summary>
  {!isViewer&&<form onSubmit={e=>{e.preventDefault();action(db.from("agenda_breaks").insert(values(e)),showToast,reload)}}><label>Desde<input type="date" name="first_day" required/></label><label>Hasta<input type="date" name="last_day" required/></label><button>Bloquear fechas</button></form>}
  {days.map(d=><p key={d.id}>{d.first_day} — {d.last_day} {!isViewer&&<button onClick={()=>action(db.from("agenda_breaks").delete().eq("id",d.id),showToast,reload)}>Desbloquear</button>}</p>)}</details>
  <details className="paper"><summary>Últimas cancelaciones y cambios</summary>{cancelled.map(c=><p key={c.id}>{date(c.starts)} · {c.label} · {c.reason||"Sin motivo"}</p>)}</details></>
 }
-function Slots({panel,session,isViewer,showToast}){
- const manager=panel==="slots";
- const [past,historyRefresh]=useRows(()=>panel==="member"?db.rpc("booking_history"):Promise.resolve({data:[]}),[panel]);
- const [answers]=useRows(()=>session?db.rpc("active_bookings"):Promise.resolve({data:[]}),[session?.user.id],30000);
- const [slots,load,err]=useRows(()=>db.from("office_hours").select("*").gte("starts",new Date().toISOString()).order("starts"),[],15000);
- const [bookings,reload]=useRows(()=>session?db.from("appointments").select("*"):Promise.resolve({data:[]}),[session?.user.id],15000);
- const refresh=()=>{load();reload();historyRefresh()};
- function create(e){
- e.preventDefault();const form=e.currentTarget;const data=values(e);
- if(Date.parse(data.starts)<=Date.now())return showToast("Elige una fecha futura.","error");
- const {weeks,...slot}=data;const batch=Array.from({length:Number(weeks)},(_,i)=>{const t=new Date(data.starts);t.setDate(t.getDate()+7*i);return {...slot,starts:t.toISOString()}});
- action(db.from("office_hours").insert(batch),showToast,()=>{form.reset();refresh()})
- }
- const exact=panel==="book"&&new URLSearchParams(location.search).get("slot");
- const focused=manager&&new URLSearchParams(location.search).get("focus");
- const shown=slots.filter(s=>!focused||focused===s.id).filter(s=>!exact||exact===s.id).filter(s=>manager||s.available||bookings.some(b=>b.slot===s.id&&b.member===session?.user.id));
- return <section>{focused&&<a href="/?view=slots">← Todas las reservas</a>}{exact&&<a href="?view=book">← Todos los horarios</a>}{panel!=="book"&&<h2>{manager?"Horarios y reservas":"Mis reservas"}</h2>}<p>Horarios en tu zona local · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
- {manager&&<AgendaTools {...{slots,isViewer,showToast}}/>}
- {manager&&!isViewer&&<form className="paper" onSubmit={create}><div className="tiles"><label>Asunto<input name="label" maxLength={100} required/></label><label>Inicio<input name="starts" type="datetime-local" required/></label><label>Duración en minutos<input type="number" name="minutes" defaultValue={30} min={10} max={240} required/></label><label>Descanso posterior en minutos<input name="buffer" type="number" min={0} max={120} required defaultValue={0}/></label><label>Semanas consecutivas<input type="number" name="weeks" min="1" max="12" required defaultValue="1"/></label></div><button>Abrir horario</button></form>}
-
- {panel==="member"&&<details className="paper"><summary>Historial de reservas ({past.length})</summary>{past.map((r,i)=><p key={i}>{r.label} · {date(r.starts)} · {r.cancelled?"Cancelada":"Fecha pasada"}</p>)}</details>}
- {err||(!shown.length&&<div className="emptyLibrary"><div><h2>{exact?"Este horario ya no está disponible":"Sin horarios disponibles"}</h2><p>Vuelve más tarde o prepara tu entrevista mientras se abren nuevas fechas.</p></div>{!manager&&<a className="pill" href="?view=start">Preparar entrevista →</a>}</div>)}
- {shown.map(s=>{const b=bookings.find(b=>b.slot===s.id);return <div className="paper" key={s.id}><small>{date(s.starts)} · {s.minutes} min</small><h3>{s.label}</h3>
- {b?.diagnostic_ref&&<p>Punto de partida · {b.diagnostic_ref}</p>}{b&&<BookingMeeting key={b.id+s.starts} {...{b,s,refresh,showToast}} edit={manager&&!isViewer}/>}{b&&<p>{answers.find(r=>r.booking===b.id)?.status||"Reserva registrada"}</p>}{manager&&<p>{b?.email||(s.available?"Disponible":"Reservado")}</p>}<div className="actions">
- {b&&b.member===session?.user.id&&!manager&&<details><summary>Reprogramar</summary><form onSubmit={e=>{e.preventDefault();if(confirm("¿Cambiar el horario de la reunión?"))action(db.rpc("move_booking",{old_slot:s.id,new_slot:values(e).newSlot}),showToast,refresh,"Horario actualizado.")}}><select aria-label="Nuevo horario" name="newSlot" required defaultValue=""><option value="">Selecciona un horario</option>{slots.filter(t=>t.available&&t.label===s.label&&t.minutes===s.minutes).map(t=><option value={t.id} key={t.id}>{date(t.starts)}</option>)}</select><button>Guardar cambio</button></form></details>}
- {b&&<a href={calendar(s)} target="_blank" rel="noreferrer">Añadir a Google Calendar ↗</a>}
- {(!manager||!isViewer)&&(b||s.available&&!manager)&&<button onClick={()=>{
- if(!session){location.href="?view=member&reserve="+encodeURIComponent(s.id);return}
- if(b){const reason=prompt("¿Cancelar la reserva del "+date(s.starts)+"? Motivo opcional. No incluyas datos personales.","");if(reason!==null)action(db.rpc("cancel_booking_with_reason",{target:s.id,reason}),showToast,refresh);return}
- if(confirm("¿Reservar el "+date(s.starts)+(sessionStorage.getItem("gc-case")?" y vincular el diagnóstico "+sessionStorage.getItem("gc-case"):"")+"?"))action(db.rpc("handle_booking",{target:s.id}),showToast,async()=>{const code=sessionStorage.getItem("gc-case");if(code){const {error}=await db.rpc("link_diagnostic",{target_slot:s.id,code});if(error)showToast("Reserva guardada. Menciona tu referencia en la cita.","error");sessionStorage.removeItem("gc-case")}refresh()})
- }}>{b?"Cancelar reserva":"Reservar"}</button>}
- {s.available&&panel!=="member"&&<Share view="book" id={s.id} title={s.label+" · "+date(s.starts)}/>}{manager&&!isViewer&&s.available&&<button className="danger" onClick={()=>confirm("¿Retirar este horario disponible?")&&action(db.from("office_hours").delete().eq("id",s.id).eq("available",true),showToast,refresh)}>Retirar horario</button>}
- </div></div>})}</section>
-}
+function Slots(props){return <Reservations {...props} {...{useRows,AgendaTools,calendar,action}}/>}
 async function makeDiploma(code){
  const {data}=await db.rpc("validate_award",{code});const r=data?.[0];
  if(!r)return alert("Este certificado no está vigente.");
@@ -207,7 +174,7 @@ function Member(props){
  const reserve=new URLSearchParams(location.search).get("reserve");
  useEffect(()=>{if(props.session&&reserve)location.replace("?view=book&slot="+encodeURIComponent(reserve))},[props.session,reserve]);
  const {session,showToast,Account}=props;
- if(!session)return <section className="reading"><p>Usa el correo con el que te inscribiste para ver tus boletos y certificados.</p><Account/></section>;
+ if(!session)return <section className="reading"><p>{reserve?"Accede para continuar con el horario que elegiste.":"Usa el correo con el que te inscribiste para ver tus boletos y certificados."}</p><Account/></section>;
  return <MemberArea {...props}/>
 }
 function MemberArea(props){
@@ -245,18 +212,19 @@ function Settings({brand,showToast}){
  <a href="?view=profile">Editar presentación de portada →</a></>
 }
 function Contacts({showToast}){
+ const [visits]=useRows(()=>db.from("appointments").select("*,office_hours(label,starts)").order("created_at",{ascending:false}));
  const [details]=useRows(()=>db.rpc("contact_details"));
  const [people,,err]=useRows(()=>db.rpc("contact_list"));
  const [notes,reload]=useRows(()=>db.from("contact_followup").select("*"));
  const [term,search]=useState("");
- const directory=people.map(p=>({...p,...details.find(x=>x.address===p.email),...notes.find(x=>x.email===p.email)})).filter(p=>([p.email,p.tags,p.organization,p.stage||"Nuevo"].join(" ")).toLowerCase().includes(term.toLowerCase())).sort((a,b)=>(a.followup||"9999").localeCompare(b.followup||"9999"));
+ const directory=people.map(p=>({...p,visits:visits.filter(x=>x.email.toLowerCase()===p.email.toLowerCase()),...details.find(x=>x.address===p.email),...notes.find(x=>x.email===p.email)})).filter(p=>([p.email,p.visits[0]?.intake?.name,p.visits[0]?.intake?.phone,p.visits[0]?.intake?.company,p.tags,p.organization,p.stage||"Nuevo"].join(" ")).toLowerCase().includes(term.toLowerCase())).sort((a,b)=>(a.followup||"9999").localeCompare(b.followup||"9999"));
  return <><h1>Contactos</h1><p>Inscripciones y reservas por correo. Solo administración general. Las respuestas de Punto de partida se mantienen fuera del directorio.</p>
- <label>Buscar correo, organización, estado o etiqueta<input type="search" value={term} onChange={e=>search(e.target.value)}/></label>
+ <label>Buscar nombre, teléfono, correo, empresa, estado o etiqueta<input type="search" value={term} onChange={e=>search(e.target.value)}/></label>
  {err||(!directory.length&&<p>Sin resultados.</p>)}
  {directory.map(p=><details className="paper" key={p.email}><summary>{p.email} · {p.stage||"Nuevo"} {p.followup&&" · Seguimiento "+p.followup}</summary>
- {p.latest&&<p>Último registro · {date(p.latest)}<br/>{p.shared} descargas compartidas · {p.diagnostics} diagnósticos vinculados {p.forms&&" · "+p.forms}</p>}<Timeline email={p.email}/><p>{p.registrations} inscripciones · {p.attended} asistencias QR · {p.meetings} reservas · {p.certificates} certificados</p>
+ {p.visits.length>0&&<><Contact b={p.visits[0]}/><History items={p.visits.filter(v=>v.office_hours)} isViewer={false} showToast={showToast}/></>}{p.latest&&<p>Último registro · {date(p.latest)}<br/>{p.shared} descargas compartidas · {p.diagnostics} diagnósticos vinculados {p.forms&&" · "+p.forms}</p>}<Timeline email={p.email}/><p>{p.registrations} inscripciones · {p.attended} asistencias QR · {p.meetings} reservas · {p.certificates} certificados</p>
  <form onSubmit={e=>{e.preventDefault();const f=values(e);action(db.from("contact_followup").upsert({...f,followup:f.followup||null,email:p.email}),showToast,reload)}}>
- <label>Organización<input name="organization" maxLength={100} defaultValue={p.organization||""}/></label><label>Estado<select name="stage" defaultValue={p.stage||"Nuevo"}>{["Nuevo","Contactado","En acompañamiento","En pausa","Finalizado"].map(x=><option key={x}>{x}</option>)}</select></label><label>Etiquetas<input name="tags" maxLength={200} defaultValue={p.tags||""}/></label>
+ <label>Organización<input name="organization" maxLength={100} defaultValue={p.organization||p.visits[0]?.intake?.company||""}/></label><label>Estado<select name="stage" defaultValue={p.stage||"Nuevo"}>{["Nuevo","Contactado","En acompañamiento","En pausa","Finalizado"].map(x=><option key={x}>{x}</option>)}</select></label><label>Etiquetas<input name="tags" maxLength={200} defaultValue={p.tags||""}/></label>
  <label>Seguimiento<input name="followup" type="date" defaultValue={p.followup||""}/></label>
  <label>Notas privadas · evita datos sensibles<textarea name="notes" maxLength={2000} defaultValue={p.notes||""}/></label><button>Guardar ficha</button></form></details>)}</>
 }
@@ -289,7 +257,7 @@ function Unsubscribe({showToast}){
 function Privacy({brand}){
  return <article className="paper reading"><h1>Privacidad</h1>
  <p>Gestiona con Cristian utiliza tus datos de cuenta para gestionar tu participación, reservas, inscripciones y asistencia. Las publicaciones de comunidad pasan por moderación. El nombre público, el mensaje aprobado y su respuesta se muestran a los visitantes.</p>
- <p>Punto de partida envía las respuestas a Cristian por Resend para preparar tu entrevista. El formulario no almacena respuestas en la base de datos. El buzón y el proveedor de correo pueden conservar el informe.</p><p>El equipo utiliza las inscripciones y reservas para organizar actividades. La administración general puede reunirlas por correo para su seguimiento. Registramos aperturas y solicitudes de descarga de forma agregada. Para contar visitas guardamos el mes en este navegador, sin enviar un identificador personal. Compartir una descarga con Cristian es voluntario y se puede retirar en Mi espacio.</p>
+ <p>Al reservar guardamos tu contacto, respuestas y autorización para coordinar la cita y hacer seguimiento. El equipo de Agenda y administración puede consultar la ficha y contactarte por correo o WhatsApp.</p><p>Punto de partida envía las respuestas a Cristian por Resend para preparar tu entrevista. El formulario no almacena respuestas en la base de datos. El buzón y el proveedor de correo pueden conservar el informe.</p><p>El equipo utiliza las inscripciones y reservas para organizar actividades. La administración general puede reunirlas por correo para su seguimiento. Registramos aperturas y solicitudes de descarga de forma agregada. Para contar visitas guardamos el mes en este navegador, sin enviar un identificador personal. Compartir una descarga con Cristian es voluntario y se puede retirar en Mi espacio.</p>
  <p>Quien disponga del enlace de verificación de un certificado podrá consultar el nombre, la actividad y la fecha. El boletín es opcional. Cada campaña incluye un enlace de baja.</p>
  <p>Usamos Supabase para cuentas y datos, Vercel para alojamiento, Cloudflare para protección de formularios y Resend para los envíos de la aplicación. Evita publicar información sensible.</p>
  <p style={{whiteSpace:"pre-wrap"}}>{brand.privacy}</p><p>Para solicitar correcciones o eliminación de datos, usa los canales de contacto al pie de esta página.</p></article>

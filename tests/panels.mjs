@@ -5,7 +5,7 @@ import {renderToStaticMarkup} from "react-dom/server";
 globalThis.location=new URL("https://example.org/");
 globalThis.localStorage=globalThis.sessionStorage={getItem:()=>null};
 globalThis.window={location};
-const result=await build({stdin:{contents:'export * from "./src/Contribution";export * from "./src/Front";export * from "./src/EventIdentity";export * from "./src/Planner";export * from "./src/Explore";export * from "./src/Meeting";export * from "./src/Sharing";export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
+const result=await build({stdin:{contents:'export * from "./src/Reservations";export * from "./src/Contribution";export * from "./src/Front";export * from "./src/EventIdentity";export * from "./src/Planner";export * from "./src/Explore";export * from "./src/Meeting";export * from "./src/Sharing";export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
 const {createRequire}=await import("node:module");
 const mod={exports:{}};
 new Function("module","require",result.outputFiles[0].text)(mod,createRequire(import.meta.url));
@@ -43,8 +43,8 @@ const date="2035-05-07T19:35:00.000Z";
 assert.equal(api.instant(api.wall(date,-5),-5),date);
 assert.equal(api.wall(date,-5),"2035-05-07T14:35");
 assert.ok(render(api.Countdown,{start:date,end:date}).includes("Faltan"));
-assert.ok(render(api.BookingMeeting,{b:{id:"a"},s:{starts:date,minutes:30},edit:true}).includes("Definir hora y enlace"));
-assert.ok(!render(api.BookingMeeting,{b:{id:"a"},s:{starts:date,minutes:30},edit:false}).includes("Definir hora y enlace"));
+assert.ok(render(api.BookingMeeting,{b:{id:"a"},s:{starts:date,minutes:30},edit:true}).includes("Revisar y confirmar cita"));
+assert.ok(!render(api.BookingMeeting,{b:{id:"a"},s:{starts:date,minutes:30},edit:false}).includes("Revisar y confirmar cita"));
 console.log("Zona horaria, cuenta regresiva y edición de reservas verificadas");
 
 assert.deepEqual(api.range("2028-02-29","Semana"),["2028-02-28","2028-02-29","2028-03-01","2028-03-02","2028-03-03","2028-03-04","2028-03-05"]);
@@ -72,3 +72,21 @@ assert.equal(api.calculate([20,40000,24000]).total,320000);
 assert.equal(api.calculate([35,36000,29000]).total,245000);
 assert.equal(api.calculate([1,0,30]).unit,-30);
 assert.ok(render(api.Contribution,{}).includes("46 pedidos"));
+
+{
+ const slot={id:"demo",starts:"2035-04-04T15:00:00Z",minutes:30,label:"Entrevista",available:true,intake_form:{company:"hidden",extra1Label:"Objetivo especial",extra1:"required"}};
+ const session={user:{id:"member",email:"qa@example.org"}};
+ function page(panel,isViewer=false,booked=false){
+  const data=[[{...slot,available:!booked}],booked?[{id:"b",slot:"demo",member:"member",email:session.user.email,intake:{name:"Ana",phone:"+573000000000"}}]:[],[],[]];
+  return render(api.Reservations,{session,isViewer,panel,calendar:()=>"#",useRows:()=>[data.shift(),()=>{},"",false]})
+ }
+ location.search="?slot=demo";
+ const form=page("book");
+ assert.match(form,/Objetivo especial/);assert.match(form,/Celular o WhatsApp/);assert.doesNotMatch(form,/Empresa o institución/);
+ location.search="?focus=demo";
+ assert.match(page("slots",false,true),/Revisar y confirmar cita/);
+ assert.match(page("slots",false,true),/wa.me\/573000000000/);
+ assert.doesNotMatch(page("slots",true,true),/Revisar y confirmar cita|Abrir horario|Cancelar reserva/);
+ location.search="";
+ console.log("Ficha, campos personalizados y permisos de reservas verificados");
+}

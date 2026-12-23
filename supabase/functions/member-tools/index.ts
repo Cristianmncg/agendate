@@ -1,4 +1,4 @@
-import { mailFrame } from "../_shared/mail.mjs";
+import { mailFrame, highlight, primary } from "../_shared/mail.mjs";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2";
 import QRCode from "https://esm.sh/qrcode@1.5.3";
 const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info"};
@@ -13,7 +13,7 @@ Deno.serve(async req=>{
  if(!token)return response({error:"Inicia sesión"},401);
  const {data:{user}}=await db.auth.getUser(token);
  if(!user?.email_confirmed_at||!user.email)return response({error:"Confirma tu correo"},401);
- const {action,id}=await req.json();
+ const {action,id,answers,consent,form_version,diagnostic,destination}=await req.json();
  if(action==="ticket"){
  const {data:r}=await db.from("event_registrations").select("id,event_id,name,code,email,events(*)").eq("id",id).single();
  if(!r||!r.code||r.email.toLowerCase()!==user.email.toLowerCase())return response({error:"Boleto no disponible"},403);
@@ -26,6 +26,25 @@ Deno.serve(async req=>{
  return response({registration:{name:r.name,code:r.code},event:r.events,qrDataUrl:await QRCode.toDataURL(payload+"|"+sig,{margin:2,width:320})});
  }
  const scoped=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_ANON_KEY")!,{global:{headers:{Authorization:"Bearer "+token}}});
+ if(action==="reserve"||action==="move"){
+  const moving=action==="move";
+  const {error}=moving
+    ?await scoped.rpc("move_booking",{old_slot:id,new_slot:destination})
+    :await scoped.rpc("reserve_with_details",{target:id,answers,consent,form_version,diagnostic:diagnostic||null});
+  if(error)return response({error:error.message},400);
+  try{
+   const {data:b}=await scoped.from("appointments").select("id,email,office_hours(label,starts,minutes)").eq("member",user.id).eq("slot",moving?destination:id).single();
+   if(!b)return response({sent:false});
+   const s=b.office_hours as any;
+   const when=new Date(s.starts).toLocaleString("es-CO",{timeZone:"America/Bogota",dateStyle:"full",timeStyle:"short"});
+   const title=moving?"Cambio de reserva registrado":"Reserva recibida";
+   const key=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("NOTIFY_FROM");
+   if(!key||!from)return response({sent:false});
+   const html=mailFrame(title,'<h2>'+esc(s.label)+'</h2><p style="'+highlight+'">'+when+' · Colombia · '+s.minutes+' min</p><p>Este horario quedó apartado. Cuando se confirme la cita recibirás la hora definitiva y el enlace si corresponde.</p><a style="'+primary+'" href="'+origin+'/?view=member&amp;tab=reservas">Consultar o cambiar mi reserva</a>');
+   const delivery=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({from,to:[user.email],subject:title+" · "+s.label.replace(/[\r\n]/g," "),html})});
+   return response({sent:delivery.ok});
+  }catch{return response({sent:false})}
+ }
  const {data:role}=await scoped.rpc("workspace_role");
  if(role!=="owner"||action!=="campaign")return response({error:"Sin permisos"},403);
  const {data:d}=await db.from("mail_drafts").select("*").eq("id",id).is("sent_at",null).single();

@@ -59,5 +59,5 @@ export function BookingMeeting({b,s,edit,refresh,showToast}){
  return <div><Countdown start={s.starts} end={new Date(Date.parse(s.starts)+s.minutes*60000).toISOString()}/><Room value={url}/>
  {edit&&(open?<div><MeetingFields {...{time,change,room,offset:-5,zone:"Colombia"}} setRoom={update}/>
  <p>Se actualizará la reserva y se avisará a {b.email}.</p>
- <button disabled={busy||!(Date.parse(starts)>Date.now())} onClick={save}>{busy?"Guardando…":"Confirmar y notificar"}</button> <button className="light" disabled={busy} onClick={()=>toggle(false)}>Volver</button></div>:<button disabled={url==null} onClick={()=>{update(url);change(wall(s.starts,-5));toggle(true)}}>{url===undefined?"No se pudo cargar el enlace":"Definir hora y enlace"}</button>)}</div>
+ <button disabled={busy||!(Date.parse(starts)>Date.now())} onClick={save}>{busy?"Guardando…":"Confirmar y notificar"}</button> <button className="light" disabled={busy} onClick={()=>toggle(false)}>Volver</button></div>:<button disabled={url==null} onClick={()=>{update(url);change(wall(s.starts,-5));toggle(true)}}>{url===undefined?"No se pudo cargar el enlace":b.confirmed_at?"Editar hora o enlace":"Revisar y confirmar cita"}</button>)}</div>
 }
