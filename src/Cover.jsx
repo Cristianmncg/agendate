@@ -1,3 +1,4 @@
+import {FolderOpen,CalendarDays,BookOpen,GraduationCap,MessagesSquare} from "lucide-react";
 import React,{useEffect} from "react";
 import {supabase} from "./lib/supabaseClient";
 export default function Cover({profile,photo,brand}){
@@ -17,6 +18,14 @@ export default function Cover({profile,photo,brand}){
  <p>{profile?.summary||"Un espacio para organizar tus ideas, aprender con otros y poner en marcha tus proyectos."}</p>
  <div className="ctas"><a href="/punto-de-partida">Punto de partida ↗</a><a href="/agenda">Agendar reunión →</a></div></div>
  <div className="photo"><img src={photo} alt="Cristian" fetchPriority="high"/><a href={"https://www.instagram.com/"+instagram+"/"} target="_blank" rel="noopener noreferrer">@{instagram} ↗</a></div></div>
- <div className="ribbon">{[["resources","Recursos"],["events","Eventos"],["blog","Blog"],["courses","Aula"],["community","Comunidad"]].map(([k,t])=><a key={k} href={"?view="+k}>{t}</a>)}</div>
+ <nav className="ribbon" aria-label="Accesos rápidos">
+  {[
+   ["/recursos","Recursos",FolderOpen],
+   ["/eventos","Eventos",CalendarDays],
+   ["/blog","Blog",BookOpen],
+   ["/aula","Aula",GraduationCap],
+   ["/comunidad","Comunidad",MessagesSquare]
+  ].map(([path,title,Icon])=><a key={path} href={path}><Icon aria-hidden="true" size={22} strokeWidth={1.8}/>{title}</a>)}
+ </nav>
  </div>
 }
