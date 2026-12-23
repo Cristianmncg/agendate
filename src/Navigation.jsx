@@ -79,4 +79,4 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  <div className="account">{link("member","Mi espacio",UserRound,view==="member")}
  {link("dashboard","Gestión",ShieldCheck,view==="dashboard")}{tools}</div></div></header>
 }
-const titles={start:"Punto de partida",home:"Inicio",form:"Agenda",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar",certificate:"Verificar certificado",privacy:"Privacidad"};
+const titles={dashboard:"Gestión",start:"Punto de partida",home:"Inicio",form:"Agenda",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar",certificate:"Verificar certificado",privacy:"Privacidad"};

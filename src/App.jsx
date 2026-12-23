@@ -5087,7 +5087,7 @@ function bucketColor(pct) {
 function CalendarGridView({ days, counts, total, best, durationHours, selectedSlot, onSelectSlot }) {
   const gridDays = days || DAYS;
   return (
-    <div style={{ overflowX: "auto", borderRadius: 16, border: "1px solid rgba(255,255,255,0.5)", background: "rgba(255,255,255,0.25)" }}>
+    <div className="gcHours" tabIndex={0} aria-label="Horarios, desliza para ver los demás días" style={{ overflowX: "auto", borderRadius: 16, border: "1px solid rgba(255,255,255,0.5)", background: "rgba(255,255,255,0.25)" }}>
       <div
         style={{
           display: "grid",
@@ -5148,7 +5148,7 @@ function AvailabilityGrid({ days, mode, selected, onToggleCell, onToggleColumn, 
   const gridDays = days || DAYS;
   const allowBulkToggle = mode === "edit" && !singleSelect;
   return (
-    <div style={{ overflowX: "auto", borderRadius: 16, border: "1px solid rgba(255,255,255,0.5)", background: "rgba(255,255,255,0.25)" }}>
+    <div className="gcHours" tabIndex={0} aria-label="Horarios, desliza para ver los demás días" style={{ overflowX: "auto", borderRadius: 16, border: "1px solid rgba(255,255,255,0.5)", background: "rgba(255,255,255,0.25)" }}>
       <table style={{ borderCollapse: "collapse", width: "100%", minWidth: gridDays.length <= 1 ? 220 : 560 }}>
         <thead>
           <tr>
@@ -5211,7 +5211,7 @@ function AvailabilityGrid({ days, mode, selected, onToggleCell, onToggleColumn, 
 
 function Card({ children }) {
   return (
-    <div style={{ background: COLORS.glassBg, backdropFilter: "blur(22px)", WebkitBackdropFilter: "blur(22px)", borderRadius: 20, border: `1px solid ${COLORS.glassBorder}`, padding: "clamp(14px,2.4vw,26px)", boxShadow: "0 4px 18px #18181706" }}>
+    <div className="gcPanel" style={{ background: COLORS.glassBg, backdropFilter: "blur(22px)", WebkitBackdropFilter: "blur(22px)", borderRadius: 20, border: `1px solid ${COLORS.glassBorder}`, padding: "clamp(14px,2.4vw,26px)", boxShadow: "0 4px 18px #18181706" }}>
       {children}
     </div>
   );

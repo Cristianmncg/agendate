@@ -23,3 +23,6 @@
 @media(max-width:1270px){.publicShell .topline nav{order:3;width:100%;justify-content:center}.publicShell .topline .account{margin-left:auto}}
 @media(max-width:820px){.publicShell .topline nav{justify-content:flex-start}.hkDrop{position:static}.hkDrop>div{right:8px}.gcCalendar{gap:2px;font-size:11px}.gcCalendar>div{padding:3px}.gcCalendar small{font-size:10px;letter-spacing:-.6px;border:0;padding:0}.hkShell .topline .account{flex-wrap:wrap}.hkShell .topline .account>a{font-size:12px}.hkShell .rail.opened{top:110px}.hkDrop summary{padding:9px 5px;font-size:13px}}
 :focus-visible{outline:3px solid #ea741f!important;outline-offset:2px}
+
+.gcPanel,.gcHours{min-width:0;max-width:100%;box-sizing:border-box}.gcHours{contain:inline-size;overscroll-behavior-x:contain}.gcHours th:first-child,.gcHours td:first-child{position:sticky;left:0;background:#fffdfa;z-index:1}
+@media(max-width:760px){.legacy>div{grid-template-columns:minmax(0,1fr)}.legacy .gcPanel :is(select,textarea,input){box-sizing:border-box;max-width:100%;min-width:0!important}.legacy .gcPanel>div{max-width:100%;min-width:0}.legacy .gcPanel .gcHours:before{content:"Desliza para ver más días →";display:block;padding:8px;font:12px Inter,sans-serif;color:#514d49}}
