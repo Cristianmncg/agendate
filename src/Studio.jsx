@@ -1,3 +1,4 @@
+import {Favorite,Impact} from "./Platform";
 import {useState,useEffect,useRef} from "react";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
@@ -5,19 +6,19 @@ import {ArrowUpRight,Download,MessageCircle,BookOpen,Instagram,FolderOpen,Layers
 import {supabase as db} from "./lib/supabaseClient";
 import "./studio.css";
 
-const kinds={post:"Blog",project:"Proyectos",quote:"Opiniones",resource:"Recursos",profile:"Mi portada"};
-const singular={post:"Artículo",project:"Proyecto",quote:"Opinión",resource:"Recurso",profile:"Perfil"};
+const kinds={course:"Aula virtual",post:"Blog",project:"Proyectos",quote:"Opiniones",resource:"Recursos",profile:"Mi portada"};
+const singular={course:"Curso",post:"Artículo",project:"Proyecto",quote:"Opinión",resource:"Recurso",profile:"Perfil"};
 const storage=db.storage.from("community-files");
 const today=()=>new Date().toISOString();
 const date=x=>new Date(x).toLocaleDateString("es-CO",{day:"numeric",month:"short",year:"numeric"});
 const local=x=>new Date(new Date(x).getTime()-new Date(x).getTimezoneOffset()*60000).toISOString().slice(0,16);
 const live=x=>x.published_at && new Date(x.published_at)<=new Date();
 const url=x=>/^https:\/\//i.test(x||"") ? x : "";
-const routes={post:"blog",project:"projects",quote:"reviews",resource:"resources"};
+const routes={course:"courses",post:"blog",project:"projects",quote:"reviews",resource:"resources"};
 const href=x=>"?view="+routes[x.kind]+"&item="+x.id;
 const visibleFields="id,post_id,author,message,reply,approved,created_at";
-export const publicPages=["blog","projects","reviews","resources","community"];
-export const studioPages=["articles","comments","profile","project","quote","resource","moderation"];
+export const publicPages=["courses","blog","projects","reviews","resources","community"];
+export const studioPages=["course","articles","comments","profile","project","quote","resource","moderation"];
 
 function useItems(kind,admin=false){
  const [items,set]=useState(null),[error,fail]=useState(""),[revision,refresh]=useState(0);
@@ -48,7 +49,8 @@ function Reading({item,preview=false}){
  return <article className="paper reading">
   <small>{item.category || singular[item.kind]} {item.published_at && " · "+date(item.published_at)}</small>
   <h1>{item.title}</h1><p className="lead">{item.summary}</p><Picture item={item}/>
-  <Markdown remarkPlugins={[gfm]}>{item.body}</Markdown>
+  {!preview&&<Favorite item={item.id}/>}
+  {item.kind==="course"?(item.body||"").split(/\r?\n---\r?\n/).map((body,i)=><details className="paper" key={i}><summary>Lección {i+1}</summary><Markdown remarkPlugins={[gfm]}>{body}</Markdown>{!preview&&<Favorite item={item.id} lesson={i}/>}</details>):<Markdown remarkPlugins={[gfm]}>{item.body}</Markdown>}
   {item.tags && <small>{item.tags}</small>}
   <div className="actions">{url(item.link)&&<a className="pill" href={item.link} target="_blank" rel="noopener noreferrer">Visitar enlace ↗</a>}
   {item.file_path && !preview && <DownloadFile item={item}/>}
@@ -64,7 +66,7 @@ function Tiles({items}){
   {x.file_name && <small>{x.file_name}</small>}
  </a>)}</div>
 }
-export function BrandHome({children}){
+export function BrandHome({brand,children}){
  const [items,,error]=useItems();
  const profile=items?.find(x=>x.kind==="profile");
  const [messages,set]=useState([]);
@@ -72,16 +74,17 @@ export function BrandHome({children}){
  return <>
  <div className="studio">
   <section className="hero">
-   <div className="intro"><a className="instagram" href="https://www.instagram.com/gestionaconcristian/" target="_blank" rel="noopener noreferrer"><Instagram size={17}/> @gestionaconcristian</a>
+   <div className="intro"><a className="instagram" href={"https://www.instagram.com/"+(brand.instagram||"gestionaconcristian")+"/"} target="_blank" rel="noopener noreferrer"><Instagram size={17}/> @{brand.instagram||"gestionaconcristian"}</a>
    <h1>{profile?.title||<>Gestiona<br/>con <em>Cristian</em></>}</h1>
    <p>{profile?.summary||"Conoce mis proyectos, descarga recursos y participa en encuentros para aprender en comunidad."}</p>
-   <div className="actions"><a className="pill" href="?view=events">Ver eventos <ArrowUpRight size={17}/></a><a href="?view=form">Coordinar reunión →</a></div></div>
+   <div className="actions"><a className="pill" href="?view=events">Ver eventos <ArrowUpRight size={17}/></a><a href="?view=book">Reservar reunión →</a>{brand.whatsapp&&<a href={"https://wa.me/"+brand.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>}</div></div>
    <img className="portrait" src={url(profile?.cover)||"/cristian.png"} alt="Cristian, creador de Gestiona con Cristian" width="1080" height="1350" fetchPriority="high"/>
   </section>
   <div className="paths">{[[Layers,"projects","Proyectos"],[BookOpen,"blog","Blog"],[FolderOpen,"resources","Recursos"],[MessageCircle,"community","Comunidad"]].map(([Icon,key,title])=><a href={"?view="+key} key={key}><Icon/>{title}<ChevronRight size={16}/></a>)}</div>
   {error && <p>{error}</p>}
+  <Impact/>
   {profile?.body && <div className="paper"><Markdown>{profile.body}</Markdown>{url(profile.link)&&<a href={profile.link}>Más sobre mí ↗</a>}</div>}
-  {["project","post","resource","quote"].map(kind=>{
+  {["project","post","resource","course","quote"].map(kind=>{
     const rows=items?.filter(x=>x.kind===kind).slice(0,3);
     return rows?.length ? <section key={kind}><div className="between"><h2>{kind==="quote"?"Lo que dicen mis clientes":kinds[kind]}</h2><a href={"?view="+routes[kind]}>Ver más →</a></div><Tiles items={rows}/></section>:null
   })}
@@ -107,7 +110,7 @@ export function Library({view,session,showToast}){
  {filtered.length?<Tiles items={filtered}/>:<p className="paper">{items.length?"No hay coincidencias.":"Aún no hay publicaciones en esta sección."}</p>}</div>
 }
 
-function Account(){
+export function Account(){
  const [signup,toggle]=useState(true),[status,set]=useState(""),[busy,wait]=useState(false);
  async function submit(e){
   e.preventDefault();wait(true);
@@ -207,7 +210,7 @@ function Editor({initial,close,showToast}){
  <div className="tiles">{field("cover","Imagen de portada · URL https","url")}{field("link","Enlace externo · URL https","url")}</div>
  {x.kind==="resource"&&<label>Archivo · PDF, Office, imagen o texto · máx. 20 MB {file?.name||x.file_name}<input type="file" accept=".pdf,.docx,.pptx,.xlsx,.jpg,.jpeg,.webp,.png,.txt" onChange={e=>pick(e.target.files[0])}/></label>}
  <div className="actions">{[["Título","\n## ",""],["Negrita","**"],["Cursiva","*"],["Lista","\n- ",""],["Cita","\n> ",""],["Enlace","[","](https://)"],["Imagen","![","](https://)"]].map(([label,a,b])=><button className="light" key={label} onClick={()=>format(a,b)}>{label}</button>)}</div>
- <label>Contenido · Markdown<textarea rows={x.kind==="post"?16:5} ref={text} value={x.body||""} onChange={e=>update("body",e.target.value)}/></label>
+ <label>Contenido · Markdown {x.kind==="course"&&" · Separa lecciones con --- en una línea propia"}<textarea rows={x.kind==="post"?16:5} ref={text} value={x.body||""} onChange={e=>update("body",e.target.value)}/></label>
  {!profile&&<label><input type="checkbox" checked={!!x.featured} onChange={e=>update("featured",e.target.checked)}/> Destacar en portada</label>}
  <label>Fecha de publicación · hora local<input type="datetime-local" value={x.published_at?local(x.published_at):""} onChange={e=>update("published_at",e.target.value?new Date(e.target.value).toISOString():null)}/></label>
  </div>}

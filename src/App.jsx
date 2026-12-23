@@ -1,3 +1,5 @@
+import {Platform,platformAdmin,platformPublic,Footer,Waiting,Security,useBrand} from "./Platform";
+import {Account} from "./Studio";
 import {RSVP,ReminderPanel} from "./Attendance";
 import {BrandHome,Library,Studio,publicPages,studioPages} from "./Studio";
 import {Metrics} from "./Metrics";
@@ -46,13 +48,13 @@ import {
   Globe,
   Link2,
 } from "lucide-react";
-import * as XLSX from "xlsx";
-import jsPDF from "jspdf";
+
+
 import jsQR from "jsqr";
 import { supabase, FUNCTIONS_URL, SUPABASE_ANON_KEY } from "./lib/supabaseClient";
 
 /* ---------------------------------------------------------------
-   Agéndate — coordinador de disponibilidad para reuniones
+   Gestiona con Cristian — coordinador de disponibilidad para reuniones
 ----------------------------------------------------------------*/
 
 const COLORS = {
@@ -307,7 +309,7 @@ const FONT_IMPORT = `
 
 const TERMS_TEXT = `Última actualización: 2026.
 
-Esta plantilla es una guía general y no constituye asesoría legal certificada. Quien organiza cada asunto en Agéndate es responsable de adaptarla a su caso concreto y, si va a recolectar datos de muchas personas, se recomienda que la revise un abogado.
+Esta plantilla es una guía general y no constituye asesoría legal certificada. Quien organiza cada asunto en Gestiona con Cristian es responsable de adaptarla a su caso concreto y, si va a recolectar datos de muchas personas, se recomienda que la revise un abogado.
 
 1. Responsable del tratamiento: la persona u organización que crea y administra este asunto ("el organizador") es responsable de los datos que aquí se recolectan.
 
@@ -395,7 +397,7 @@ function buildGoogleCalendarUrl(title, start, end, guests = []) {
     action: "TEMPLATE",
     text: title,
     dates: `${fmtICSDate(start)}/${fmtICSDate(end)}`,
-    details: "Horario coordinado con Agéndate",
+    details: "Horario coordinado con Gestiona con Cristian",
   });
   if (guests.length > 0) params.set("add", guests.join(","));
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
@@ -406,7 +408,7 @@ function downloadICS(title, start, end) {
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Agendate//ES", "BEGIN:VEVENT",
     `UID:${Date.now()}@agendate`, `DTSTAMP:${fmtICSDate(new Date())}`,
     `DTSTART:${fmtICSDate(start)}`, `DTEND:${fmtICSDate(end)}`, `SUMMARY:${title}`,
-    "DESCRIPTION:Horario coordinado con Agéndate", "END:VEVENT", "END:VCALENDAR",
+    "DESCRIPTION:Horario coordinado con Gestiona con Cristian", "END:VEVENT", "END:VCALENDAR",
   ].join("\r\n");
   const blob = new Blob([content], { type: "text/calendar;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
@@ -538,6 +540,7 @@ export default function App() {
   // Enlace directo a un evento específico: si la URL trae
   // ?view=events&event=ID, se abre directo en la pestaña Eventos (agenda
   // completa) con ese evento ya resaltado. Si no, la app abre en el Home.
+  const brand=useBrand();
   const [route, navigate] = useNavigation();
   const {view, focusEventId} = route;
 
@@ -574,7 +577,7 @@ export default function App() {
   const adminRole = access?.uid === uid ? access?.role : null;
   const isViewer = adminRole?.endsWith("viewer");
   const panel = resolvePanel(view,adminRole);
-  const adminProps = {session, isViewer, showToast};
+  const adminProps = {adminRole,session, isViewer, showToast};
 
   const loadTopics = useCallback(async () => {
     setLoadingTopics(true);
@@ -745,10 +748,10 @@ export default function App() {
     return (
       <div style={{ fontFamily: "Inter, sans-serif", minHeight: "100%", color: COLORS.ink, position: "relative" }}>
         <style>{FONT_IMPORT}</style>
-        <GlassBackground />
+        
         <div style={{ maxWidth: 560, margin: "0 auto", padding: "60px 20px", position: "relative", zIndex: 1 }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 20, justifyContent: "center" }}>
-            <h1 style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 28, margin: 0, color: COLORS.ink }}>Agéndate</h1>
+            <h1 style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 28, margin: 0, color: COLORS.ink }}>Gestiona con Cristian</h1>
           </div>
           <PublicResultView topicId={resultId} />
         </div>
@@ -759,13 +762,14 @@ export default function App() {
   return (
     <div style={{ fontFamily: "Inter, sans-serif", minHeight: "100%", color: COLORS.ink, position: "relative" }}>
       <style>{FONT_IMPORT}</style>
-      <GlassBackground />
+      
 
-      <div style={{ maxWidth: 1180, margin: "0 auto", padding: "28px 20px 60px", position: "relative", zIndex: 1 }}>
+      <div className={panel?"hkShell":"publicShell"}>
         <Navigation {...{view,navigate,adminRole,isAdmin,handleSignOut,panel}} />
 
-        {view === "home" ? (
-          <BrandHome><EventsHomeView
+        <main className={platformPublic.includes(view)||platformAdmin.includes(panel)||studioPages.includes(panel)||publicPages.includes(view)||view==="home"?"":"legacy"}>
+        {adminRole==="challenge"? <div className="studio"><Security challenge showToast={showToast}/></div> : platformPublic.includes(view)? <Platform key={view} panel={view} {...adminProps} brand={brand} Account={Account} TicketCard={TicketCard}/> : view === "home" ? (
+          <BrandHome brand={brand}><EventsHomeView
             showToast={showToast}
             onSelectEvent={(id) => navigate("events",id)}
             onSeeAll={() => navigate("events")}
@@ -781,7 +785,7 @@ export default function App() {
         ) : session === undefined || (session && !adminRole) ? <Card>Comprobando acceso…</Card>
         : !session ? <AdminLogin showToast={showToast} />
         : !panel ? <Card>{adminRole==="error" ? "No pudimos comprobar tus permisos. Recarga la página." : "Tu cuenta no tiene acceso a esta sección. Solicita acceso al responsable del equipo."}</Card>
-        : studioPages.includes(panel) ? <Studio key={panel} panel={panel} {...adminProps}/>
+        : platformAdmin.includes(panel)? <Platform key={panel} panel={panel} {...adminProps} brand={brand}/> : studioPages.includes(panel) ? <Studio key={panel} panel={panel} {...adminProps}/>
         : panel==="analytics" ? <Metrics/>
         : panel==="history" ? <HistoryView onBack={()=>navigate("agenda")} />
         : panel==="admins" ? <AdminsPanel {...adminProps} onBack={()=>navigate("dashboard")} />
@@ -803,7 +807,7 @@ export default function App() {
             showToast={showToast}
           />
 
-        )}
+        )}</main>{!panel&&<Footer brand={brand}/>}
       </div>
 
       <Toast toast={toast} />
@@ -1252,7 +1256,8 @@ function drawDashedLine(doc, x1, y, x2, dash = 4, gap = 3) {
 async function downloadTicketPDF(ticketData) {
   const { registration, event, qrDataUrl } = ticketData;
   const pageWidth = 380;
-  const doc = new jsPDF({ unit: "pt", format: [pageWidth, 640] });
+  const {default:jsPDF}=await import("jspdf");
+    const doc = new jsPDF({ unit: "pt", format: [pageWidth, 640] });
   const mossRGB = [47, 125, 100];
   const inkRGB = [30, 42, 68];
   const inkSoftRGB = [74, 84, 112];
@@ -1583,6 +1588,7 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
           </p>
         )}
 
+        {!finished && event.status==="open" && isFull && !justRegistered && <Waiting event={event} showToast={showToast}/>}
         {isOpen && !justRegistered && (
           <div style={{ marginTop: 12 }}>
             {!open ? (
@@ -2041,7 +2047,7 @@ function EventsPublicView({ showToast, focusEventId, archive }) {
   }
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 20, alignItems: "start" }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(320px,100%), 1fr))", gap: 20, alignItems: "start" }}>
       {events.map((event) => (
         <EventCard key={event.id} event={event} occupancy={occupancy} showToast={showToast} isFocused={event.id === (archive?location.hash.slice(1):focusEventId)} onRecheckCapacity={recheckCapacity} onRegistered={handleRegistered} />
       ))}
@@ -2953,7 +2959,7 @@ function AdminsPanel({ onBack, session, isViewer, showToast }) {
   };
 
   const handleRemove = async (email) => {
-    const confirmed = window.confirm(`¿Quitarle el rol de administrador a ${email}? (esto no borra su cuenta, solo su acceso a Agéndate)`);
+    const confirmed = window.confirm(`¿Quitarle el rol de administrador a ${email}? (esto no borra su cuenta, solo su acceso a Gestiona con Cristian)`);
     if (!confirmed) return;
     try {
       await callManageAdmin({ action: "remove", email });
@@ -3657,7 +3663,8 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
 
   // Exportar a Excel con varias hojas: resumen del evento + inscritos +
   // pendientes (invitados que aún no se inscriben).
-  const exportRegistrationsExcel = () => {
+  const exportRegistrationsExcel = async () => {
+    const XLSX=await import("xlsx");
     const event = events.find((e) => e.id === selectedEventId);
     if (!event) return;
     const wb = XLSX.utils.book_new();
@@ -3774,6 +3781,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
         rows = parseInviteeLines(text, selectedEventId).map((r) => ({ event_id: r.topic_id, name: r.name, email: r.email }));
       } else {
         const buf = await file.arrayBuffer();
+        const XLSX=await import("xlsx");
         const wbIn = XLSX.read(buf, { type: "array" });
         const sheet = wbIn.Sheets[wbIn.SheetNames[0]];
         const data = XLSX.utils.sheet_to_json(sheet, { header: 1 });
@@ -3876,7 +3884,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
             En Programación, marca el ⭐ de un evento para destacarlo, y el ✨ para usarlo como banner principal (solo uno a la vez) — ambos botones están en cada fila de la lista. Aquí solo se edita el texto institucional y se ve quién se suscribió a novedades.
           </p>
           <div style={{ display: "grid", gap: 10 }}>
-            <input value={homeSettings.institutional_title} onChange={(e) => setHomeSettings((p) => ({ ...p, institutional_title: e.target.value }))} placeholder="Título institucional (ej: Sobre Agéndate)" style={{ ...inputStyle, width: "100%" }} />
+            <input value={homeSettings.institutional_title} onChange={(e) => setHomeSettings((p) => ({ ...p, institutional_title: e.target.value }))} placeholder="Título institucional (ej: Sobre Gestiona con Cristian)" style={{ ...inputStyle, width: "100%" }} />
             <textarea value={homeSettings.institutional_description} onChange={(e) => setHomeSettings((p) => ({ ...p, institutional_description: e.target.value }))} placeholder="Descripción institucional" rows={3} style={{ ...inputStyle, width: "100%", resize: "vertical", fontFamily: "Inter, sans-serif" }} />
             <input value={homeSettings.institutional_image_url} onChange={(e) => setHomeSettings((p) => ({ ...p, institutional_image_url: e.target.value }))} placeholder="URL de imagen institucional (opcional)" style={{ ...inputStyle, width: "100%" }} />
             <div>
@@ -4331,8 +4339,9 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
   // Exportar reporte en PDF (Fase 4/5, #5 rediseño): banda de marca,
   // secciones con tablas con estilo (encabezado en verde, filas alternadas
   // con bordes) y pie de página con numeración en todas las páginas.
-  const exportPDF = () => {
+  const exportPDF = async () => {
     if (!selectedTopic) return;
+    const {default:jsPDF}=await import("jspdf");
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.getWidth();
     const marginLeft = 16;
@@ -4366,7 +4375,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
       y += 8;
     };
 
-    // Banda superior con el nombre del asunto (marca Agéndate)
+    // Banda superior con el nombre del asunto (marca Gestiona con Cristian)
     doc.setFillColor(...mossRGB);
     doc.rect(0, 0, pageWidth, 34, "F");
     doc.setTextColor(255, 255, 255);
@@ -4455,7 +4464,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
       doc.setPage(p);
       doc.setFontSize(8.5);
       doc.setTextColor(...slateRGB);
-      doc.text("Generado por Agéndate", marginLeft, 290);
+      doc.text("Generado por Gestiona con Cristian", marginLeft, 290);
       doc.text(`Página ${p} de ${totalPages}`, pageWidth - marginRight - 28, 290);
     }
 
@@ -4520,6 +4529,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
         rows = parseInviteeLines(text, topicId);
       } else {
         const buf = await file.arrayBuffer();
+        const XLSX=await import("xlsx");
         const wb = XLSX.read(buf, { type: "array" });
         const sheet = wb.Sheets[wb.SheetNames[0]];
         const data = XLSX.utils.sheet_to_json(sheet, { header: 1 });

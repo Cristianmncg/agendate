@@ -24,8 +24,7 @@ Deno.serve(async (req) => {
     }
     const callerId = userData.user.id;
 
-    const { data: callerRoleRow } = await supabase.from("admin_roles").select("role").eq("user_id", callerId).maybeSingle();
-    const callerRole = callerRoleRow?.role;
+    const {data: callerRole} = await createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_ANON_KEY")!,{global:{headers:{Authorization:req.headers.get("Authorization")||""}}}).rpc("workspace_role");
     if (callerRole !== "owner") {
       return new Response(JSON.stringify({ error: "Solo un administrador con rol 'owner' puede gestionar otros administradores." }), { status: 403, headers: corsHeaders() });
     }

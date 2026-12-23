@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://gestiona.cristianmncg.tech/sitemap.xml
