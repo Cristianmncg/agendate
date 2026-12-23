@@ -1,3 +1,4 @@
+import Health from "./Health";
 import React,{useState,useEffect} from "react";
 import {supabase as db} from "./lib/supabaseClient";
 import {ArrowUpRight,CalendarPlus,Check,Download,Star,MessageCircle,ShieldCheck,BookOpen} from "lucide-react";
@@ -225,9 +226,9 @@ function Privacy({brand}){
  <p>Usamos Supabase para cuentas y datos, Vercel para alojamiento, Cloudflare para protección de formularios y Resend para los envíos de la aplicación. Evita publicar información sensible.</p>
  <p style={{whiteSpace:"pre-wrap"}}>{brand.privacy}</p><p>Para solicitar correcciones o eliminación de datos, usa los canales de contacto al pie de esta página.</p></article>
 }
-const pages={dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
+const pages={health:Health,dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
 export function Platform(props){
  const Page=pages[props.panel];return <div className="studio platform"><Page {...props} team={props.panel==="awards"}/></div>
 }
-export const platformAdmin=["dashboard","slots","settings","activity","awards","campaigns"];
+export const platformAdmin=["health","dashboard","slots","settings","activity","awards","campaigns"];
 export const platformPublic=["member","book","certificate","unsubscribe","privacy"];

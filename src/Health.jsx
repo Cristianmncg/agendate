@@ -1,0 +1,47 @@
+import React,{useEffect,useState} from "react";
+import {supabase} from "./lib/supabaseClient";
+
+const stamp=x=>new Date(x).toLocaleString("es-CO",{dateStyle:"medium",timeStyle:"short"});
+const day=86400000;
+const mailInfo={verified:"Dominio verificado",restricted:"Sin permiso de consulta",missing:"Falta configuración",unknown:"Dominio sin confirmar",error:"Consulta no disponible"};
+function issues(r){
+ return [!r.site&&"Web",!r.tls&&"HTTPS",r.mail!=="verified"&&"Correo sin verificar",
+ (!r.backup||Date.parse(r.checked_at)-Date.parse(r.backup)>2*day)&&"Copia pendiente",
+ (!r.registry_at||Date.parse(r.checked_at)-Date.parse(r.registry_at)>2*day)&&"Registro sin actualizar",
+ r.expiry&&Date.parse(r.expiry)-Date.parse(r.checked_at)<30*day&&"Revisar renovación"].filter(Boolean)
+}
+export default function Health(){
+ const [rows,setRows]=useState([]),[state,setState]=useState("Leyendo controles…"),[version,setVersion]=useState(0);
+ useEffect(()=>{
+  let active=true;
+  async function read(){
+   const {data,error}=await supabase.from("health_checks").select("*").order("checked_at",{ascending:false}).limit(500);
+   if(!active)return;
+   if(error){setState("No se pudo consultar la base de datos. Revisa la conexión y los permisos.");return}
+   setRows(data);setState(data.length?"":"Pendiente de la primera comprobación.")
+  }
+  read();const t=setInterval(read,60000);return()=>{active=false;clearInterval(t)}
+ },[version]);
+ const last=rows[0],now=Date.now();
+ const stale=!!state||!last||now-Date.parse(last.checked_at)>90*60000;
+ const remaining=last?.expiry?Math.ceil((Date.parse(last.expiry)-now)/day):null;
+ const checks=last?[
+ ["Sitio web",last.site,last.site?"Portada y aplicación disponibles":"Revisar publicación","gestiona.cristianmncg.tech"],
+ ["Base de datos",true,"Consulta correcta","Lectura de marca y escritura de este control"],
+ ["Correo",last.mail==="verified",mailInfo[last.mail]||"Pendiente","Resend · Solo se verifica el dominio, sin enviar mensajes"],
+ ["Dominio y HTTPS",last.tls,last.tls?"Conexión segura":"Conexión sin confirmar","Certificado validado durante la conexión"],
+ ["Última copia interna",!!last.backup&&now-Date.parse(last.backup)<2*day,last.backup||"Pendiente","Fecha UTC · Portada, publicaciones y eventos"],
+ ["Vencimiento del dominio",remaining!==null&&remaining>30&&now-Date.parse(last.registry_at)<2*day,last.expiry?last.expiry.slice(0,10)+" UTC":"Pendiente",remaining===null?"Sin fecha del registro":"cristianmncg.tech · "+(remaining<=0?"Revisar ahora":remaining+" días restantes")+" · Consulta "+stamp(last.registry_at)]
+ ]:[];
+ const history=rows.filter((r,i)=>i===0||i===rows.length-1||issues(r).join()!==issues(rows[i+1]).join());
+ return <section>
+ <div className="between"><h1>Estado del sistema</h1><button onClick={()=>{setState("Consultando…");setVersion(v=>v+1)}}>Actualizar datos</button></div>
+ <p role="status">{state}{last&&" Último control registrado el "+stamp(last.checked_at)+"."}</p>
+ {stale&&last&&<p role="alert">Datos anteriores. No se ha confirmado el estado actual.</p>}
+ <div className="tiles">{checks.map(([name,ok,value,detail])=><article className="paper" key={name}>
+ <small>{name}</small><h3>{value}</h3><strong style={{color:stale||!ok?"var(--soft)":"var(--ink)"}}>{stale?"◷ Sin actualizar":ok?"✓ Verificado":"⚠ Revisar"}</strong><p>{detail}</p></article>)}</div>
+ <div className="actions"><a href="?view=activity">Ver copias internas →</a><a href="https://github.com/Cristianmncg/agendate/actions/workflows/health.yml" target="_blank" rel="noreferrer">Controles externos en GitHub ↗</a></div>
+ <h2>Historial de cambios</h2><p>Últimos {rows.length} controles registrados. Si Supabase deja de responder, consulta los fallos en GitHub Actions.</p>
+ {history.slice(0,25).map(r=><p key={r.checked_at}><b>{stamp(r.checked_at)}</b> · {issues(r).join(" · ")||"Sin incidencias detectadas"}</p>)}
+ </section>
+}

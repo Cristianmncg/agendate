@@ -19,7 +19,7 @@ function sections(role){
   }
   if(both||["blog","blog_viewer"].includes(role))groups.push(["Blog",Layers,{articles:"Artículos",...(["owner","blog"].includes(role)&&{comments:"Comentarios"})}]);
   if(role==="owner")groups.push(["Marca",Home,{profile:"Portada",project:"Proyectos",quote:"Opiniones",resource:"Recursos",course:"Aula virtual",moderation:"Comunidad"}]);
-  if(role==="owner") groups.push(["Comunicación",Users,{campaigns:"Campañas"}],["Sistema",Settings,{admins:"Cuentas y permisos",settings:"Personalización",activity:"Actividad y copias"}]);
+  if(role==="owner") groups.push(["Comunicación",Users,{campaigns:"Campañas"}],["Sistema",Settings,{admins:"Cuentas y permisos",settings:"Personalización",activity:"Actividad y copias",health:"Estado del sistema"}]);
   return groups;
 }
 

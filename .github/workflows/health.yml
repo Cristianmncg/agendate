@@ -1,0 +1,25 @@
+name: Estado de Gestiona con Cristian
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/health.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: "13,43 * * * *"
+permissions: {}
+jobs:
+  disponibilidad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Comprobar Supabase y aplicación
+        run: curl -fsS --max-time 20 --retry 2 https://blsqjsyldryzzgicbllx.supabase.co/functions/v1/health | grep -F '"ok":true'
+      - name: Verificar portada y certificado TLS desde GitHub
+        if: always()
+        run: curl -fsS --max-time 15 --retry 2 https://gestiona.cristianmncg.tech/ | grep -F '<title>Gestiona con Cristian</title>'
+      - name: Advertir sobre el vencimiento del dominio
+        if: always()
+        run: |
+          if [ "$(date -u +%H%M)" -ge 1200 ] && [ "$(date -u +%H%M)" -lt 1230 ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            curl -fsS --max-time 12 https://rdap.radix.host/rdap/domain/cristianmncg.tech | python -c 'import sys,json,datetime as d; exp=next(e["eventDate"] for e in json.load(sys.stdin)["events"] if e["eventAction"]=="expiration"); print("Vencimiento UTC",exp); sys.exit(int(d.datetime.fromisoformat(exp.replace("Z","+00:00"))-d.datetime.now(d.timezone.utc)<d.timedelta(days=30)))'
+          fi
