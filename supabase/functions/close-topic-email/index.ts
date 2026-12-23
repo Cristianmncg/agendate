@@ -25,7 +25,7 @@
 //
 // Variables de entorno necesarias (supabase secrets set):
 //   RESEND_API_KEY   -> tu API key de https://resend.com
-//   NOTIFY_FROM       -> remitente, ej: "Agendate <onboarding@resend.dev>"
+//   NOTIFY_FROM       -> remitente, ej: "Gestiona con Cristian <onboarding@resend.dev>"
 // =========================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -174,8 +174,8 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { topic_id, notify_emails, selected_day, selected_hour_start } = await req.json();
-    if (!topic_id) {
+    let { topic_id, notify_emails, selected_day, selected_hour_start, booking, starts, expected, room } = await req.json();
+    if (!topic_id && !booking) {
       return new Response(JSON.stringify({ error: "topic_id es requerido" }), { status: 400, headers: corsHeaders() });
     }
 
@@ -192,6 +192,23 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({error:"No tienes permiso para esta acción."}),{status:403,headers:corsHeaders()});
     }
 
+    const fail=(error:string)=>Response.json({error},{status:400,headers: corsHeaders()});
+    room=String(room||"").trim()||null;
+    if(room && (!/^https:\/\/[^\s<>"]+$/i.test(room)||room.length>2048||!URL.canParse(room)))return fail("Usa un enlace HTTPS válido.");
+    const join=room?'<p><a href="'+escapeHtml(room)+'">Entrar a la reunión</a></p>':"";
+    const stamp=(date:Date,offset:number)=>new Date(date.getTime()+offset*3600000).toLocaleString("es-CO",{timeZone:"UTC",dateStyle:"full",timeStyle:"short"})+" (UTC"+(offset>=0?"+":"")+offset+")";
+    const exact=starts?new Date(starts):null;
+    if(exact&&!(exact.getTime()>Date.now()))return fail("Elige una fecha y hora futuras.");
+    if(booking){
+      if(!exact||!expected)return fail("Falta la hora de la reserva.");
+      const {data:info,error}=await supabase.rpc("finalize_meeting",{t:null,b:booking,expected,at_time:starts,link:room,emails:[],weekday:null,hour_index:null});
+      if(error)return fail(error.message);
+      const sent=!!resendKey&&await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+resendKey,"Content-Type":"application/json"},body:JSON.stringify({
+        from:fromAddress,to:[info.email],subject:"Reserva confirmada · "+info.title,
+        html:'<h2>'+escapeHtml(info.title)+'</h2><p>Tu reunión quedó confirmada para el '+stamp(exact,-5)+' · Colombia · '+info.minutes+' min</p>'+join+'<a href="https://gestiona.cristianmncg.tech/?view=member&tab=reservas">Ver mis reservas</a>'
+      })}).then(r=>r.ok).catch(()=>false);
+      return Response.json({ok:true,sent:Number(sent)},{headers:corsHeaders()});
+    }
     // 1. Leer el asunto ANTES de tocar nada. Esto permite detectar si esta
     // llamada es un cierre por primera vez o una REPROGRAMACIÓN (el asunto
     // ya estaba cerrado antes, con un horario ganador guardado).
@@ -202,16 +219,14 @@ Deno.serve(async (req) => {
       .single();
     if (fetchErr) throw fetchErr;
 
-    const wasAlreadyClosed = existingTopic.status === "closed";
-    const previousWinnerDay: string | null = existingTopic.winner_day || null;
-    const previousWinnerHourIdx: number | null =
-      existingTopic.winner_hour_idx !== null && existingTopic.winner_hour_idx !== undefined
-        ? Number(existingTopic.winner_hour_idx)
-        : null;
-
     const topic = existingTopic;
 
     const baseOffset = countryOffset(topic.base_country);
+    if(exact){
+      const local=new Date(exact.getTime()+baseOffset*3600000);
+      selected_day="DLMXJVS"[local.getUTCDay()];
+      selected_hour_start=local.getUTCHours()-START_HOUR;
+    }
     const durationHours = Math.max(1, Number(topic.duration_hours) || 1);
     const maxStartIdx = HOURS.length - durationHours; // último índice de inicio válido para que la ventana quepa
 
@@ -221,7 +236,8 @@ Deno.serve(async (req) => {
     const total = responses?.length || 0;
 
     // 3. Traer invitados obligatorios
-    const { data: invitees } = await supabase.from("invitees").select("email, name, is_required").eq("topic_id", topic_id);
+    const { data: invitees, error: inviteError } = await supabase.from("invitees").select("email, name, is_required").eq("topic_id", topic_id);
+    if(inviteError)throw inviteError;
     const requiredInvitees = (invitees || []).filter((i: any) => i.is_required);
 
     // 4. Ajustar cada respuesta a la zona horaria base del asunto
@@ -305,7 +321,9 @@ Deno.serve(async (req) => {
     if (winner) {
       const dayLabel = DAYS.find((d) => d.key === winner!.day)?.label;
       winnerTitle = `${topic.name} (${dayLabel} · ${HOURS[winner.hourIdx]}${durationHours > 1 ? ` · ${durationHours}h` : ""})`;
-      const start = meetingStart(topic, winner.day, winner.hourIdx);
+      const start = exact || meetingStart(topic, winner.day, winner.hourIdx);
+      if(!(start.getTime()>Date.now()))return fail("Selecciona una fecha futura.");
+      winnerTitle=topic.name;
       const end = new Date(start.getTime() + durationHours * 60 * 60 * 1000);
       winnerStart = start;
       winnerEnd = end;
@@ -319,40 +337,19 @@ Deno.serve(async (req) => {
     // horario ganador de esta vez es distinto al que ya tenía guardado
     // (esto pasa cuando el admin reabre un asunto ya cerrado, llegan
     // respuestas nuevas o cambia la selección manual, y vuelve a cerrarlo).
-    const isReschedule =
-      wasAlreadyClosed &&
-      previousWinnerDay !== null &&
-      previousWinnerHourIdx !== null &&
-      winner !== null &&
-      (winner.day !== previousWinnerDay || winner.hourIdx !== previousWinnerHourIdx);
-
-    const previousWinnerLabel =
-      previousWinnerDay !== null && previousWinnerHourIdx !== null && HOURS[previousWinnerHourIdx]
-        ? `${DAYS.find((d) => d.key === previousWinnerDay)?.label} · ${HOURS[previousWinnerHourIdx]}`
-        : null;
-
-    // 6b. Persistir el estado del asunto: se marca cerrado, se guarda el
-    // horario ganador (winner_day/winner_hour_idx/meeting_start/meeting_end)
-    // para poder reprogramar más adelante y para que el recordatorio
-    // automático (Edge Function send-event-reminder, disparada por Cron)
-    // sepa cuándo avisar. reminder_sent se reinicia a false porque, si el
-    // horario cambió, hay que poder volver a mandar el recordatorio.
-    const { data: updatedTopic, error: updateErr } = await supabase
-      .from("topics")
-      .update({
-        status: "closed",
-        closed_at: wasAlreadyClosed ? existingTopic.closed_at : new Date().toISOString(),
-        winner_day: winner?.day ?? null,
-        winner_hour_idx: winner ? winner.hourIdx : null,
-        meeting_start: winnerStart ? winnerStart.toISOString() : null,
-        meeting_end: winnerEnd ? winnerEnd.toISOString() : null,
-        reminder_sent: false,
-      })
-      .eq("id", topic_id)
-      .select()
-      .single();
-    if (updateErr) throw updateErr;
-
+    if(!winnerStart||!winnerEnd||!winner)return fail("Elige una hora.");
+    const isReschedule=!!topic.meeting_start && Date.parse(topic.meeting_start)!==winnerStart.getTime();
+    const previousWinnerLabel=topic.meeting_start?stamp(new Date(topic.meeting_start),baseOffset):null;
+    const agreed=stamp(winnerStart,baseOffset)+" · "+durationHours+" h";
+    const allowed=new Set([...(responses||[]),...(invitees||[])].map(r=>r.email.trim().toLowerCase()));
+    notify_emails=[...new Set((notify_emails||[]).map((e:string)=>e.trim().toLowerCase()))];
+    if(notify_emails.some((e:string)=>!allowed.has(e)))return fail("Revisa la lista de participantes.");
+    const {data:updatedTopic,error:updateErr}=await supabase.rpc("finalize_meeting",{
+      t:topic_id,b:null,expected:expected===undefined?topic.meeting_start:expected,at_time:winnerStart.toISOString(),link:room,emails:notify_emails,
+      weekday:winner.day,hour_index:winner.hourIdx
+    });
+    if(updateErr)return fail(updateErr.message);
+    let sent=0,reportSent=false;
     // 7. Traer el correo de notificación configurado
     const { data: settings } = await supabase.from("admin_settings").select("notify_email").eq("id", 1).single();
     const notifyEmail = settings?.notify_email;
@@ -371,9 +368,9 @@ Deno.serve(async (req) => {
 
     const respondentsHtml = (responses || [])
       .map((r: any) => {
-        const notesPart = r.notes ? ` — <em>"${r.notes}"</em>` : "";
-        const phonePart = r.phone ? ` · tel: ${r.phone}` : "";
-        return `<li>${r.name} — ${r.email}${phonePart} (${(r.slots || []).length} bloques marcados)${notesPart}</li>`;
+        const notesPart = r.notes ? ` — <em>"${escapeHtml(r.notes)}"</em>` : "";
+        const phonePart = r.phone ? ` · tel: ${escapeHtml(r.phone)}` : "";
+        return `<li>${escapeHtml(r.name)} — ${escapeHtml(r.email)}${phonePart} (${(r.slots || []).length} bloques marcados)${notesPart}</li>`;
       })
       .join("");
 
@@ -393,7 +390,7 @@ Deno.serve(async (req) => {
 
     const rescheduleNoteHtml =
       isReschedule && previousWinnerLabel
-        ? `<p style="background:#FBF1E4;border-radius:8px;padding:10px 14px;color:#C9862B;font-size:13.5px;">🔁 Este asunto fue <strong>reprogramado</strong>. Horario anterior: ${previousWinnerLabel}. Nuevo horario: ${winner ? `${DAYS.find((d) => d.key === winner!.day)?.label} · ${HOURS[winner.hourIdx]}` : "sin definir"}.</p>`
+        ? `<p style="background:#FBF1E4;border-radius:8px;padding:10px 14px;color:#C9862B;font-size:13.5px;">🔁 Este asunto fue <strong>reprogramado</strong>. Horario anterior: ${previousWinnerLabel}. Nuevo horario: ${agreed}.</p>`
         : "";
 
     // Descripción del asunto (opcional): se muestra tanto en el correo del
@@ -404,7 +401,7 @@ Deno.serve(async (req) => {
 
     const html = `
       <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:600px;margin:0 auto;">
-        <h2>${isReschedule ? "Asunto reprogramado" : "Asunto cerrado"}: ${topic.name}</h2>
+        <h2>${isReschedule ? "Asunto reprogramado" : "Asunto cerrado"}: ${escapeHtml(topic.name)}</h2>
         ${rescheduleNoteHtml}
         ${descriptionHtml}
         <p>Se registraron <strong>${total}</strong> respuestas de disponibilidad. Zona horaria base: ${topic.base_country} (UTC${baseOffset >= 0 ? "+" : ""}${baseOffset}).${durationHours > 1 ? ` Duración por bloque: ${durationHours} horas.` : ""}</p>
@@ -422,7 +419,7 @@ Deno.serve(async (req) => {
               </table>`
             : `<p>No hay suficientes datos para recomendar un horario.</p>`
         }
-        ${winner ? `<h3>Horario elegido</h3><p style="font-size:16px;"><strong>${DAYS.find((d) => d.key === winner!.day)?.label} · ${HOURS[winner.hourIdx]}</strong> — ${winner.count}/${total} disponibles</p>` : ""}
+        <h3>Horario definitivo</h3><p>${agreed}</p>${join}
         ${winnerWarningHtml}
         ${calendarLinkHtml}
         ${outOfRangeNote}
@@ -446,8 +443,9 @@ Deno.serve(async (req) => {
         method: "POST",
         headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
         body: JSON.stringify(emailPayload),
-      });
-      if (!emailRes.ok) {
+      }).catch(()=>null);
+      reportSent=!!emailRes?.ok;
+      if (emailRes&&!emailRes.ok) {
         console.error("Error enviando correo con Resend:", await emailRes.text());
       }
     }
@@ -457,14 +455,14 @@ Deno.serve(async (req) => {
       const dayLabel = DAYS.find((d) => d.key === winner!.day)?.label;
       const participantHtml = `
         <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
-          <h2>${isReschedule ? "Horario reprogramado" : "Horario definitivo"}: ${topic.name}</h2>
+          <h2>${isReschedule ? "Horario reprogramado" : "Horario definitivo"}: ${escapeHtml(topic.name)}</h2>
           ${descriptionHtml}
           ${
             isReschedule && previousWinnerLabel
               ? `<p style="background:#FBF1E4;border-radius:8px;padding:10px 14px;color:#C9862B;font-size:13.5px;">🔁 El horario cambió. Antes era <strong>${previousWinnerLabel}</strong>, ahora es:</p>`
               : `<p>Después de recopilar la disponibilidad de todos, quedamos en:</p>`
           }
-          <p style="font-size:16px;"><strong>${dayLabel} · ${HOURS[winner.hourIdx]}${durationHours > 1 ? ` (${durationHours} horas)` : ""}</strong></p>
+          <p><strong>${agreed}</strong></p>${join}<p><a href="https://gestiona.cristianmncg.tech/?result=${topic_id}">Ver cuenta regresiva</a></p>
           <p><a href="${buildGoogleCalendarUrl(winnerTitle, winnerStart, winnerEnd)}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Agregar a mi Google Calendar</a></p>
           <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
         </div>
@@ -474,7 +472,8 @@ Deno.serve(async (req) => {
 
       for (const to of notify_emails) {
         try {
-          await fetch("https://api.resend.com/emails", {
+          await new Promise(resolve=>setTimeout(resolve,550));
+          const delivery=await fetch("https://api.resend.com/emails", {
             method: "POST",
             headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -485,6 +484,7 @@ Deno.serve(async (req) => {
               attachments: [participantAttachment],
             }),
           });
+          if(delivery.ok)sent++;
         } catch (e) {
           console.error("No se pudo notificar a", to, e);
         }
@@ -492,7 +492,7 @@ Deno.serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ ok: true, topic: updatedTopic, total, recommendations: top5, winner, manualSelection, isReschedule, previousWinnerLabel }),
+      JSON.stringify({ ok: true, sent, reportSent, topic: updatedTopic, total, recommendations: top5, winner, manualSelection, isReschedule, previousWinnerLabel }),
       { headers: { ...corsHeaders(), "Content-Type": "application/json" } }
     );
   } catch (err) {

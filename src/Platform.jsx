@@ -1,3 +1,4 @@
+import {BookingMeeting} from "./Meeting";
 import {Share} from "./Sharing";
 import {Trends,Timeline} from "./Management";
 import Health from "./Health";
@@ -119,7 +120,7 @@ function Slots({panel,session,isViewer,showToast}){
  {panel==="member"&&<details className="paper"><summary>Historial de reservas ({past.length})</summary>{past.map((r,i)=><p key={i}>{r.label} · {date(r.starts)} · {r.cancelled?"Cancelada":"Fecha pasada"}</p>)}</details>}
  {err||(!shown.length&&<div className="emptyLibrary"><div><h2>{exact?"Este horario ya no está disponible":"Sin horarios disponibles"}</h2><p>Vuelve más tarde o prepara tu entrevista mientras se abren nuevas fechas.</p></div>{!manager&&<a className="pill" href="?view=start">Preparar entrevista →</a>}</div>)}
  {shown.map(s=>{const b=bookings.find(b=>b.slot===s.id);return <div className="paper" key={s.id}><small>{date(s.starts)} · {s.minutes} min</small><h3>{s.label}</h3>
- {b&&<p>{answers.find(r=>r.booking===b.id)?.status||"Reserva registrada"}</p>}{manager&&<p>{b?.email||(s.available?"Disponible":"Reservado")}</p>}<div className="actions">
+ {b&&<BookingMeeting key={b.id+s.starts} {...{b,s,refresh,showToast}} edit={manager&&!isViewer}/>}{b&&<p>{answers.find(r=>r.booking===b.id)?.status||"Reserva registrada"}</p>}{manager&&<p>{b?.email||(s.available?"Disponible":"Reservado")}</p>}<div className="actions">
  {b&&b.member===session?.user.id&&!manager&&<details><summary>Reprogramar</summary><form onSubmit={e=>{e.preventDefault();if(confirm("¿Cambiar el horario de la reunión?"))action(db.rpc("move_booking",{old_slot:s.id,new_slot:values(e).newSlot}),showToast,refresh,"Horario actualizado.")}}><select aria-label="Nuevo horario" name="newSlot" required defaultValue=""><option value="">Selecciona un horario</option>{slots.filter(t=>t.available&&t.label===s.label&&t.minutes===s.minutes).map(t=><option value={t.id} key={t.id}>{date(t.starts)}</option>)}</select><button>Guardar cambio</button></form></details>}
  {b&&<a href={calendar(s)} target="_blank" rel="noreferrer">Añadir a Google Calendar ↗</a>}
  {(!manager||!isViewer)&&(b||s.available&&!manager)&&<button onClick={()=>{

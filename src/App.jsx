@@ -1,3 +1,4 @@
+import {Countdown,MeetingFields,Room,useRoom,wall,instant,pretty} from "./Meeting";
 import {Share,TopicList,DayPicker,Summary} from "./Sharing";
 import {PageIntro} from "./PageIntro";
 import StartingPoint from "./StartingPoint";
@@ -718,7 +719,7 @@ export default function App() {
 
   const closeTopic = useCallback(
     async (topic, notifyEmails = [], manualPick = null) => {
-      showToast("Cerrando asunto y enviando el correo…");
+      showToast("Guardando el horario y preparando avisos…");
       try {
         const { data: { session: currentSession } } = await supabase.auth.getSession();
         const res = await fetch(`${FUNCTIONS_URL}/close-topic-email`, {
@@ -727,15 +728,18 @@ export default function App() {
           body: JSON.stringify({
             topic_id: topic.id,
             notify_emails: notifyEmails,
-            ...(manualPick ? { selected_day: manualPick.day, selected_hour_start: manualPick.hourIdx } : {}),
+            starts:manualPick.starts, room:manualPick.room, expected:topic.meeting_start||null,
           }),
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Error desconocido");
         setTopics((prev) => prev.map((t) => (t.id === topic.id ? json.topic : t)));
-        showToast(notifyEmails.length > 0 ? `Asunto cerrado. Reporte enviado a ti y a ${notifyEmails.length} persona(s).` : "Asunto cerrado. Reporte enviado a tu correo.");
+        const partial=json.sent!==notifyEmails.length||!json.reportSent;
+        showToast("Horario confirmado. Correos aceptados: "+json.sent+" de "+notifyEmails.length+(json.reportSent?". Reporte enviado.":". Reporte no enviado."),partial?"error":"success");
+        return true;
       } catch (e) {
-        showToast("El asunto se cerró pero el correo pudo no haberse enviado. Revisa la configuración de Resend.", "error");
+        showToast(e.message||"No se pudo verificar la confirmación.","error");
+        return false;
       }
     },
     [showToast]
@@ -857,12 +861,16 @@ function PublicResultView({ topicId }) {
   const [topic, setTopic] = useState(undefined); // undefined = cargando, null = no encontrado
 
   useEffect(() => {
-    supabase
+    let active=true;
+    const refresh=()=>supabase
       .from("public_topic_results")
       .select("*")
       .eq("id", topicId)
       .single()
-      .then(({ data, error }) => setTopic(error ? null : data));
+      .then(({ data, error }) => {if(active)setTopic(error ? null : data)});
+    refresh();
+    window.addEventListener("focus",refresh);
+    return ()=>{active=false;window.removeEventListener("focus",refresh)};
   }, [topicId]);
 
   if (topic === undefined) {
@@ -907,7 +915,7 @@ function PublicResultView({ topicId }) {
           <div style={{ marginTop: 18, textAlign: "center" }}>
             <div style={{ fontFamily: "IBM Plex Mono, monospace", fontSize: 12, color: COLORS.slate, marginBottom: 4 }}>Horario acordado</div>
             <div style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 24, color: COLORS.moss }}>
-              {dayLabel} · {timeLabel}
+              {pretty(start,offset)}<Countdown start={topic.meeting_start} end={topic.meeting_end}/>
             </div>
             <div style={{ fontSize: 12.5, color: COLORS.slate, marginTop: 4 }}>Hora de {countryLabel(topic.base_country)}{topic.duration_hours > 1 ? ` · dura ${topic.duration_hours} horas` : ""}</div>
           </div>
@@ -2350,7 +2358,7 @@ function FormView({ topics, loadingTopics, showToast }) {
 
   if(loadingTopics)return <p role="status">Buscando tu invitación…</p>;
   if(topicId===null)return <TopicList topics={topics}/>;
-  if(!selectedTopic)return <div className="topicList"><h2>Esta invitación ya no está disponible</h2><p>Puede haber cerrado o el enlace está incompleto. Pide el enlace actualizado a quien te invitó.</p><a href="?view=form">Ver asuntos abiertos →</a></div>;
+  if(!selectedTopic)return <PublicResultView key={topicId} topicId={topicId}/>;
   if(step===3)return <div className="topicList"><h2>Respuesta guardada</h2><p>Gracias por responder a «{selectedTopic.name}».</p><a href="/">Volver al inicio →</a></div>;
   const validDetails=!!name.trim()&&/^\S+@\S+\.\S+$/.test(email.trim())&&phoneOk&&ageOk&&notesOk;
   return (
@@ -2699,116 +2707,43 @@ function NewTopicModal({ onCreate, onClose }) {
 
 /* ---------------------------- modal: cerrar asunto ---------------------------- */
 
-function CloseTopicModal({ topic, responses, rankedWindows, durationHours, isReschedule, onConfirm, onClose }) {
-  const [mode, setMode] = useState("none");
-  const [selected, setSelected] = useState(() => new Set());
-  const [closing, setClosing] = useState(false);
-  const [pickMode, setPickMode] = useState("suggested"); // 'suggested' | 'custom'
-  const [suggestedIdx, setSuggestedIdx] = useState(0);
-  const [customDay, setCustomDay] = useState(effectiveDays(topic)[0]?.key || "L");
-  const [customHourIdx, setCustomHourIdx] = useState(0);
-
-  const toggle = (email) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(email)) next.delete(email);
-      else next.add(email);
-      return next;
-    });
-  };
-
-  const daysForGrid = effectiveDays(topic);
-  const chosenWindow =
-    pickMode === "suggested" ? rankedWindows[suggestedIdx] : { day: customDay, hourIdx: customHourIdx };
-
-  const handleConfirm = async () => {
-    setClosing(true);
-    let notifyEmails = [];
-    if (mode === "all") notifyEmails = Array.from(new Set(responses.map((r) => r.email)));
-    else if (mode === "selected") notifyEmails = Array.from(selected);
-    const manualPick = chosenWindow ? { day: chosenWindow.day, hourIdx: chosenWindow.hourIdx } : null;
-    await onConfirm(notifyEmails, manualPick);
-    setClosing(false);
-  };
-
-  return (
-    <ModalOverlay onClose={onClose}>
-      <FieldLabel>{isReschedule ? `Reprogramar "${topic.name}"` : `Cerrar "${topic.name}"`}</FieldLabel>
-      <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "6px 0 14px" }}>
-        {isReschedule
-          ? "Este asunto ya tenía un horario acordado. Elige el nuevo horario final: se les avisará a quienes notifiques que el horario cambió."
-          : "Elige el horario final: puedes aceptar la mejor recomendación del sistema o escoger otro bloque manualmente. Se enviará un reporte a tu correo de notificaciones y el formulario público dejará de aceptar respuestas."}
-      </p>
-
-      <div style={{ marginBottom: 14 }}>
-        <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6, fontWeight: 600 }}>Horario final</div>
-
-        <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
-          <button onClick={() => setPickMode("suggested")} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "7px 8px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: pickMode === "suggested" ? "#21211f" : "rgba(255,255,255,0.4)", color: pickMode === "suggested" ? "#fff" : COLORS.ink }}>
-            <Sparkles size={13} /> Sugerido por el sistema
-          </button>
-          <button onClick={() => setPickMode("custom")} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "7px 8px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: pickMode === "custom" ? "#21211f" : "rgba(255,255,255,0.4)", color: pickMode === "custom" ? "#fff" : COLORS.ink }}>
-            <Wand2 size={13} /> Elegir otro manualmente
-          </button>
-        </div>
-
-        {pickMode === "suggested" && (
-          rankedWindows.length > 0 ? (
-            <div style={{ display: "grid", gap: 6 }}>
-              {rankedWindows.slice(0, 5).map((w, i) => (
-                <label key={`${w.day}_${w.hourIdx}`} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "6px 8px", borderRadius: 8, background: suggestedIdx === i ? "rgba(220,240,230,0.6)" : "transparent" }}>
-                  <input type="radio" checked={suggestedIdx === i} onChange={() => setSuggestedIdx(i)} />
-                  {i === 0 && <Star size={13} color={COLORS.ochre} />}
-                  {DAYS.find((d) => d.key === w.day)?.label} · {HOURS[w.hourIdx]}{durationHours > 1 ? ` (${durationHours}h)` : ""} — {w.count}/{responses.length} disponibles
-                  {w.blockedBy?.length > 0 && <span style={{ color: COLORS.alert }}> · no le sirve a {w.blockedBy.join(", ")}</span>}
-                  {w.missingRequired?.length > 0 && <span style={{ color: COLORS.ochre }}> · falta responder: {w.missingRequired.join(", ")}</span>}
-                </label>
-              ))}
-            </div>
-          ) : (
-            <p style={{ fontSize: 12.5, color: COLORS.slate }}>Todavía no hay suficientes respuestas para recomendar un horario.</p>
-          )
-        )}
-
-        {pickMode === "custom" && (
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <SelectBox value={customDay} onChange={setCustomDay} options={daysForGrid.map((d) => ({ value: d.key, label: d.label }))} />
-            <SelectBox value={String(customHourIdx)} onChange={(v) => setCustomHourIdx(Number(v))} options={HOURS.map((h, i) => ({ value: String(i), label: h }))} />
-          </div>
-        )}
-      </div>
-
-      <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
-        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5 }}>
-          <input type="radio" checked={mode === "none"} onChange={() => setMode("none")} /> No enviar copia a nadie más (solo a mi correo de reportes)
-        </label>
-        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5 }}>
-          <input type="radio" checked={mode === "all"} onChange={() => setMode("all")} /> Enviar también el horario final a todos los que respondieron ({responses.length})
-        </label>
-        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5 }}>
-          <input type="radio" checked={mode === "selected"} onChange={() => setMode("selected")} /> Elegir personas específicas
-        </label>
-      </div>
-
-      {mode === "selected" && (
-        <div style={{ display: "grid", gap: 5, maxHeight: 200, overflowY: "auto", marginBottom: 12, padding: 10, borderRadius: 10, background: "rgba(255,255,255,0.35)" }}>
-          {responses.map((r) => (
-            <label key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
-              <input type="checkbox" checked={selected.has(r.email)} onChange={() => toggle(r.email)} />
-              {r.name} — {r.email}
-            </label>
-          ))}
-          {responses.length === 0 && <span style={{ fontSize: 12.5, color: COLORS.slate }}>Sin respuestas todavía.</span>}
-        </div>
-      )}
-
-      <div style={{ display: "flex", gap: 10 }}>
-        <button onClick={handleConfirm} disabled={closing} style={{ ...primaryButtonStyle, opacity: closing ? 0.6 : 1 }}>
-          <Send size={15} /> {closing ? (isReschedule ? "Reprogramando…" : "Cerrando…") : (isReschedule ? "Confirmar reprogramación" : "Confirmar cierre")}
-        </button>
-        <button onClick={onClose} style={ghostButtonStyle}>Cancelar</button>
-      </div>
-    </ModalOverlay>
+function CloseTopicModal({topic,responses,contacts,rankedWindows,durationHours,onConfirm,onClose}){
+ const offset=countryOffset(topic.base_country);
+ const suggestions=rankedWindows.slice(0,5).map(w=>({...w,start:meetingOccurrence(topic,w.day,w.hourIdx,durationHours).start}));
+ const existing=Date.parse(topic.meeting_start)>Date.now()?topic.meeting_start:null;
+ const [time,change]=useState(()=>existing?wall(existing,offset):suggestions.length?wall(suggestions[0].start,offset):"");
+ const [busy,setBusy]=useState(false),[edited,setRoom]=useState(null);
+ const saved=useRoom("topic",topic.id,topic.meeting_start);
+ const room=edited??saved??"";
+ const [mode,choose]=useState(contacts.length?(topic.meeting_start?"some":"all"):"none"),[list,setList]=useState([]);
+ const recipients=mode==="all"?contacts:mode==="none"?[]:list;
+ const starts=instant(time,offset);
+ const valid=Date.parse(starts)>Date.now()&&(mode!=="some"||list.length)&&saved!=null;
+ async function confirmTime(){
+ if(!valid||busy)return;
+ setBusy(true);
+ try{await onConfirm(recipients,{starts,room})}finally{setBusy(false)}
+ }
+ return (<ModalOverlay onClose={()=>{if(!busy)onClose()}}>
+ <FieldLabel>{topic.meeting_start?"Actualizar reunión":"Definir horario definitivo"} · {topic.name}</FieldLabel>
+ <p>Elige una sugerencia o escribe otra fecha y hora. La reunión dura {durationHours} h.</p>
+ <div style={{display:"grid",gap:6}}>{suggestions.map((w,i)=>
+ <button key={i} style={{...ghostButtonStyle,whiteSpace:"normal",textAlign:"left",border:wall(w.start,offset)===time?"2px solid #e77421":undefined}} aria-pressed={wall(w.start,offset)===time} onClick={()=>change(wall(w.start,offset))}>
+ {pretty(w.start,offset)} · {w.count}/{responses.length} disponibles</button>)}</div>
+ <MeetingFields {...{time,change,room,setRoom,offset}} zone={countryLabel(topic.base_country)}/>
+ {saved===undefined&&<p role="alert">No se pudo recuperar el enlace. Vuelve a abrir esta ventana.</p>}
+ {topic.meeting_start&&<p>Vuelve a elegir los destinatarios. Esta lista sustituye la anterior para los próximos recordatorios.</p>}
+ <label>Avisos y recordatorios
+ <select style={inputStyle} value={mode} onChange={e=>choose(e.target.value)}>
+ <option value="all">Invitados y personas que respondieron ({contacts.length})</option>
+ <option value="some">Elegir participantes</option>
+ <option value="none">Solo reporte interno</option>
+ </select></label>
+ {mode==="some"&&<div style={{maxHeight:160,overflow:"auto"}}>{contacts.map(email=><label key={email} style={{display:"block"}}><input type="checkbox" checked={list.includes(email)} onChange={e=>setList(e.target.checked?[...list,email]:list.filter(x=>x!==email))}/> {email}</label>)}</div>}
+ <p>Se cerrará la recepción de respuestas. {recipients.length?("Se enviará la fecha"+(room?" y el enlace":"")+" a "+recipients.length+" participante(s)."):"No se avisará a participantes."}</p>
+ <button style={{...primaryButtonStyle,opacity:busy||!valid?0.5:1}} disabled={busy||!valid} onClick={confirmTime}>{busy?"Guardando…":recipients.length?"Confirmar y notificar":"Confirmar sin avisar"}</button>
+ <button disabled={busy} style={ghostButtonStyle} onClick={onClose}>Cancelar</button>
+ </ModalOverlay>
   );
 }
 
@@ -4272,6 +4207,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
   }, [daysForGrid, maxStartIdx, shiftedResponses, requiredInvitees, total, windowAvailableFor]);
 
   const best = rankedWindows[0] || null;
+  const privateRoom=useRoom("topic",isViewer?null:selectedTopic?.id,selectedTopic?.meeting_start,selectedTopic?.closed_at);
 
   // Fase 1: si el asunto está abierto (fue reabierto) y ya tenía un horario
   // elegido de un cierre anterior, comparamos contra el mejor horario
@@ -4283,7 +4219,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     hasPreviousWinner &&
     !!best &&
     (best.day !== selectedTopic.winner_day || best.hourIdx !== selectedTopic.winner_hour_idx);
-  const previousWinnerLabel = hasPreviousWinner
+  const previousWinnerLabel = selectedTopic?.meeting_start ? pretty(selectedTopic.meeting_start,baseOffset) : hasPreviousWinner
     ? `${DAYS.find((d) => d.key === selectedTopic.winner_day)?.label || selectedTopic.winner_day} · ${HOURS[selectedTopic.winner_hour_idx] || ""}`
     : null;
 
@@ -4461,7 +4397,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
       doc.setFontSize(13);
       doc.setTextColor(...mossRGB);
       doc.setFont(undefined, "bold");
-      doc.text(`${dayLabel} · ${HOURS[selectedTopic.winner_hour_idx] || ""}`, marginLeft + 5, y + 7);
+      doc.text(selectedTopic.meeting_start?pretty(selectedTopic.meeting_start,baseOffset):dayLabel, marginLeft + 5, y + 7);
       doc.setFont(undefined, "normal");
       doc.setTextColor(...inkRGB);
       y += 18;
@@ -4706,16 +4642,14 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
     <div style={{ display: "grid", gap: 20 }}>
       {showNewTopicModal && <NewTopicModal onCreate={handleCreateTopic} onClose={() => setShowNewTopicModal(false)} />}
       {closeModalOpen && selectedTopic && (
-        <CloseTopicModal
+        <CloseTopicModal contacts={allContactEmails}
           topic={selectedTopic}
           responses={responses}
           rankedWindows={rankedWindows}
           durationHours={durationHours}
-          isReschedule={hasPreviousWinner}
           onClose={() => setCloseModalOpen(false)}
           onConfirm={async (notifyEmails, manualPick) => {
-            await closeTopic(selectedTopic, notifyEmails, manualPick);
-            setCloseModalOpen(false);
+            if(await closeTopic(selectedTopic, notifyEmails, manualPick))setCloseModalOpen(false);
           }}
         />
       )}
@@ -4754,9 +4688,9 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
               {selectedTopic && (
                 <button onClick={() => duplicateTopic(selectedTopic)} style={ghostButtonStyle}><Copy size={15} /> Duplicar</button>
               )}
-              {selectedTopic && selectedTopic.status === "open" && (
-                <button onClick={() => setCloseModalOpen(true)} style={{ ...ghostButtonStyle, color: scheduleChanged ? COLORS.alert : COLORS.ochre }}>
-                  <Send size={15} /> {hasPreviousWinner ? "Reprogramar y notificar" : "Cerrar y enviar reporte"}
+              {selectedTopic && !selectedTopic.archived_at && (
+                <button disabled={loadingResponses} onClick={() => setCloseModalOpen(true)} style={primaryButtonStyle}>
+                  <Send size={15} /> {hasPreviousWinner ? "Editar hora y enlace" : "Definir horario definitivo"}
                 </button>
               )}
               {selectedTopic && selectedTopic.status === "closed" && (
@@ -4804,6 +4738,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
             {hasPreviousWinner && ` · Horario acordado: ${previousWinnerLabel}`}
           </div>
         )}
+        {selectedTopic?.status==="closed"&&selectedTopic.meeting_start&&<><Countdown start={selectedTopic.meeting_start} end={selectedTopic.meeting_end}/><Room value={privateRoom}/></>}
         {selectedTopic && <ReminderPanel key={selectedTopic.id} item={selectedTopic} kind="topics" {...{isViewer,showToast}}/>}
         {scheduleChanged && (
           <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 14px", borderRadius: 12, background: "rgba(240,220,220,0.5)", border: `1px solid rgba(176,82,79,0.3)` }}>
@@ -4917,11 +4852,11 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
         <Card><EmptyState icon={<AlertCircle size={28} color={COLORS.slate} />} title="Sin respuestas todavía" text="Comparte la pestaña Agenda con tu equipo para este asunto. Esta pantalla se actualiza sola en cuanto llegue la primera." /></Card>
       ) : (
         <>
-          {best && (
+          {best && selectedTopic?.status==="open" && !selectedTopic.archived_at && (
             <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", ...glassPanelStyle("10px 16px"), background: "rgba(220,240,230,0.55)", fontSize: 14, color: COLORS.moss }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", flexWrap:"wrap", gap: 10 }}>
                 <Sparkles size={16} />
-                <span><strong>Mejor horario:</strong> {DAYS.find((d) => d.key === best.day).label} · {HOURS[best.hourIdx]}{durationHours > 1 ? ` (${durationHours}h)` : ""} — {best.count} de {total} personas disponibles ({total > 0 ? Math.round((best.count / total) * 100) : 0}%)</span>
+                {!isViewer&&selectedTopic.status==="open"&&<button style={primaryButtonStyle} onClick={()=>setCloseModalOpen(true)}>Confirmar o elegir otra hora</button>}<span><strong>Mejor horario:</strong> {DAYS.find((d) => d.key === best.day).label} · {HOURS[best.hourIdx]}{durationHours > 1 ? ` (${durationHours}h)` : ""} — {best.count} de {total} personas disponibles ({total > 0 ? Math.round((best.count / total) * 100) : 0}%)</span>
               </div>
               <div style={{ display: "flex", gap: 8, marginLeft: "auto", flexWrap: "wrap" }}>
                 <button onClick={() => { const { start, end } = meetingOccurrence(selectedTopic, best.day, best.hourIdx, durationHours); const title = `${selectedTopic?.name || "Reunión"} (${DAYS.find((d) => d.key === best.day).label} · ${HOURS[best.hourIdx]})`; window.open(buildGoogleCalendarUrl(title, start, end, allContactEmails), "_blank"); }} style={{ ...ghostButtonStyle, padding: "6px 12px", fontSize: 12.5 }}>
