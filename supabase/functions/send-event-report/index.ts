@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
           </tr></thead>
           <tbody>${rowsHtml || `<tr><td colspan="5" style="padding:10px;">Sin inscritos todavía.</td></tr>`}</tbody>
         </table>
-        <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate.</p>
+        <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
       </div>
     `;
 
@@ -98,7 +98,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         from: fromAddress,
         to: [notifyEmail],
-        subject: `Agéndate — Reporte de inscritos: ${event.title}`,
+        subject: `Gestiona con Cristian — Reporte de inscritos: ${event.title}`,
         html,
       }),
     });

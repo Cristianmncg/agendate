@@ -1,4 +1,5 @@
-import React,{useState} from "react";
+import React,{useState,useEffect} from "react";
+import {supabase} from "./lib/supabaseClient";
 const groups={
  Conectar:[["Punto de partida","Cuéntame en qué punto está tu idea, proceso o proyecto. Prepararemos una guía para nuestra conversación.","Preparar mi entrevista","start"],["Agenda","Elige un horario para hablar conmigo o coordina la disponibilidad de un grupo.","Ver horarios","book","Coordinar en grupo","form"],["Eventos","Consulta los próximos encuentros y revisa los anteriores.","Ver eventos","events","Histórico","archive"],["Comunidad","Lee las conversaciones y comparte tu pregunta.","Participar","community"]],
  Aprender:[["Recursos","Encuentra materiales para tu proyecto.","Ver archivos","resources"],["Blog","Lee los últimos artículos.","Leer el blog","blog"],["Aula","Avanza a tu ritmo, lección por lección.","Ver cursos","courses"]],
@@ -6,6 +7,15 @@ const groups={
 };
 export default function Cover({profile,photo,brand}){
  const [group,select]=useState("Conectar"),[active,show]=useState(0);
+ useEffect(()=>{
+ try{
+ const month=new Date().toISOString().slice(0,7);
+ if(localStorage.getItem("gc-month")!==month){
+ localStorage.setItem("gc-month",month);
+ supabase.rpc("count_browser").then(({error})=>{if(error)localStorage.removeItem("gc-month")})
+ }
+ }catch{}
+ },[]);
  const instagram=brand.instagram||"gestionaconcristian";
  return <div className="gcCover">
  <div className="lead"><div><span className="eyebrow">Hola, soy Cristian</span>

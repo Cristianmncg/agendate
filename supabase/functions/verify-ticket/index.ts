@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
     const ticketToken: string = body.token || "";
     const parts = ticketToken.split("|");
     if (parts.length !== 4) {
-      return new Response(JSON.stringify({ valid: false, reason: "Formato de boleto inválido (¿es un QR de Agéndate?)." }), { headers: { ...corsHeaders(), "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ valid: false, reason: "Formato de boleto inválido (¿es un QR de Gestiona con Cristian?)." }), { headers: { ...corsHeaders(), "Content-Type": "application/json" } });
     }
     const [registrationId, eventId, code, signature] = parts;
 
@@ -81,6 +81,13 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ valid: false, reason: "No se encontró la inscripción correspondiente." }), { headers: { ...corsHeaders(), "Content-Type": "application/json" } });
     }
 
+    if(body.exit===true){
+      const json=(payload:unknown)=>Response.json(payload,{headers:corsHeaders()});
+      if(!registration.checked_in_at)return json({valid:false,reason:"No hay ingreso registrado."});
+      const {data:out,error}=await supabase.from("event_registrations").update({checked_out_at:new Date().toISOString()}).eq("id",registrationId).is("checked_out_at",null).select("id").maybeSingle();
+      if(error)throw error;
+      return json({valid:true,exit:true,repeated:!out,registration:{name:registration.name,events:registration.events}});
+    }
     if (registration.checked_in_at) {
       return new Response(
         JSON.stringify({ valid: true, alreadyCheckedIn: true, checkedInAt: registration.checked_in_at, registration }),

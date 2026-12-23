@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
               <p>Hola ${person.name || ""}, para el asunto <strong>"${topic?.name || ""}"</strong> aún no hemos recibido tu respuesta.</p>
               <p>Al entrar al siguiente enlace, ese asunto ya va a estar seleccionado automáticamente — solo marca tu disponibilidad y envía.</p>
               ${link ? `<p><a href="${link}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Responder a "${topic?.name || ""}"</a></p>` : ""}
-              <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate.</p>
+              <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
             </div>
           `,
         }),

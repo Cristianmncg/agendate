@@ -23,7 +23,9 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders() });
 
   try {
-    const { event_id, event_url } = await req.json();
+    const {event_id}=await req.json();
+    const event_url="https://gestiona.cristianmncg.tech/?event="+encodeURIComponent(event_id);
+    const clean=(v:string)=>String(v||"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
     if (!event_id) {
       return new Response(JSON.stringify({ error: "event_id es requerido" }), { status: 400, headers: corsHeaders() });
     }
@@ -40,7 +42,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({error:"No tienes permiso para esta acción."}),{status:403,headers:corsHeaders()});
     }
 
-    const { data: event } = await supabase.from("events").select("title, event_date, start_hour, base_country").eq("id", event_id).single();
+    const { data: event } = await supabase.from("events").select("title, event_date, start_hour, base_country, fields_config").eq("id", event_id).single();
     const { data: invitees } = await supabase.from("event_invitees").select("name, email").eq("event_id", event_id);
     const { data: registrations } = await supabase.from("event_registrations").select("email").eq("event_id", event_id);
 
@@ -68,9 +70,10 @@ Deno.serve(async (req) => {
           html: `
             <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
               <h2>Todavía no te has inscrito</h2>
-              <p>Hola ${person.name || ""}, tienes pendiente inscribirte a <strong>"${event?.title || ""}"</strong>${dateLabel ? ` (${dateLabel} · ${hh}:00)` : ""}.</p>
-              ${event_url ? `<p><a href="${event_url}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Inscribirme ahora</a></p>` : ""}
-              <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate.</p>
+              <p>Hola ${clean(person.name)}, tienes pendiente inscribirte a <strong>"${clean(event?.title)}"</strong>${dateLabel ? ` (${dateLabel} · ${hh}:00)` : ""}.</p>
+              <p>${clean(event?.fields_config?.invitation)}</p>
+              ${event_url ? `<p><a href="${event_url}" style="background:#181817;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Inscribirme ahora</a></p>` : ""}
+              <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
             </div>
           `,
         }),

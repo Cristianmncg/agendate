@@ -51,7 +51,7 @@ import {
 } from "lucide-react";
 
 
-import jsQR from "jsqr";
+
 import { supabase, FUNCTIONS_URL, SUPABASE_ANON_KEY } from "./lib/supabaseClient";
 
 /* ---------------------------------------------------------------
@@ -59,17 +59,17 @@ import { supabase, FUNCTIONS_URL, SUPABASE_ANON_KEY } from "./lib/supabaseClient
 ----------------------------------------------------------------*/
 
 const COLORS = {
-  ink: "#1E2A44",
-  inkSoft: "#4A5470",
-  slate: "#6B7690",
+  ink: "#201f1d",
+  inkSoft: "#494844",
+  slate: "#66635e",
   moss: "#2F7D64",
   mossLight: "#4EA085",
-  ochre: "#C9862B",
+  ochre: "#ac510e",
   alert: "#B0524F",
-  glassBg: "rgba(255,255,255,0.5)",
+  glassBg: "#ffffff",
   glassBgStrong: "rgba(255,255,255,0.85)",
-  glassBorder: "rgba(255,255,255,0.65)",
-  glassInput: "rgba(255,255,255,0.55)",
+  glassBorder: "#e4dfd7",
+  glassInput: "#fffefa",
 };
 
 // Domingo agregado al final (misma clave "D" usada en el backend)
@@ -835,7 +835,7 @@ function glassPanelStyle(padding) {
 
 function TabButton({ active, onClick, icon, label }) {
   return (
-    <button onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 7, padding: "8px 16px", borderRadius: 10, border: "none", cursor: "pointer", fontFamily: "Inter, sans-serif", fontWeight: 600, fontSize: 13.5, background: active ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "transparent", color: active ? "#fff" : COLORS.inkSoft, transition: "all 0.2s ease", boxShadow: active ? "0 4px 14px rgba(47,125,100,0.35)" : "none" }}>
+    <button onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 7, padding: "8px 16px", borderRadius: 10, border: "none", cursor: "pointer", fontFamily: "Inter, sans-serif", fontWeight: 600, fontSize: 13.5, background: active ? "#21211f" : "transparent", color: active ? "#fff" : COLORS.inkSoft, transition: "all 0.2s ease", boxShadow: active ? "0 4px 14px rgba(47,125,100,0.35)" : "none" }}>
       {icon}
       {label}
     </button>
@@ -1189,7 +1189,7 @@ function EventRegistrationForm({ event, onDone, showToast }) {
         )}
       </div>
       {fc.notes !== "hidden" && (
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={`Observación${fc.notes === "required" ? " (obligatoria)" : " (opcional)"}`} rows={2} style={{ ...inputStyle, width: "100%", marginTop: 10, resize: "vertical", fontFamily: "Inter, sans-serif" }} />
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={`${fc.question||"Observación"}${fc.notes === "required" ? " (obligatoria)" : " (opcional)"}`} rows={2} style={{ ...inputStyle, width: "100%", marginTop: 10, resize: "vertical", fontFamily: "Inter, sans-serif" }} />
       )}
       <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 12, fontSize: 12.3, color: COLORS.inkSoft }}>
         <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} style={{ marginTop: 2 }} />
@@ -1413,9 +1413,11 @@ function TicketCard({ ticketData }) {
 
   return (
     <div style={{ marginTop: 12, borderRadius: 16, overflow: "hidden", border: `1px solid ${COLORS.glassBorder}`, background: "#fff" }}>
+      <div style={{height:7,background:event.fields_config?.color||"#ff791b"}}/>
+      {event.fields_config?.instructions&&<p style={{padding:14}}>{event.fields_config.instructions}</p>}
       {ticketData.emailAccepted === false && <p role="status" style={{padding:12}}>Tu cupo está reservado. No se pudo enviar el correo. Guarda el boleto en PDF.</p>}
       {event.media_url && event.media_type === "image" && <EventMedia url={event.media_url} type="image" aspectRatio={event.media_aspect_ratio} />}
-      <div style={{ background: "linear-gradient(135deg, #2F7D64, #1E2A44)", padding: "14px 18px" }}>
+      <div style={{ background: "#21211f", padding: "14px 18px" }}>
         <div style={{ color: "#fff", fontSize: 10.5, letterSpacing: "1px", opacity: 0.85 }}>BOLETO DIGITAL</div>
         <div style={{ color: "#fff", fontSize: 17, fontWeight: 700, marginTop: 2 }}>{event.title}</div>
       </div>
@@ -1499,6 +1501,14 @@ function SocialLinksRow({ event }) {
   );
 }
 
+function EventExtras({event}){
+ const [time,tick]=useState(Date.now());
+ useEffect(()=>{const t=setInterval(()=>tick(Date.now()),30000);return()=>clearInterval(t)},[]);
+ const start=eventDateTimeUTC(event).start.getTime(),mins=Math.ceil((start-time)/60000);
+ return <div style={{borderTop:"5px solid "+(event.fields_config?.color||"#ff791b"),paddingTop:10}}>
+ {mins>0&&<small>Faltan {Math.floor(mins/1440)} d · {Math.floor(mins%1440/60)} h · {mins%60} min</small>}
+ {!!event.fields_config?.gallery?.length&&<details><summary>Galería del evento</summary><div className="gcGallery">{event.fields_config.gallery.map((url,i)=><a href={url} target="_blank" rel="noreferrer" key={i}><img src={url} loading="lazy" alt={"Foto "+(i+1)} referrerPolicy="no-referrer"/></a>)}</div></details>}</div>
+}
 function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, onRegistered }) {
   const [open, setOpen] = useState(!!isFocused);
   const [justRegistered, setJustRegistered] = useState(false);
@@ -1547,6 +1557,7 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
   return (
     <div ref={cardRef} style={isFocused ? { borderRadius: 22, boxShadow: `0 0 0 3px ${COLORS.ochre}` } : undefined}>
       <Card>
+        <EventExtras event={event}/>
         {event.media_url && <EventMedia url={event.media_url} type={event.media_type} aspectRatio={event.media_aspect_ratio} />}
         <div style={{ marginTop: event.media_url ? 14 : 0, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
           <div>
@@ -1690,7 +1701,7 @@ function EventBanner({ event, onSelectEvent }) {
       {event.media_url ? (
         <img src={event.media_url} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
       ) : (
-        <div style={{ position: "absolute", inset: 0, background: "linear-gradient(135deg, #2F7D64, #1E2A44)" }} />
+        <div style={{ position: "absolute", inset: 0, background: "#21211f" }} />
       )}
       <div style={{ position: "absolute", inset: 0, background: "linear-gradient(0deg, rgba(10,14,20,0.75), rgba(10,14,20,0.05) 65%)" }} />
       <div style={{ position: "relative", padding: 28, color: "#fff", width: "100%" }}>
@@ -2040,6 +2051,10 @@ function EventsPublicView({ showToast, focusEventId, archive }) {
     );
   }
 
+  if(focusEventId&&!archive){
+    const single=events.find(e=>e.id===focusEventId||e.fields_config?.slug===focusEventId);
+    return <div style={{maxWidth:800,margin:"auto"}}><a href="?view=events">← Todos los eventos</a>{single?<EventCard key={single.id} event={single} occupancy={occupancy} showToast={showToast} isFocused onRecheckCapacity={recheckCapacity} onRegistered={handleRegistered}/>:<p>Este evento ya no está disponible. <a href="?view=archive">Consultar histórico</a></p>}</div>
+  }
   if (events.length === 0) {
     return (
       <Card>
@@ -2337,7 +2352,8 @@ function FormView({ topics, loadingTopics, showToast }) {
     <div style={{ display: "grid", gap: 20 }}>
       {termsOpen && <TermsModal onClose={() => setTermsOpen(false)} />}
       <Card>
-        <FieldLabel>Asunto de la reunión</FieldLabel>
+        <div className="studio"><div className="actions"><a className="pill" href="?view=book">Reservar una reunión</a><a href="?view=start">Preparar mi entrevista →</a></div></div>
+        <FieldLabel>Coordinar en grupo · Asunto de la reunión</FieldLabel>
         <p style={{ margin: "0 0 10px", fontSize: 13, color: COLORS.inkSoft }}>Elige el tema por el cual te están consultando disponibilidad.</p>
         <SelectBox value={topicId} onChange={setTopicId} disabled={loadingTopics} placeholder={loadingTopics ? "Cargando asuntos…" : "Selecciona un asunto"} options={topics.map((t) => ({ value: t.id, label: t.name }))} />
         {selectedTopic?.description && (
@@ -2474,7 +2490,7 @@ function FieldModeSelector({ label, value, onChange }) {
       <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>{label}</div>
       <div style={{ display: "flex", gap: 6 }}>
         {options.map((o) => (
-          <button key={o.v} onClick={() => onChange(o.v)} style={{ flex: 1, padding: "7px 8px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: value === o.v ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "rgba(255,255,255,0.4)", color: value === o.v ? "#fff" : COLORS.ink }}>
+          <button key={o.v} onClick={() => onChange(o.v)} style={{ flex: 1, padding: "7px 8px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: value === o.v ? "#21211f" : "rgba(255,255,255,0.4)", color: value === o.v ? "#fff" : COLORS.ink }}>
             {o.label}
           </button>
         ))}
@@ -2616,10 +2632,10 @@ function NewTopicModal({ onCreate, onClose }) {
       <div style={{ marginBottom: 12 }}>
         <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Modo del asunto</div>
         <div style={{ display: "flex", gap: 6 }}>
-          <button onClick={() => setTopicMode("weekly")} style={{ flex: 1, padding: "8px 10px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12.5, fontWeight: 600, cursor: "pointer", background: topicMode === "weekly" ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "rgba(255,255,255,0.4)", color: topicMode === "weekly" ? "#fff" : COLORS.ink }}>
+          <button onClick={() => setTopicMode("weekly")} style={{ flex: 1, padding: "8px 10px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12.5, fontWeight: 600, cursor: "pointer", background: topicMode === "weekly" ? "#21211f" : "rgba(255,255,255,0.4)", color: topicMode === "weekly" ? "#fff" : COLORS.ink }}>
             Semana genérica
           </button>
-          <button onClick={() => setTopicMode("specific_date")} style={{ flex: 1, padding: "8px 10px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12.5, fontWeight: 600, cursor: "pointer", background: topicMode === "specific_date" ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "rgba(255,255,255,0.4)", color: topicMode === "specific_date" ? "#fff" : COLORS.ink }}>
+          <button onClick={() => setTopicMode("specific_date")} style={{ flex: 1, padding: "8px 10px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12.5, fontWeight: 600, cursor: "pointer", background: topicMode === "specific_date" ? "#21211f" : "rgba(255,255,255,0.4)", color: topicMode === "specific_date" ? "#fff" : COLORS.ink }}>
             Fecha específica
           </button>
         </div>
@@ -2726,10 +2742,10 @@ function CloseTopicModal({ topic, responses, rankedWindows, durationHours, isRes
         <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6, fontWeight: 600 }}>Horario final</div>
 
         <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
-          <button onClick={() => setPickMode("suggested")} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "7px 8px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: pickMode === "suggested" ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "rgba(255,255,255,0.4)", color: pickMode === "suggested" ? "#fff" : COLORS.ink }}>
+          <button onClick={() => setPickMode("suggested")} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "7px 8px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: pickMode === "suggested" ? "#21211f" : "rgba(255,255,255,0.4)", color: pickMode === "suggested" ? "#fff" : COLORS.ink }}>
             <Sparkles size={13} /> Sugerido por el sistema
           </button>
-          <button onClick={() => setPickMode("custom")} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "7px 8px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: pickMode === "custom" ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "rgba(255,255,255,0.4)", color: pickMode === "custom" ? "#fff" : COLORS.ink }}>
+          <button onClick={() => setPickMode("custom")} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "7px 8px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: pickMode === "custom" ? "#21211f" : "rgba(255,255,255,0.4)", color: pickMode === "custom" ? "#fff" : COLORS.ink }}>
             <Wand2 size={13} /> Elegir otro manualmente
           </button>
         </div>
@@ -3044,6 +3060,12 @@ function EventFormModal({ initial, onSave, onClose }) {
   const [durationHours, setDurationHours] = useState(initial?.duration_hours ?? 1);
   const [capacity, setCapacity] = useState(initial?.capacity ?? "");
   const [status, setStatus] = useState(initial?.status || "draft");
+  const [invitation,setInvitation]=useState(initial?.fields_config?.invitation||"");
+  const [instructions,setInstructions]=useState(initial?.fields_config?.instructions||"");
+  const [slug,slugSet]=useState(initial?.fields_config?.slug||"");
+  const [gallery,photos]=useState((initial?.fields_config?.gallery||[]).join("\n"));
+  const [question,ask]=useState(initial?.fields_config?.question||"");
+  const [color,tint]=useState(initial?.fields_config?.color||"#ff791b");
   const initialFc = initial?.fields_config || { phone: "optional", age: "hidden", document_id: "hidden", notes: "hidden" };
   const [phoneMode, setPhoneMode] = useState(initialFc.phone || "optional");
   const [ageMode, setAgeMode] = useState(initialFc.age || "hidden");
@@ -3113,14 +3135,20 @@ function EventFormModal({ initial, onSave, onClose }) {
       duration_hours: Math.max(0.5, Number(durationHours) || 1),
       capacity: capacity === "" ? null : Math.max(1, Number(capacity)),
       status,
-      fields_config: { phone: phoneMode, age: ageMode, document_id: documentMode, notes: notesMode },
+      fields_config: { phone: phoneMode, age: ageMode, document_id: documentMode, notes: question&&notesMode==="hidden"?"optional":notesMode, slug,question,color,invitation,instructions,gallery:gallery.split(/\r?\n/).map(x=>x.trim()).filter(x=>/^https:\/\//i.test(x)).slice(0,12) },
     });
     setSaving(false);
   };
 
   return (
     <ModalOverlay onClose={onClose}>
-      <FieldLabel>{initial ? "Editar evento" : "Nuevo evento"}</FieldLabel>
+      <div className="studio"><label>Enlace personalizado · ?event={slug||"identificador automático"}<input value={slug} maxLength={65} placeholder="encuentro-de-gestion" onChange={e=>slugSet(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,"-"))}/></label>
+      <label>Color del evento<input type="color" value={color} onChange={e=>tint(e.target.value)}/></label>
+      <label>Galería · hasta 12 imágenes HTTPS, una por línea<textarea rows={2} value={gallery} onChange={e=>photos(e.target.value)}/></label>
+      <label>Mensaje de invitación<textarea maxLength={500} value={invitation} onChange={e=>setInvitation(e.target.value)}/></label>
+      <label>Indicaciones para el boleto<textarea maxLength={350} value={instructions} onChange={e=>setInstructions(e.target.value)}/></label>
+      <label>Pregunta personalizada para el campo Observación<input maxLength={160} value={question} onChange={e=>ask(e.target.value)}/></label></div>
+      <FieldLabel>{initial?.id ? "Editar evento" : "Nuevo evento"}</FieldLabel>
       <p style={{ fontSize: 13, color: COLORS.inkSoft, margin: "4px 0 14px" }}>Un curso, taller o charla con fecha y hora fija. Tú decides cuándo mostrarlo y si acepta inscripciones.</p>
 
       <div style={{ marginBottom: 12 }}>
@@ -3273,7 +3301,7 @@ function EventFormModal({ initial, onSave, onClose }) {
         <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Estado</div>
         <div style={{ display: "flex", gap: 6 }}>
           {[{ v: "draft", label: "Borrador (oculto)" }, { v: "open", label: "Abierto" }, { v: "closed", label: "Cerrado" }].map((o) => (
-            <button key={o.v} onClick={() => setStatus(o.v)} style={{ flex: 1, padding: "8px 10px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: status === o.v ? "linear-gradient(135deg, #2F7D64, #1E2A44)" : "rgba(255,255,255,0.4)", color: status === o.v ? "#fff" : COLORS.ink }}>
+            <button key={o.v} onClick={() => setStatus(o.v)} style={{ flex: 1, padding: "8px 10px", borderRadius: 9, border: `1px solid ${COLORS.glassBorder}`, fontSize: 12, fontWeight: 600, cursor: "pointer", background: status === o.v ? "#21211f" : "rgba(255,255,255,0.4)", color: status === o.v ? "#fff" : COLORS.ink }}>
               {o.label}
             </button>
           ))}
@@ -3282,7 +3310,7 @@ function EventFormModal({ initial, onSave, onClose }) {
 
       <div style={{ display: "flex", gap: 10 }}>
         <button onClick={handleSave} disabled={saving || !title.trim() || !eventDate} style={{ ...primaryButtonStyle, opacity: saving || !title.trim() || !eventDate ? 0.6 : 1 }}>
-          <Check size={15} /> {saving ? "Guardando…" : initial ? "Guardar cambios" : "Crear evento"}
+          <Check size={15} /> {saving ? "Guardando…" : initial?.id ? "Guardar cambios" : "Crear evento"}
         </button>
         <button onClick={onClose} style={ghostButtonStyle}>Cancelar</button>
       </div>
@@ -3297,11 +3325,13 @@ function EventFormModal({ initial, onSave, onClose }) {
 function CheckInView({ onBack, session, showToast }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
+  const qrScanner = useRef(null);
   const streamRef = useRef(null);
   const rafRef = useRef(null);
   const busyRef = useRef(false);
   const lastTokenRef = useRef(null);
 
+  const [exitMode,exit]=useState(false);
   const [cameraEnabled, enableCamera] = useState(false);
   const [cameraError, setCameraError] = useState(null);
   const [result, setResult] = useState(null);
@@ -3324,7 +3354,7 @@ function CheckInView({ onBack, session, showToast }) {
         const res = await fetch(`${FUNCTIONS_URL}/verify-ticket`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
-          body: JSON.stringify({ token: tokenText }),
+          body: JSON.stringify({ token: tokenText, exit:exitMode }),
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "No se pudo verificar el boleto.");
@@ -3336,7 +3366,7 @@ function CheckInView({ onBack, session, showToast }) {
         setChecking(false);
       }
     },
-    [session]
+    [session,exitMode]
   );
 
   const scanLoop = useCallback(() => {
@@ -3351,7 +3381,7 @@ function CheckInView({ onBack, session, showToast }) {
     const ctx = canvas.getContext("2d");
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const code = jsQR(imageData.data, imageData.width, imageData.height);
+    const code = qrScanner.current(imageData.data, imageData.width, imageData.height);
 
     if (code && code.data && !busyRef.current && code.data !== lastTokenRef.current) {
       lastTokenRef.current = code.data;
@@ -3368,6 +3398,8 @@ function CheckInView({ onBack, session, showToast }) {
     let cancelled = false;
     (async () => {
       try {
+        qrScanner.current=(await import("jsqr")).default;
+        if(cancelled)return;
         const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
@@ -3388,7 +3420,7 @@ function CheckInView({ onBack, session, showToast }) {
       stopCamera();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cameraEnabled]);
+  }, [cameraEnabled,exitMode]);
 
   const readImage = useCallback(async file => {
     if (!file || busyRef.current) return;
@@ -3404,6 +3436,7 @@ function CheckInView({ onBack, session, showToast }) {
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       img.close();
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const {default:jsQR}=await import("jsqr");
       const qr = jsQR(data.data, data.width, data.height);
       if (!qr?.data) throw new Error("Sin código");
       await verifyToken(qr.data);
@@ -3424,7 +3457,7 @@ function CheckInView({ onBack, session, showToast }) {
     <div style={{ display: "grid", gap: 16 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <button onClick={onBack} style={iconButtonStyle}><ArrowLeft size={18} /></button>
-        <FieldLabel noMargin>Check-in — escanear boletos</FieldLabel>
+        <FieldLabel noMargin>Control de acceso · QR</FieldLabel>
       </div>
 
       <Card>
@@ -3432,7 +3465,8 @@ function CheckInView({ onBack, session, showToast }) {
           Apunta la cámara al código QR del boleto. Funciona con el de cualquier evento — no hace falta elegir uno primero. {scanCount > 0 && `· ${scanCount} escaneado(s) en esta sesión.`}
         </p>
 
-        <label style={{display:"block",padding:16,background:"#fff",borderRadius:12,marginBottom:14}}>
+        <div className="studio"><div className="actions">{["Entrada","Salida"].map((m,i)=><button key={m} className={exitMode===!!i?"":"light"} disabled={checking||!!result} onClick={()=>{lastTokenRef.current=null;exit(!!i)}}>{m}</button>)}</div></div>
+                <label style={{display:"block",padding:16,background:"#fff",borderRadius:12,marginBottom:14}}>
           <b>Validar desde una imagen</b>
           <p style={{fontSize:13}}>Sube una captura del QR o pégala aquí. La validación registra la entrada al evento.</p>
           <input type="file" accept="image/png,image/jpeg,image/webp" disabled={checking || !!result}
@@ -3462,7 +3496,7 @@ function CheckInView({ onBack, session, showToast }) {
               <div style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 18, color: COLORS.alert }}>Boleto inválido</div>
               <p style={{ fontSize: 13.5, color: COLORS.inkSoft, marginTop: 6 }}>{result.reason}</p>
             </div>
-          ) : result.alreadyCheckedIn ? (
+          ) : result.exit ? <div style={{textAlign:"center"}}><strong>{result.repeated?"Salida ya registrada":"Salida confirmada"}</strong><p>{reg?.name} · {eventInfo?.title}</p></div> : result.alreadyCheckedIn ? (
             <div style={{ textAlign: "center" }}>
               <AlertCircle size={32} color={COLORS.ochre} style={{ margin: "0 auto 8px" }} />
               <div style={{ fontFamily: "Fraunces, serif", fontWeight: 700, fontSize: 18, color: COLORS.ochre }}>Ya había ingresado</div>
@@ -3489,7 +3523,7 @@ function CheckInView({ onBack, session, showToast }) {
 function EventsAdminPanel({ panel, isViewer, session, showToast }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showFormFor, setShowFormFor] = useState(null); // null=cerrado, "new", o el evento a editar
+  const [showFormFor, setShowFormFor] = useState(!isViewer&&panel==="manage-events"&&new URLSearchParams(window.location.search).has("new")?"new":null); // null=cerrado, "new", o el evento a editar
   const [selectedEventId, setSelectedEventId] = useState("");
   const [registrations, setRegistrations] = useState([]);
   const [loadingRegs, setLoadingRegs] = useState(false);
@@ -3582,7 +3616,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
   }, [selectedEventId, loadRegistrations, loadInvitees]);
 
   const handleSaveEvent = async (payload) => {
-    if (showFormFor && showFormFor !== "new") {
+    if (showFormFor?.id) {
       const { error } = await supabase.from("events").update(payload).eq("id", showFormFor.id);
       if (error) {
         showToast("No se pudo guardar el evento.", "error");
@@ -3692,6 +3726,8 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
         Documento: r.document_id || "",
         Código: r.code || "",
         Observación: r.notes || "",
+        "Entrada QR":r.checked_in_at?new Date(r.checked_in_at).toLocaleString("es-CO"):"",
+        "Salida QR":r.checked_out_at?new Date(r.checked_out_at).toLocaleString("es-CO"):"",
         "Fecha de inscripción": new Date(r.created_at).toLocaleString("es-CO"),
       }))
     );
@@ -3726,7 +3762,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
   };
 
   const copyEventLink = async (eventId) => {
-    const url = `${window.location.origin}${window.location.pathname}?view=events&event=${eventId}`;
+    const url = `${window.location.origin}${window.location.pathname}?view=events&event=${events.find(x=>x.id===eventId)?.fields_config?.slug||eventId}`;
     try {
       await navigator.clipboard.writeText(url);
       showToast("Enlace del evento copiado (ya con el evento seleccionado).");
@@ -3956,6 +3992,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
                 <button onClick={(e) => { e.stopPropagation(); copyEventLink(event.id); }} style={iconButtonStyle} title="Copiar enlace directo a este evento"><Copy size={15} /></button>
                 {!isViewer && (
                   <>
+                    <button type="button" style={iconButtonStyle} title="Duplicar como borrador" onClick={e=>{e.stopPropagation();setShowFormFor({...event,id:null,title:event.title+" · Copia",status:"draft",event_date:"",fields_config:{...event.fields_config,slug:""}})}}><Copy size={15}/></button>
                     <button onClick={(e) => { e.stopPropagation(); setShowFormFor(event); }} style={iconButtonStyle} title="Editar"><PenLine size={15} /></button>
                     <button onClick={(e) => { e.stopPropagation(); deleteEvent(event); }} style={{ ...iconButtonStyle, color: COLORS.alert }} title="Eliminar"><Trash2 size={15} /></button>
                   </>
@@ -4050,7 +4087,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
               {registrations.map((r) => (
                 <div key={r.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 12px", borderRadius: 10, background: "rgba(255,255,255,0.35)" }}>
                   <div style={{ fontSize: 13 }}>
-                    <strong>{r.name}</strong> — {r.email}{r.phone ? ` · ${r.phone}` : ""}{r.code ? ` · código: ${r.code}` : ""}
+                    <strong>{r.name}</strong> — {r.email}{r.phone ? ` · ${r.phone}` : ""}{r.code ? ` · código: ${r.code}` : ""}<br/>{r.checked_in_at?"Entrada "+new Date(r.checked_in_at).toLocaleString("es-CO"):"Sin ingreso"}{r.checked_out_at&&" · Salida "+new Date(r.checked_out_at).toLocaleString("es-CO")}{r.notes&&<p>{selectedEvent.fields_config?.question||"Observación"} · {r.notes}</p>}
                   </div>
                   {!isViewer && (
                     <button onClick={() => deleteRegistration(r)} style={{ ...iconButtonStyle, color: COLORS.alert }}><Trash2 size={14} /></button>
@@ -4078,7 +4115,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
   const [search, setSearch] = useState("");
-  const [showNewTopicModal, setShowNewTopicModal] = useState(false);
+  const [showNewTopicModal, setShowNewTopicModal] = useState(!isViewer&&new URLSearchParams(window.location.search).has("new"));
   const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [notifyEmail, setNotifyEmail] = useState("");
   const [savingEmail, setSavingEmail] = useState(false);
@@ -5174,7 +5211,7 @@ function AvailabilityGrid({ days, mode, selected, onToggleCell, onToggleColumn, 
 
 function Card({ children }) {
   return (
-    <div style={{ background: COLORS.glassBg, backdropFilter: "blur(22px)", WebkitBackdropFilter: "blur(22px)", borderRadius: 20, border: `1px solid ${COLORS.glassBorder}`, padding: "22px 24px", boxShadow: "0 8px 32px rgba(30,42,68,0.10)" }}>
+    <div style={{ background: COLORS.glassBg, backdropFilter: "blur(22px)", WebkitBackdropFilter: "blur(22px)", borderRadius: 20, border: `1px solid ${COLORS.glassBorder}`, padding: "clamp(14px,2.4vw,26px)", boxShadow: "0 4px 18px #18181706" }}>
       {children}
     </div>
   );
@@ -5204,9 +5241,9 @@ const inputStyle = {
 
 const primaryButtonStyle = {
   display: "flex", alignItems: "center", gap: 6,
-  background: "linear-gradient(135deg, #2F7D64, #1E2A44)", color: "#fff", border: "none", borderRadius: 12,
+  background: "#21211f", color: "#fff", border: "none", borderRadius: 12,
   padding: "9px 16px", fontSize: 13.5, fontFamily: "Inter, sans-serif", fontWeight: 600, cursor: "pointer",
-  boxShadow: "0 6px 18px rgba(47,125,100,0.3)",
+  boxShadow: "0 3px 7px #18181712",
 };
 
 const ghostButtonStyle = {

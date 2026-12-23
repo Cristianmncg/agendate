@@ -1,0 +1,27 @@
+import {build} from "esbuild";
+import assert from "node:assert/strict";
+import React from "react";
+import {renderToStaticMarkup} from "react-dom/server";
+globalThis.location=new URL("https://example.org/");
+globalThis.localStorage=globalThis.sessionStorage={getItem:()=>null};
+globalThis.window={location};
+const result=await build({stdin:{contents:'export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
+const {createRequire}=await import("node:module");
+const mod={exports:{}};
+new Function("module","require",result.outputFiles[0].text)(mod,createRequire(import.meta.url));
+const api=mod.exports;
+const render=(Component,props)=>renderToStaticMarkup(React.createElement(Component,props));
+for(const r of ["owner","agenda","events","viewer","blog","agenda_viewer","events_viewer","blog_viewer","none"]){
+ for(const panel of [...api.platformAdmin,...api.studioPages,"agenda","manage-events","analytics","admins"]){
+ const allowed=api.resolvePanel(panel,r);
+ if(["contacts","admins","health","campaigns","settings","activity","course"].includes(panel))assert.equal(!!allowed,r==="owner");
+ if(r==="none")assert.ok(!allowed);
+ if(!allowed)continue;
+ const props={session:{user:{id:"test",email:"test@example.org"}},panel,adminRole:r,isViewer:r.endsWith("viewer"),brand:{},view:panel};
+ assert.ok(render(api.Navigation,props).includes("Gestión"));
+ if(api.platformAdmin.includes(panel))render(api.Platform,props);
+ if(api.studioPages.includes(panel))render(api.Studio,props);
+ if(panel==="analytics")render(api.Metrics,props);
+ }
+}
+console.log("Rutas y render inicial de Gestión verificados para 9 perfiles");

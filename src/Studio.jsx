@@ -1,8 +1,10 @@
+import {CourseTools,Assessment,Versions,ContentStats} from "./Learning";
 import Cover from "./Cover";
 import {Favorite,Impact} from "./Platform";
 import {useState,useEffect,useRef} from "react";
-import Markdown from "react-markdown";
-import gfm from "remark-gfm";
+import {lazy,Suspense} from "react";
+const Body=lazy(()=>import("./ArticleBody"));
+function Markdown({children}){return <Suspense fallback={<p>Cargando lectura…</p>}><Body>{children}</Body></Suspense>}
 import {ArrowUpRight,Download,MessageCircle,BookOpen,Instagram,FolderOpen,Layers,ChevronRight} from "lucide-react";
 import {supabase as db} from "./lib/supabaseClient";
 import "./studio.css";
@@ -38,20 +40,34 @@ function Picture({item}){
  return url(item.cover)?<img loading="lazy" className="cover" src={item.cover} alt="" />:null;
 }
 function DownloadFile({item}){
+ const [user,identify]=useState(null),[share,toggle]=useState(false);
+ useEffect(()=>{db.auth.getSession().then(({data})=>identify(data.session?.user.id))},[]);
  const [error,set]=useState("");
  async function download(){
   const {data,error}=await storage.createSignedUrl(item.file_path,90,{download:item.file_name});
   if(error)return set("No se pudo descargar el archivo.");
-  location.assign(data.signedUrl);
+  if(share&&user){const {error}=await db.from("shared_downloads").insert({member:user,item:item.id});if(error&&error.code!=="23505")return set("No se pudo compartir el registro. Desmarca la opción para descargar de forma privada.")}
+  await db.rpc("record_content",{target:item.id,download:true});location.assign(data.signedUrl);
  }
- return <><button onClick={download}><Download size={16}/>Descargar {item.file_name}</button>{error}</>;
+ return <>{user&&<label><input type="checkbox" checked={share} onChange={e=>toggle(e.target.checked)}/> Compartir esta descarga con Cristian para seguimiento. Puedes retirarla en Mi espacio → Guardados.</label>}<button onClick={download}><Download size={16}/>Descargar {item.file_name}</button>{error}</>;
+}
+function Lessons({item,preview}){
+ const lessons=(item.body||"").split(/\r?\n---\r?\n/);
+ const [done,set]=useState([]),[active,open]=useState(-1);
+ useEffect(()=>{if(!preview)db.auth.getSession().then(({data})=>{if(data.session)db.from("saved_content").select("lesson").eq("item",item.id).gte("lesson",0).then(({data})=>set((data||[]).map(r=>r.lesson)))})},[item.id,preview]);
+ const next=lessons.findIndex((_,i)=>!done.includes(i));
+ return <><p>{done.length} de {lessons.length} lecciones · {Math.round(100*done.length/lessons.length)} %</p>
+ <progress max={lessons.length} value={done.length}/> {next>=0&&<button onClick={()=>open(next)}>{done.length?"Continuar":"Empezar"}</button>}
+ {lessons.map((body,i)=><div className="paper" key={i}><button className="light" aria-expanded={i===active} onClick={()=>open(active===i?-1:i)}>{done.includes(i)?"✓ ":""}Lección {i+1}</button>
+ {active===i&&<><Markdown>{body}</Markdown>{!preview&&<Favorite item={item.id} lesson={i} changed={checked=>set(x=>checked?[...new Set([...x,i])]:x.filter(v=>v!==i))}/>}</>}</div>)}{!preview&&next<0&&<Assessment item={item}/>}</>
 }
 function Reading({item,preview=false}){
+ const counted=useRef("");useEffect(()=>{if(!preview&&counted.current!==item.id){counted.current=item.id;db.rpc("record_content",{target:item.id,download:false}).then(()=>{})}},[item.id,preview]);
  return <article className="paper reading">
   <small>{item.category || singular[item.kind]} {item.published_at && " · "+date(item.published_at)}</small>
-  <h1>{item.title}</h1><p className="lead">{item.summary}</p><Picture item={item}/>
+  <h1>{item.title}</h1>{item.kind==="post"&&<small>{Math.max(1,Math.ceil((item.body||"").split(/\s+/).length/210))} min de lectura</small>}<p className="lead">{item.summary}</p><Picture item={item}/>
   {!preview&&<Favorite item={item.id}/>}
-  {item.kind==="course"?(item.body||"").split(/\r?\n---\r?\n/).map((body,i)=><details className="paper" key={i}><summary>Lección {i+1}</summary><Markdown remarkPlugins={[gfm]}>{body}</Markdown>{!preview&&<Favorite item={item.id} lesson={i}/>}</details>):<Markdown remarkPlugins={[gfm]}>{item.body}</Markdown>}
+  {item.kind==="course"?<Lessons item={item} preview={preview}/>:<Markdown>{item.body}</Markdown>}
   {item.tags && <small>{item.tags}</small>}
   <div className="actions">{url(item.link)&&<a className="pill" href={item.link} target="_blank" rel="noopener noreferrer">Visitar enlace ↗</a>}
   {item.file_path && !preview && <DownloadFile item={item}/>}
@@ -92,16 +108,17 @@ export function Library({view,session,showToast}){
  const kind=Object.keys(routes).find(k=>routes[k]===view);
  const id=new URLSearchParams(location.search).get("item");
  const [items,,error]=useItems(kind);
- const [term,search]=useState(""),[category,choose]=useState("");
+ const [term,search]=useState(""),[category,choose]=useState(""),[order,sort]=useState("featured");
  if(view==="community")return <div className="studio"><h1>Comunidad</h1><Conversation session={session} showToast={showToast}/></div>;
  if(!items||error)return <p>{error||"Cargando…"}</p>;
  const item=items.find(i=>i.id===id);
- if(id)return <div className="studio"><a href={"?view="+view}>← {kinds[kind]}</a>{item?<><Reading item={item}/>{kind==="post"&&<Conversation session={session} post={id} showToast={showToast}/>}</>:<p>Esta publicación no está disponible.</p>}</div>;
+ if(id)return <div className="studio"><a href={"?view="+view}>← {kinds[kind]}</a>{item?<><Reading key={item.id} item={item}/>{kind==="post"&&items.some(x=>x.id!==id&&x.category===item.category)&&<><h3>Más sobre este tema</h3><Tiles items={items.filter(x=>x.id!==id&&x.category===item.category).slice(0,3)}/></>}{kind==="post"&&<Conversation session={session} post={id} showToast={showToast}/>}</>:<p>Esta publicación no está disponible.</p>}</div>;
  const filtered=items.filter(i=>(!category||category===i.category)&&[i.title,i.summary,i.tags,i.body].join(" ").toLowerCase().includes(term.toLowerCase()));
  return <div className="studio"><h1>{kinds[kind]}</h1>
  <div className="actions"><input aria-label="Buscar" value={term} onChange={e=>search(e.target.value)} placeholder="Buscar por título, tema o etiqueta…"/>
+ <select aria-label="Ordenar" value={order} onChange={e=>sort(e.target.value)}><option value="featured">Destacados</option><option value="date">Más recientes</option><option value="title">Título A–Z</option></select>
  <select aria-label="Categoría" value={category} onChange={e=>choose(e.target.value)}><option value="">Todas las categorías</option>{[...new Set(items.map(i=>i.category).filter(Boolean))].map(c=><option key={c}>{c}</option>)}</select></div>
- {filtered.length?<Tiles items={filtered}/>:<p className="paper">{items.length?"No hay coincidencias.":"Aún no hay publicaciones en esta sección."}</p>}</div>
+ {filtered.length?<Tiles items={order==="featured"?filtered:filtered.slice().sort((a,b)=>order==="date"?Date.parse(b.published_at)-Date.parse(a.published_at):a.title.localeCompare(b.title,"es"))}/>:<p className="paper">{items.length?"No hay coincidencias.":"Aún no hay publicaciones en esta sección."}</p>}</div>
 }
 
 export function Account(){
@@ -135,9 +152,15 @@ function Conversation({session,post=null,showToast}){
  return <section><h2>{post?"Comentarios":"Conversemos"}</h2>
  <p>Tu nombre y mensaje serán públicos después de la aprobación. Evita publicar datos privados.</p>
  {session?<form className="paper" onSubmit={submit}><label>Nombre público<input name="display_name" maxLength={70} required/></label><label>Mensaje<textarea rows={4} name="content" minLength={2} maxLength={1500} required/></label><button disabled={busy}>Enviar a revisión</button><p role="status">{info}</p></form>:<Account/>}
- {rows.map(r=><Message row={r} key={r.id}/>)}</section>
+ <Thread rows={rows}/></section>
 }
 
+function Thread({rows}){
+ const [q,search]=useState(""),[answered,toggle]=useState(false);
+ const visible=rows.filter(r=>(!answered||r.reply)&&[r.message,r.author,r.reply].join(" ").toLowerCase().includes(q.toLowerCase()));
+ return <><div className="actions"><input type="search" aria-label="Buscar en la conversación" placeholder="Buscar preguntas y respuestas" value={q} onChange={e=>search(e.target.value)}/><button className={answered?"":"light"} aria-pressed={answered} onClick={()=>toggle(!answered)}>Con respuesta</button></div>
+ {visible.map(r=><Message row={r} key={r.id}/>)}{!visible.length&&<p>Sin mensajes para mostrar.</p>}</>
+}
 function Moderation({comments,showToast}){
  const [rows,set]=useState(null),[filter,choose]=useState("pending");
  async function load(){
@@ -164,8 +187,14 @@ function Moderation({comments,showToast}){
  <button type="button" className="danger" onClick={()=>change(r,null)}>Eliminar</button></div></form></Message>)}</div>
 }
 
-function Editor({initial,close,showToast}){
+function Editor({uid,initial,close,showToast}){
  const [x,set]=useState(initial),[preview,see]=useState(false),[busy,wait]=useState(false),[file,pick]=useState(null);
+ const key="gc-editor-"+uid+"-"+(initial.id||initial.kind);
+ const [restore,offer]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key))}catch{return null}});
+ useEffect(()=>{
+ if(x===initial||restore||initial.kind!=="post")return;
+ try{sessionStorage.setItem(key,JSON.stringify({title:x.title,body:x.body,summary:x.summary,tags:x.tags,category:x.category}))}catch{}
+ },[x,restore]);
  const text=useRef();
  const update=(key,v)=>set(prev=>({...prev,[key]:v}));
  const field=(key,label,type="text",extra={})=><label>{label}<input type={type} value={x[key]||""} onChange={e=>update(key,e.target.value)} {...extra}/></label>;
@@ -192,43 +221,47 @@ function Editor({initial,close,showToast}){
   const {error}=await (x.id?table.update(data).eq("id",x.id):table.insert(data)).select("id").single();
   if(error){if(file)await storage.remove([data.file_path]);wait(false);return showToast(error.message,"error")}
   if(file&&x.file_path)await storage.remove([x.file_path]);
-  showToast("Cambios guardados.");close()
+  sessionStorage.removeItem(key);showToast("Cambios guardados.");close()
  }
  const profile=x.kind==="profile",quote=x.kind==="quote";
  return <section className="studio">
  <div className="between"><h2>{singular[x.kind]}</h2><div className="actions"><button className="light" onClick={()=>see(!preview)}>{preview?"Editar":"Vista previa"}</button><button className="light" disabled={busy} onClick={()=>{if(!confirm("¿Salir sin guardar los cambios?"))return;close()}}>Salir</button></div></div>
+ {x.kind==="post"&&<p>{restore?<><button onClick={()=>{set({...x,...restore});offer(null)}}>Recuperar texto de esta pestaña</button> <button className="light" onClick={()=>{sessionStorage.removeItem(key);offer(null)}}>Descartar copia local</button></>:"Respaldo temporal del texto en esta pestaña. Guarda el borrador antes de cerrarla."}</p>}
+ {x.id&&x.kind==="post"&&<Versions item={x} restore={fields=>set({...x,...fields})}/>}
+ {x.id&&x.kind==="course"&&<CourseTools item={x} toast={showToast}/>}
  {preview?<Reading item={x} preview/>:<div className="paper">
  {field("title",profile?"Nombre de marca":quote?"Nombre del cliente":"Título","text",{maxLength:180})}
  <label>{quote?"Testimonio autorizado":profile?"Presentación":"Resumen"}<textarea rows={3} value={x.summary||""} onChange={e=>update("summary",e.target.value)}/></label>
  {!profile&&<div className="tiles">{field("category",quote?"Cargo o empresa":x.kind==="project"?"Estado del proyecto":"Categoría")}{field("tags","Etiquetas separadas por comas")}</div>}
  <div className="tiles">{field("cover","Imagen de portada · URL https","url")}{field("link","Enlace externo · URL https","url")}</div>
+ {x.kind==="post"&&<details><summary>Vista previa para redes</summary><article className="paper"><Picture item={x}/><small>GESTIONA CON CRISTIAN</small><h3>{x.title}</h3><p>{x.summary}</p></article></details>}
  {x.kind==="resource"&&<label>Archivo · PDF, Office, imagen o texto · máx. 20 MB {file?.name||x.file_name}<input type="file" accept=".pdf,.docx,.pptx,.xlsx,.jpg,.jpeg,.webp,.png,.txt" onChange={e=>pick(e.target.files[0])}/></label>}
  <div className="actions">{[["Título","\n## ",""],["Negrita","**"],["Cursiva","*"],["Lista","\n- ",""],["Cita","\n> ",""],["Enlace","[","](https://)"],["Imagen","![","](https://)"]].map(([label,a,b])=><button className="light" key={label} onClick={()=>format(a,b)}>{label}</button>)}</div>
- <label>Contenido · Markdown {x.kind==="course"&&" · Separa lecciones con --- en una línea propia"}<textarea rows={x.kind==="post"?16:5} ref={text} value={x.body||""} onChange={e=>update("body",e.target.value)}/></label>
+ <label>Contenido · Markdown {x.kind==="course"&&" · Separa lecciones con --- en una línea propia. Usa ## para módulos y enlaces HTTPS para videos o archivos."}<textarea rows={x.kind==="post"?16:5} ref={text} value={x.body||""} onChange={e=>update("body",e.target.value)}/></label>
  {!profile&&<label><input type="checkbox" checked={!!x.featured} onChange={e=>update("featured",e.target.checked)}/> Destacar en portada</label>}
  <label>Fecha de publicación · hora local<input type="datetime-local" value={x.published_at?local(x.published_at):""} onChange={e=>update("published_at",e.target.value?new Date(e.target.value).toISOString():null)}/></label>
  </div>}
  <div className="actions"><button disabled={busy} onClick={()=>save(live(x)?"keep":"now")}>{live(x)?"Guardar publicación":"Publicar ahora"}</button><button disabled={busy} className="light" onClick={()=>save("schedule")}>Programar</button><button disabled={busy} className="light" onClick={()=>save("draft")}>{live(initial)?"Retirar a borrador":"Guardar borrador"}</button></div>
  </section>
 }
-export function Studio({panel,showToast,isViewer}){
+export function Studio({session,panel,showToast,isViewer}){
  if(["comments","moderation"].includes(panel))return <Moderation key={panel} comments={panel==="comments"} showToast={showToast}/>;
- return <Desk key={panel} kind={panel==="articles"?"post":panel} showToast={showToast} isViewer={isViewer}/>
+ return <Desk uid={session.user.id} key={panel} kind={panel==="articles"?"post":panel} showToast={showToast} isViewer={isViewer}/>
 }
-function Desk({kind,showToast,isViewer}){
+function Desk({uid,kind,showToast,isViewer}){
  const [items,reload,error]=useItems(kind,true);
- const [editing,edit]=useState(null),[term,search]=useState("");
+ const [editing,edit]=useState(()=>!isViewer&&kind!=="profile"&&new URLSearchParams(location.search).has("new")?{kind,title:""}:null),[term,search]=useState("");
  async function remove(x){
   if(!confirm("¿Eliminar definitivamente «"+x.title+"» con sus comentarios y archivos asociados?"))return;
   const {error}=await db.from("portfolio").delete().eq("id",x.id).select("id").single();
   if(error)return showToast(error.message,"error");
   if(x.file_path)await storage.remove([x.file_path]);reload()
  }
- if(editing)return <Editor initial={editing} showToast={showToast} close={()=>{edit(null);reload()}}/>;
+ if(editing)return <Editor uid={uid} initial={editing} showToast={showToast} close={()=>{edit(null);reload()}}/>;
  return <div className="studio"><div className="between"><h2>{kinds[kind]}</h2>
  {!isViewer && items && !(kind==="profile"&&items.length>0)&&<button onClick={()=>edit({kind,title:kind==="profile"?"Gestiona con Cristian":""})}>+ Crear {singular[kind].toLowerCase()}</button>}</div>
  {error||(!items?"Cargando…":!items.length?<p className="paper">Aún no hay contenido. Crea tu primera publicación aquí.</p>:<>
  <input type="search" value={term} onChange={e=>search(e.target.value)} placeholder="Buscar por título"/>
- {items.filter(x=>x.title.toLowerCase().includes(term.toLowerCase())).map(x=><div className="paper between" key={x.id}><div><small>{live(x)?"Publicado":x.published_at?"Programado":"Borrador"} {x.published_at&&new Date(x.published_at).toLocaleString("es-CO")}</small><h3>{x.title}</h3></div>
+ {items.filter(x=>x.title.toLowerCase().includes(term.toLowerCase())).map(x=><div className="paper between" key={x.id}><div><small>{live(x)?"Publicado":x.published_at?"Programado":"Borrador"} {x.published_at&&new Date(x.published_at).toLocaleString("es-CO")}</small><h3>{x.title}</h3><ContentStats item={x}/></div>
  <div className="actions">{live(x)&&<a href={kind==="profile"?"./":href(x)}>Ver ↗</a>}{!isViewer&&<><button onClick={()=>edit(x)}>Editar</button><button className="danger" onClick={()=>remove(x)}>Eliminar</button></>}</div></div>)}</>)}</div>
 }

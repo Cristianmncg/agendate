@@ -89,7 +89,7 @@ function slotKeyFor(slots: string[]) {
 async function notifyWebhook(topicName: string, personName: string, slotsCount: number) {
   const webhookUrl = Deno.env.get("NOTIFY_WEBHOOK_URL");
   if (!webhookUrl) return;
-  const message = `📅 Nueva respuesta en Agéndate: *${personName}* respondió a "${topicName}" (${slotsCount} bloque(s) marcados).`;
+  const message = `📅 Nueva respuesta en Gestiona con Cristian: *${personName}* respondió a "${topicName}" (${slotsCount} bloque(s) marcados).`;
   try {
     // Se mandan ambos campos ("text" para Slack, "content" para Discord);
     // cada servicio simplemente ignora el campo que no reconoce.
@@ -235,7 +235,7 @@ Deno.serve(async (req) => {
                 <p>Registramos tu disponibilidad para <strong>${topic.name}</strong> (${(slots || []).length} bloques marcados).</p>
                 <p>Si vuelves a enviar el formulario con el mismo correo, tu respuesta se actualiza — no queda duplicada.</p>
                 <p>Te avisaremos por este medio si el horario cambia. No necesitas hacer nada más por ahora.</p>
-                <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate.</p>
+                <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
               </div>
             `,
           }),

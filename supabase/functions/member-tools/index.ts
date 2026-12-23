@@ -31,12 +31,19 @@ Deno.serve(async req=>{
  if(!d)return response({error:"Campaña no disponible"},400);
  const key=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("NOTIFY_FROM");
  if(!key||!from)throw new Error();
- const {data:people,error,count}=await db.from("newsletter_subscribers").select("email,optout",{count:"exact"}).order("id").limit(100);
- if(error||!people?.length||Number(count)>100)return response({error:"Se requieren entre 1 y 100 suscripciones."},400);
+ const started=d.started_at||new Date().toISOString();
+ let audience=db.from("newsletter_subscribers").select("id,email,optout").lte("created_at",started).order("id").limit(101);
+ if(d.last_recipient)audience=audience.gt("id",d.last_recipient);
+ const {data:page,error}=await audience;
+ if(error||!page||(!page.length&&!d.started_at))return response({error:"Sin suscripciones disponibles."},400);
+ const people=page.slice(0,100);
+ if(people.length){
  const batch=people.map(p=>({from,to:[p.email],subject:d.subject.replace(/[\r\n]/g," "),html:'<h2>Gestiona con Cristian</h2><p>'+esc(d.body).replaceAll("\n","<br>")+'</p><p><a href="'+origin+'/?view=unsubscribe#'+p.optout+'">Cancelar suscripción</a></p>'}));
- const result=await fetch("https://api.resend.com/emails/batch",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key,"Idempotency-Key":"campaign-"+id},body:JSON.stringify(batch)});
+ const result=await fetch("https://api.resend.com/emails/batch",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key,"Idempotency-Key":"campaign-"+id+"-"+(d.last_recipient||"first")},body:JSON.stringify(batch)});
  if(!result.ok)return response({error:"El proveedor no aceptó el envío."},502);
- await db.from("mail_drafts").update({sent_at:new Date().toISOString()}).eq("id",id);
+ }
+ const {error:saveError}=await db.from("mail_drafts").update({last_recipient:people.at(-1)?.id||d.last_recipient,accepted:(d.accepted||0)+people.length,started_at:started,sent_at:page.length<=100?new Date().toISOString():null}).eq("id",id).eq("accepted",d.accepted).select("id").single();
+ if(saveError)return response({error:"Revisar el estado antes de continuar"},409);
  await db.from("staff_log").insert({actor:user.id,action:"SEND",entity:"mail_drafts"});
  return response({accepted:people.length});
  }catch{return response({error:"Error de servicio."},500)}

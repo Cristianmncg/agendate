@@ -129,6 +129,7 @@ Deno.serve(async (req) => {
     if (rpcErr) {
       console.error("register_event RPC error:", rpcErr);
       const msg = rpcErr.message || "";
+      if(msg.includes("PRIORITY_WAIT"))return Response.json({error:"Cupos reservados temporalmente para la lista de espera. Intenta más tarde."},{status:409,headers:corsHeaders()});
       if (msg.includes("EVENT_FULL")) {
         return new Response(JSON.stringify({ error: "Este evento ya no tiene cupo disponible." }), { status: 409, headers: corsHeaders() });
       }
@@ -207,7 +208,7 @@ Deno.serve(async (req) => {
           html: `
               <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:420px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #E4E8E6;">
                 ${imageHtml}
-                <div style="background:linear-gradient(135deg,#2F7D64,#1E2A44);padding:16px 20px;">
+                <div style="border-top:6px solid ${/^#[a-f0-9]{6}$/i.test(fc.color)?fc.color:"#ff791b"};background:#181817;padding:16px 20px;">
                   <div style="color:#fff;font-size:11px;letter-spacing:1px;opacity:0.85;">BOLETO DIGITAL</div>
                   <div style="color:#fff;font-size:19px;font-weight:700;margin-top:2px;">${escapeHtml(event.title)}</div>
                 </div>
@@ -227,11 +228,11 @@ Deno.serve(async (req) => {
                     <div style="font-size:11px;color:#6B7690;letter-spacing:1px;margin-top:10px;">CÓDIGO DE INSCRIPCIÓN</div>
                     <div style="font-size:24px;font-weight:700;color:#2F7D64;letter-spacing:3px;">${registration.code}</div>
                     ${qrHtml}
-                    <div style="font-size:11px;color:#6B7690;margin-top:8px;">Presenta este boleto (impreso o en tu celular) en la entrada.</div>
+                    <div style="font-size:11px;color:#6B7690;margin-top:8px;">${escapeHtml(fc.instructions||"Presenta este boleto (impreso o en tu celular) en la entrada.")}</div>
                   </div>
                 </div>
                 <div style="background:#F4F6F5;padding:10px 20px;text-align:center;">
-                  <span style="font-size:11px;color:#8A93A8;">Emitido por Agéndate</span>
+                  <span style="font-size:11px;color:#8A93A8;">Emitido por Gestiona con Cristian</span>
                 </div>
               </div>
             `,
@@ -267,6 +268,7 @@ Deno.serve(async (req) => {
           media_aspect_ratio: event.media_aspect_ratio,
           info_url: event.info_url,
           social_links: event.social_links,
+          fields_config: event.fields_config,
           event_date: event.event_date,
           start_hour: event.start_hour,
           duration_hours: event.duration_hours,

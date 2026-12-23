@@ -136,7 +136,7 @@ function buildGoogleCalendarUrl(title: string, start: Date, end: Date, guests: s
     action: "TEMPLATE",
     text: title,
     dates: `${fmtICSDate(start)}/${fmtICSDate(end)}`,
-    details: "Horario coordinado con Agéndate",
+    details: "Horario coordinado con Gestiona con Cristian",
   });
   if (guests.length > 0) params.set("add", guests.join(","));
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
@@ -153,7 +153,7 @@ function buildICS(title: string, start: Date, end: Date) {
     `DTSTART:${fmtICSDate(start)}`,
     `DTEND:${fmtICSDate(end)}`,
     `SUMMARY:${title}`,
-    "DESCRIPTION:Horario coordinado con Agéndate",
+    "DESCRIPTION:Horario coordinado con Gestiona con Cristian",
     "END:VEVENT",
     "END:VCALENDAR",
   ].join("\r\n");
@@ -428,7 +428,7 @@ Deno.serve(async (req) => {
         ${outOfRangeNote}
         <h3>Participantes (${total})</h3>
         <ul>${respondentsHtml || "<li>Sin respuestas</li>"}</ul>
-        <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate al ${isReschedule ? "reprogramar" : "cerrar"} el asunto.</p>
+        <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian al ${isReschedule ? "reprogramar" : "cerrar"} el asunto.</p>
       </div>
     `;
 
@@ -437,7 +437,7 @@ Deno.serve(async (req) => {
       const emailPayload: any = {
         from: fromAddress,
         to: [notifyEmail],
-        subject: `Agéndate — ${isReschedule ? "Asunto reprogramado" : "Reporte de cierre"}: ${topic.name}`,
+        subject: `Gestiona con Cristian — ${isReschedule ? "Asunto reprogramado" : "Reporte de cierre"}: ${topic.name}`,
         html,
       };
       if (icsAttachment) emailPayload.attachments = [icsAttachment];
@@ -466,7 +466,7 @@ Deno.serve(async (req) => {
           }
           <p style="font-size:16px;"><strong>${dayLabel} · ${HOURS[winner.hourIdx]}${durationHours > 1 ? ` (${durationHours} horas)` : ""}</strong></p>
           <p><a href="${buildGoogleCalendarUrl(winnerTitle, winnerStart, winnerEnd)}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Agregar a mi Google Calendar</a></p>
-          <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Agéndate.</p>
+          <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
         </div>
       `;
       const icsContentParticipant = buildICS(winnerTitle, winnerStart, winnerEnd);

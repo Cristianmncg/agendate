@@ -18,7 +18,7 @@ export function RSVP(){
  <h3 role="status">{info.answer===null?"¿Podrás asistir?":info.answer?"Confirmaste que asistirás":"Indicaste que no asistirás"}</h3>
  <p>{saved?"Respuesta guardada. Puedes cambiarla antes del inicio.":"Selecciona una opción para guardar tu respuesta."}</p>
  <div className="actions">{[true,false].map(yes=><button key={String(yes)} disabled={busy} className={(info.answer??(suggestion!=="no"))===yes?"":"light"} onClick={()=>answer(yes)}>{yes?"Asistiré":"No asistiré"}</button>)}</div>
- <p>Tu respuesta no cancela tu reserva ni sustituye el ingreso por QR.</p></>:busy&&<p>Consultando invitación…</p>}
+ <a href="?view=member&tab=reservas">Gestionar o reprogramar mis reservas →</a><p>Tu respuesta no cancela tu reserva ni sustituye el ingreso por QR.</p></>:busy&&<p>Consultando invitación…</p>}
  {error&&<p role="alert">{error}</p>}<a href="/">Volver a Gestiona con Cristian</a></section></main>
 }
 
