@@ -1,3 +1,4 @@
+import {Daily,Media} from "./Office";
 import {Planner} from "./Planner";
 import {BookingMeeting} from "./Meeting";
 import {Share} from "./Sharing";
@@ -65,7 +66,7 @@ export function Waiting({event,showToast}){
  action(db.rpc("join_event_queue",{target:event.id}),showToast,()=>set(true),"Te avisaremos en Mi espacio si se libera un cupo.")
  }}>{sent?"En lista de espera":"Unirme a la lista de espera"}</button></div>
 }
-function Overview({adminRole:role}){
+function Overview({adminRole:role,session}){
  const [summary,,err,loading]=useRows(async()=>{
  const queries=[];
  const count=(table,label,to,field,val)=>{let q=db.from(table).select("*",{head:true,count:"exact"});if(field)q=q.eq(field,val);queries.push(q.then(r=>({label,to,n:r.count,error:r.error})))};
@@ -77,7 +78,7 @@ function Overview({adminRole:role}){
  },[role],15000);
  const [events]=useRows(()=>team(role,"events")?db.from("live_event_metrics").select("*").order("event_date",{ascending:false}).limit(6):Promise.resolve({data:[]}),[role],15000);
  return <><div className="between"><div><small>GESTIÓN · VISTA GENERAL</small><h1>Panel general</h1></div><small>Actualización cada 15 s</small></div>
- {err&&<p>{err}</p>}{loading?"Consultando…":<div className="tiles">{summary.map(r=><a key={r.label} className="tile paper" href={link(r.to)}><small>{r.label} ↗</small><strong className="metric">{r.n??"—"}</strong></a>)}</div>}
+ <Daily session={session} role={role}/>{err&&<p>{err}</p>}{loading?"Consultando…":<div className="tiles">{summary.map(r=><a key={r.label} className="tile paper" href={link(r.to)}><small>{r.label} ↗</small><strong className="metric">{r.n??"—"}</strong></a>)}</div>}
  <div className="actions">{(team(role,"agenda")||team(role,"events"))&&<a className="pill" href="/?view=planner">Calendario</a>}{team(role,"agenda")&&<a className="pill" href="?view=agenda">Reuniones</a>}{team(role,"events")&&<a className="pill" href="?view=manage-events">Programación</a>}{team(role,"blog")&&<a className="pill" href="?view=articles">Blog</a>}</div>
  {role==="owner"&&<Trends/>}
  {events.length>0&&<div className="paper"><h3>Ocupación por evento</h3>{events.map(e=><div key={e.id} className="between">{e.title}<span>{e.registered} / {e.capacity||"sin límite"}{e.capacity&&<progress value={e.registered} max={e.capacity}/>}</span></div>)}</div>}</>
@@ -289,9 +290,9 @@ function Privacy({brand}){
  <p>Usamos Supabase para cuentas y datos, Vercel para alojamiento, Cloudflare para protección de formularios y Resend para los envíos de la aplicación. Evita publicar información sensible.</p>
  <p style={{whiteSpace:"pre-wrap"}}>{brand.privacy}</p><p>Para solicitar correcciones o eliminación de datos, usa los canales de contacto al pie de esta página.</p></article>
 }
-const pages={planner:Planner,contacts:Contacts,health:Health,dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
+const pages={media:Media,planner:Planner,contacts:Contacts,health:Health,dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
 export function Platform(props){
  const Page=pages[props.panel];return <div className="studio platform"><Page {...props} team={props.panel==="awards"}/></div>
 }
-export const platformAdmin=["planner","contacts","health","dashboard","slots","settings","activity","awards","campaigns"];
+export const platformAdmin=["media","planner","contacts","health","dashboard","slots","settings","activity","awards","campaigns"];
 export const platformPublic=["member","book","certificate","unsubscribe","privacy"];

@@ -1,3 +1,4 @@
+import {Receipt} from "./Office";
 import {Missing} from "./Explore";
 import {Countdown,MeetingFields,Room,useRoom,wall,instant,pretty} from "./Meeting";
 import {Share,TopicList,DayPicker,Summary} from "./Sharing";
@@ -906,7 +907,7 @@ function PublicResultView({ topicId }) {
 
   return (
     <Card>
-      <FieldLabel>{topic.name}</FieldLabel>
+      <FieldLabel>{topic.name}</FieldLabel>{start&&start>new Date()&&<Receipt target={topic.id} kind="topic" change/>}
       {topic.description && (
         <p style={{ margin: "10px 0 0", fontSize: 13.5, color: COLORS.inkSoft, background: "rgba(255,255,255,0.4)", padding: "10px 12px", borderRadius: 10, whiteSpace: "pre-wrap" }}>{topic.description}</p>
       )}
@@ -1272,7 +1273,7 @@ async function downloadTicketPDF(ticketData) {
   const pageWidth = 380;
   const {default:jsPDF}=await import("jspdf");
     const doc = new jsPDF({ unit: "pt", format: [pageWidth, 640] });
-  const mossRGB = [47, 125, 100];
+  const mossRGB = /^#[0-9a-f]{6}$/i.test(event.fields_config?.color||"")?event.fields_config.color.slice(1).match(/../g).map(x=>Math.min(165,parseInt(x,16))):[47,125,100];
   const inkRGB = [30, 42, 68];
   const inkSoftRGB = [74, 84, 112];
   const slateRGB = [107, 118, 144];
@@ -1575,7 +1576,7 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
           <div>
             <FieldLabel noMargin>{event.title}</FieldLabel>{event.location&&!/^https?:/i.test(event.location)&&!/(virtual|online|zoom|meet)/i.test(event.location)&&<a target="_blank" rel="noreferrer" href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(event.location)}>Cómo llegar ↗</a>}
             <RolesDisplay event={event} />
-            {!finished&&<Share title={event.title} view="events" id={event.id}/>}
+            {isFocused&&!finished&&<Receipt target={event.id} kind="event"/>}{!finished&&<Share title={event.title} view="events" id={event.id}/>}
           </div>
           <span
             style={{
@@ -2365,7 +2366,7 @@ function FormView({ topics, loadingTopics, showToast }) {
   return (
     <div className="invitation">
       {termsOpen && <TermsModal onClose={() => setTermsOpen(false)} />}
-      <aside><a href="?view=form">← Agenda</a><h1>{selectedTopic.name}</h1>
+      <aside><a href="?view=form">← Agenda</a><h1>{selectedTopic.name}</h1><Receipt target={selectedTopic.id} kind="topic"/>
       <ol>{["Tus datos","Horarios","Confirmación"].map((label,i)=><li aria-current={i===step?"step":undefined} key={label}>{label}</li>)}</ol>
       <p>{durationHours} h · {selectedTopic.specific_date||"Semana habitual"}</p>
       {step===0&&<>
@@ -3700,7 +3701,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
   };
 
   const copyEventLink = async (eventId) => {
-    const url = `${window.location.origin}${window.location.pathname}?view=events&event=${events.find(x=>x.id===eventId)?.fields_config?.slug||eventId}`;
+    const url = `${window.location.origin}/eventos?event=${events.find(x=>x.id===eventId)?.fields_config?.slug||eventId}`;
     try {
       await navigator.clipboard.writeText(url);
       showToast("Enlace del evento copiado (ya con el evento seleccionado).");
@@ -3800,7 +3801,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
     setSendingInvites(true);
     try {
       const { data: { session: currentSession } } = await supabase.auth.getSession();
-      const eventUrl = `${window.location.origin}${window.location.pathname}?view=events&event=${selectedEventId}`;
+      const eventUrl = `${window.location.origin}/eventos?event=${selectedEventId}`;
       const res = await fetch(`${FUNCTIONS_URL}/send-event-invites`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${currentSession?.access_token}` },
@@ -3988,7 +3989,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
                   return (
                     <div key={inv.id} style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 20, fontSize: 12.5, background: responded ? "rgba(220,240,230,0.6)" : "rgba(240,220,220,0.5)", color: responded ? COLORS.moss : COLORS.alert, border: `1px solid ${responded ? "rgba(47,125,100,0.25)" : "rgba(176,82,79,0.25)"}` }}>
                       {responded ? <Check size={12} /> : <AlertCircle size={12} />}
-                      {inv.name || inv.email}
+                      {inv.name || inv.email}{inv.received_at?" · Recibida":""}{inv.proposed_time?" · Propone "+new Date(inv.proposed_time).toLocaleString("es-CO"):""}
                       <button onClick={() => deleteInvitee(inv)} style={{ ...iconButtonStyle, padding: 0, color: "inherit", opacity: 0.6 }}><X size={12} /></button>
                     </div>
                   );
@@ -4829,7 +4830,7 @@ function DashboardView({ topics, loadingTopics, createTopic, deleteTopic, closeT
                   <div key={inv.id} style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 20, fontSize: 12.5, background: responded ? "rgba(220,240,230,0.6)" : "rgba(240,220,220,0.5)", color: responded ? COLORS.moss : COLORS.alert, border: `1px solid ${responded ? "rgba(47,125,100,0.25)" : "rgba(176,82,79,0.25)"}` }}>
                     <input type="checkbox" checked={selectedInviteeIds.has(inv.id)} onChange={() => toggleInviteeSelected(inv.id)} style={{ margin: 0 }} />
                     {responded ? <Check size={12} /> : <AlertCircle size={12} />}
-                    {inv.name || inv.email}
+                    {inv.name || inv.email}{inv.received_at?" · Recibida":""}{inv.proposed_time?" · Propone "+new Date(inv.proposed_time).toLocaleString("es-CO"):""}
                     <button title={inv.is_required ? "Quitar obligatorio" : "Marcar como obligatorio"} onClick={() => toggleInviteeRequired(inv)} style={{ ...iconButtonStyle, padding: 0, color: inv.is_required ? COLORS.ochre : "inherit", opacity: inv.is_required ? 1 : 0.5 }}>
                       <Star size={12} fill={inv.is_required ? COLORS.ochre : "none"} />
                     </button>

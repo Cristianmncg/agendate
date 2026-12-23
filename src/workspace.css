@@ -12,7 +12,7 @@ body :is(button,a,input,textarea,select,summary):focus-visible{outline:3px solid
 .loadingLines i{display:block;border-radius:6px;height:20px;background:#89898629}
 .loadingLines i:first-child{height:44px;width:62%}.loadingLines i:last-child{width:77%}
 .planner .dateGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin:20px auto}
-.studio .dateGrid button{font:600 15px inherit;color:inherit;min-width:0;background:#81848913;display:grid;padding:9px 0;gap:3px;border:1px solid #8883;border-radius:10px;justify-items:center}
+.studio .dateGrid button{font-weight:600;font-size:15px;color:inherit;min-width:0;background:#81848913;display:grid;padding:9px 0;gap:3px;border:1px solid #8883;border-radius:10px;justify-items:center}
 .studio .dateGrid button[aria-pressed=true]{background:#ff953f;color:#1b1814}
 .dateGrid span{min-height:16px;font-size:11px;font-weight:750}
 .planner .paper summary{cursor:pointer;margin-top:12px}
@@ -20,3 +20,11 @@ body :is(button,a,input,textarea,select,summary):focus-visible{outline:3px solid
 @media(max-width:600px){.workspace .account{gap:3px}.workspace .account button{min-height:40px}.workspace .account a{padding-inline:6px}.workspace .account dialog.finder{margin-inline:auto}.planner .dateGrid{gap:2px}}
 @media(prefers-reduced-motion:no-preference){.loadingLines i{animation:breathe 1.2s infinite alternate}.finder[open]{animation:slideSheet .18s ease-out}.studio .tile,.workspace button{transition:transform .18s,background .18s}.studio .tile:hover{transform:translateY(-3px)}@keyframes breathe{to{opacity:.4}}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*:before,*:after{animation:none!important;transition:none!important}}
+
+.studio .daily{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:24px;background:#222321;color:#fffaf1;padding:clamp(20px,4vw,38px);border-radius:20px;margin:16px 0}
+.studio .daily h2,.studio .daily p{color:#fffaf1;margin:6px 0}
+.studio .daily small{color:#ffad64;text-transform:uppercase;letter-spacing:.15em}
+.studio .daily a{display:block;padding:12px 0;border-bottom:1px solid #ffffff42;color:white;text-decoration:none}
+@media(max-width:660px){.studio .daily{grid-template-columns:1fr}}
+
+.splitEdit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:24px}.splitEdit .reading{overflow:auto;max-height:65vh}.studio .splitEdit textarea{min-height:56vh}

@@ -118,7 +118,8 @@ export function Library({view,session,showToast,adminRole}){
  if(!items)return <Skeleton/>;if(error)return <p role="alert">{error} <button onClick={()=>location.reload()}>Reintentar</button></p>;
  if(view==="career")return <div className="studio"><h1>Mi trayectoria</h1>{items.filter(x=>x.kind==="profile").map(x=><Reading key={x.id} item={x}/>)}<h2>Proyectos y experiencias</h2><Tiles items={items.filter(x=>x.kind==="project")}/><a href="/opiniones">Lo que dicen mis clientes →</a></div>;
  const item=items.find(i=>i.id===id);
- if(id)return <div className="studio"><a href={"?view="+view}>← {kinds[kind]}</a>{item?<><Reading key={item.id} item={item}/>{kind==="post"&&items.some(x=>x.id!==id&&x.category===item.category)&&<><h3>Más sobre este tema</h3><Tiles items={items.filter(x=>x.id!==id&&x.category===item.category).slice(0,3)}/></>}{kind==="post"&&<Conversation session={session} post={id} showToast={showToast}/>}</>:<p>Esta publicación no está disponible.</p>}</div>;
+ const track=kind==="course"&&item?.category?items.filter(x=>x.category===item.category).sort((a,b)=>a.published_at.localeCompare(b.published_at)):[];
+ if(id)return <div className="studio"><a href={"?view="+view}>← {kinds[kind]}</a>{item?<>{track.length>1&&<details className="paper"><summary>Ruta de aprendizaje · {item.category} · Curso {track.findIndex(x=>x.id===id)+1} de {track.length}</summary><ol>{track.map(x=><li key={x.id}><a href={href(x)} aria-current={x.id===id?"page":undefined}>{x.title}</a></li>)}</ol></details>}<Reading key={item.id} item={item}/>{kind==="post"&&items.some(x=>x.id!==id&&x.category===item.category)&&<><h3>Más sobre este tema</h3><Tiles items={items.filter(x=>x.id!==id&&x.category===item.category).slice(0,3)}/></>}{kind==="post"&&<Conversation session={session} post={id} showToast={showToast}/>}</>:<p>Esta publicación no está disponible.</p>}</div>;
  if(!items.length)return <div className="studio"><EmptyLibrary kind={kind} role={adminRole}/></div>;
  const filtered=items.filter(i=>(!category||category===i.category)&&[i.title,i.summary,i.tags,i.body].join(" ").toLowerCase().includes(term.toLowerCase()));
  const current=kind==="course"&&items.find(x=>{const n=progress.filter(p=>p.item===x.id).length;return n&&n<(x.body||"").split(/\r?\n---\r?\n/).length});
@@ -216,10 +217,11 @@ function Editor({uid,initial,close,showToast}){
  const key="gc-editor-"+uid+"-"+(initial.id||initial.kind);
  const [restore,offer]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key))}catch{return null}});
  useEffect(()=>{
- if(x===initial||restore||initial.kind!=="post")return;
+ if(x===initial||restore)return;
  try{sessionStorage.setItem(key,JSON.stringify({title:x.title,body:x.body,summary:x.summary,tags:x.tags,category:x.category}))}catch{}
  },[x,restore]);
  const text=useRef();
+ const [split,splitView]=useState(false);
  const update=(key,v)=>set(prev=>({...prev,[key]:v}));
  const field=(key,label,type="text",extra={})=><label>{label}<input type={type} value={x[key]||""} onChange={e=>update(key,e.target.value)} {...extra}/></label>;
  function format(mark,end=mark){
@@ -250,7 +252,7 @@ function Editor({uid,initial,close,showToast}){
  const profile=x.kind==="profile",quote=x.kind==="quote";
  return <section className="studio">
  <div className="between"><h2>{singular[x.kind]}</h2><div className="actions"><button className="light" onClick={()=>see(!preview)}>{preview?"Editar":"Vista previa"}</button><button className="light" disabled={busy} onClick={()=>{if(!confirm("¿Salir sin guardar los cambios?"))return;close()}}>Salir</button></div></div>
- {x.kind==="post"&&<p>{restore?<><button onClick={()=>{set({...x,...restore});offer(null)}}>Recuperar texto de esta pestaña</button> <button className="light" onClick={()=>{sessionStorage.removeItem(key);offer(null)}}>Descartar copia local</button></>:"Respaldo temporal del texto en esta pestaña. Guarda el borrador antes de cerrarla."}</p>}
+ <p>{restore?<><button onClick={()=>{set({...x,...restore});offer(null)}}>Recuperar texto de esta pestaña</button> <button className="light" onClick={()=>{sessionStorage.removeItem(key);offer(null)}}>Descartar copia local</button></>:"Respaldo temporal del texto en esta pestaña. Guarda el borrador antes de cerrarla."}</p>
  {x.id&&x.kind==="post"&&<Versions item={x} restore={fields=>set({...x,...fields})}/>}
  {x.id&&x.kind==="course"&&<CourseTools item={x} toast={showToast}/>}
  {preview?<Reading item={x} preview/>:<div className="paper">
@@ -261,7 +263,8 @@ function Editor({uid,initial,close,showToast}){
  {x.kind==="post"&&<details><summary>Vista previa para redes</summary><article className="paper"><Picture item={x}/><small>GESTIONA CON CRISTIAN</small><h3>{x.title}</h3><p>{x.summary}</p></article></details>}
  {x.kind==="resource"&&<label>Archivo · PDF, Office, imagen o texto · máx. 20 MB {file?.name||x.file_name}<input type="file" accept=".pdf,.docx,.pptx,.xlsx,.jpg,.jpeg,.webp,.png,.txt" onChange={e=>pick(e.target.files[0])}/></label>}
  <div className="actions">{[["Título","\n## ",""],["Negrita","**"],["Cursiva","*"],["Lista","\n- ",""],["Cita","\n> ",""],["Enlace","[","](https://)"],["Imagen","![","](https://)"]].map(([label,a,b])=><button className="light" key={label} onClick={()=>format(a,b)}>{label}</button>)}</div>
- <label>Contenido · Markdown {x.kind==="course"&&" · Separa lecciones con --- en una línea propia. Usa ## para módulos y enlaces HTTPS para videos o archivos."}<textarea rows={x.kind==="post"?16:5} ref={text} value={x.body||""} onChange={e=>update("body",e.target.value)}/></label>
+ {x.kind==="post"&&<button className="light" onClick={()=>splitView(!split)} aria-pressed={split}>{split?"Ocultar lectura en vivo":"Mostrar lectura en vivo"}</button>}
+ <div className={split?"splitEdit":""}><label>Contenido · Markdown {x.kind==="course"&&" · Separa lecciones con --- en una línea propia. Usa ## para módulos y enlaces HTTPS para videos o archivos."}<textarea rows={x.kind==="post"?16:5} ref={text} value={x.body||""} onChange={e=>update("body",e.target.value)}/></label>{split&&<div className="reading"><Markdown>{x.body||""}</Markdown></div>}</div>
  {!profile&&<label><input type="checkbox" checked={!!x.featured} onChange={e=>update("featured",e.target.checked)}/> Destacar en portada</label>}
  <label>Fecha de publicación · hora local<input type="datetime-local" value={x.published_at?local(x.published_at):""} onChange={e=>update("published_at",e.target.value?new Date(e.target.value).toISOString():null)}/></label>
  </div>}

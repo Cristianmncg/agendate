@@ -4,7 +4,7 @@ import {supabase} from "./lib/supabaseClient";
 const stamp=x=>new Date(x).toLocaleString("es-CO",{dateStyle:"medium",timeStyle:"short"});
 const day=86400000;
 const mailInfo={verified:"Dominio verificado",restricted:"Sin permiso de consulta",missing:"Falta configuración",unknown:"Dominio sin confirmar",error:"Consulta no disponible"};
-function issues(r){
+export function issues(r){
  return [!r.site&&"Web",!r.tls&&"HTTPS",r.mail!=="verified"&&"Correo sin verificar",
  (!r.backup||Date.parse(r.checked_at)-Date.parse(r.backup)>2*day)&&"Copia pendiente",
  (!r.registry_at||Date.parse(r.checked_at)-Date.parse(r.registry_at)>2*day)&&"Registro sin actualizar",
