@@ -1,3 +1,4 @@
+import { mailFrame, primary, highlight, mailText } from "../_shared/mail.mjs";
 // =========================================================
 // Edge Function: send-event-reminder
 // NUEVA (Fase 2) — recordatorio automático 24h antes de la reunión.
@@ -155,7 +156,7 @@ Deno.serve(async (req) => {
       const title = `${topic.name}${dayLabel ? ` (${dayLabel})` : ""}`;
 
       const descriptionHtml = topic.description
-        ? `<p style="background:#F4F6F5;border-radius:8px;padding:10px 14px;color:#4A5470;font-size:13.5px;white-space:pre-wrap;">${escapeHtml(topic.description)}</p>`
+        ? `<p style="background:#f8f5ee;border-radius:8px;padding:10px 14px;color:#504940;font-size:13.5px;white-space:pre-wrap;">${escapeHtml(topic.description)}</p>`
         : "";
 
       const icsContent = buildICS(title, start, end);
@@ -163,12 +164,12 @@ Deno.serve(async (req) => {
       const gcalUrl = buildGoogleCalendarUrl(title, start, end, emails);
 
       const html = `
-        <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
-          <h2>Recordatorio: "${topic.name}" es en menos de 24 horas</h2>
+        <div style="font-family:Arial,sans-serif;color:#24221f;max-width:520px;margin:0 auto;">
+          <h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">${mailText(topic.name)}</h2><p>Faltan menos de 24 horas.</p>
           ${descriptionHtml}
-          <p style="font-size:16px;"><strong>${dayLabel ? `${dayLabel} · ` : ""}${localTime} (hora de ${topic.base_country})</strong></p>
-          <p><a href="${gcalUrl}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Agregar a Google Calendar</a></p>
-          <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
+          <p style="${highlight}"><strong>${dayLabel ? `${dayLabel} · ` : ""}${localTime} (hora de ${mailText(topic.base_country)})</strong></p>
+          <p><a href="${gcalUrl}" style="${primary}">Agregar a Google Calendar</a></p>
+
         </div>
       `;
 
@@ -182,7 +183,7 @@ Deno.serve(async (req) => {
               from: fromAddress,
               to: [to],
               subject: `Recordatorio: ${topic.name} — mañana`,
-              html,
+              html: mailFrame("Agenda · Recordatorio",html),
               attachments: [icsAttachment],
             }),
           });

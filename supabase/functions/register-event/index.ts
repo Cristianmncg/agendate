@@ -1,3 +1,4 @@
+import { mailFrame } from "../_shared/mail.mjs";
 import {credits} from "../_shared/credit.mjs";
 // =========================================================
 // Edge Function: register-event
@@ -188,7 +189,7 @@ Deno.serve(async (req) => {
         // campo simple "organizer" de antes.
         const roles = Array.isArray(event.roles) && event.roles.length > 0 ? event.roles : event.organizer ? [{ category: "Dictado por", names: [event.organizer] }] : [];
         const rolesHtml = roles
-          .map((r: any) => `<p style="margin:0 0 3px;font-size:12.5px;color:#6B7690;"><strong>${escapeHtml(r.category)}:</strong> ${escapeHtml((r.names || []).join(", "))}</p>`)
+          .map((r: any) => `<p style="margin:0 0 3px;font-size:12.5px;color:#5e574f;"><strong>${escapeHtml(r.category)}:</strong> ${escapeHtml((r.names || []).join(", "))}</p>`)
           .join("");
 
         // Redes sociales + "más información" (Fase B)
@@ -196,21 +197,21 @@ Deno.serve(async (req) => {
         const socialLabels: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", x: "X", website: "Sitio web" };
         const socialLinksHtml = Object.keys(socialLabels)
           .filter((k) => social[k])
-          .map((k) => `<a href="${social[k]}" style="color:#2F7D64;text-decoration:none;font-size:12.5px;margin-right:12px;">${socialLabels[k]}</a>`)
+          .map((k) => `<a href="${social[k]}" style="color:#913800;text-decoration:none;font-size:12.5px;margin-right:12px;">${socialLabels[k]}</a>`)
           .join("");
         const infoUrlHtml = event.info_url
-          ? `<p style="margin:10px 0 0;"><a href="${event.info_url}" style="color:#2F7D64;font-size:13px;">Más información →</a></p>`
+          ? `<p style="margin:10px 0 0;"><a href="${event.info_url}" style="color:#913800;font-size:13px;">Más información →</a></p>`
           : "";
 
         const emailPayload: any = {
           from: fromAddress,
           to: [registration.email],
           subject: `Tu boleto — ${event.title}`,
-          html: `
-              <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:420px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #E4E8E6;">
+          html: mailFrame("Inscripción confirmada",`
+              <div style="font-family:Arial,sans-serif;color:#24221f;max-width:480px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #E4E8E6;">
                 ${imageHtml}
                 <div style="border-top:6px solid ${/^#[a-f0-9]{6}$/i.test(fc.color)?fc.color:"#ff791b"};background:#181817;padding:16px 20px;">
-                  <div style="color:#fff;font-size:11px;letter-spacing:1px;opacity:0.85;">BOLETO DIGITAL</div>
+                  <div style="color:#fff;font-size:13px;letter-spacing:1px;opacity:0.85;">BOLETO DIGITAL</div>
                   <div style="color:#fff;font-size:19px;font-weight:700;margin-top:2px;">${escapeHtml(event.title)}</div>
                   ${credits(fc).map(line=>"<p style='color:white'>"+escapeHtml(line)+"</p>").join("")}
                 </div>
@@ -219,25 +220,25 @@ Deno.serve(async (req) => {
                   <p style="margin:0 0 4px;font-size:14px;">${hh}:00 (hora de ${escapeHtml(event.base_country)})</p>
                   ${event.location ? `<p style="margin:0 0 4px;font-size:14px;">📍 ${escapeHtml(event.location)}</p>` : ""}
                   ${rolesHtml}
-                  ${event.description ? `<p style="margin:12px 0 0;font-size:13px;color:#4A5470;">${escapeHtml(event.description)}</p>` : ""}
+                  ${event.description ? `<p style="margin:12px 0 0;font-size:13px;color:#504940;">${escapeHtml(event.description)}</p>` : ""}
                   ${infoUrlHtml}
                   ${socialLinksHtml ? `<p style="margin:10px 0 0;">${socialLinksHtml}</p>` : ""}
 
-                  <div style="border-top:2px dashed #C7CFCB;margin:18px 0;"></div>
+                  <div style="border-top:2px dashed #e5b98b;margin:18px 0;"></div>
 
                   <div style="text-align:center;">
                     <div style="font-size:15px;font-weight:600;">${escapeHtml(registration.name)}</div>
-                    <div style="font-size:11px;color:#6B7690;letter-spacing:1px;margin-top:10px;">CÓDIGO DE INSCRIPCIÓN</div>
-                    <div style="font-size:24px;font-weight:700;color:#2F7D64;letter-spacing:3px;">${registration.code}</div>
+                    <div style="font-size:13px;color:#5e574f;letter-spacing:1px;margin-top:10px;">CÓDIGO DE INSCRIPCIÓN</div>
+                    <div style="font-size:24px;font-weight:700;color:#913800;letter-spacing:3px;">${registration.code}</div>
                     ${qrHtml}
-                    <div style="font-size:11px;color:#6B7690;margin-top:8px;">${escapeHtml(fc.instructions||"Presenta este boleto (impreso o en tu celular) en la entrada.")}</div>
+                    <div style="font-size:13px;color:#5e574f;margin-top:8px;">${escapeHtml(fc.instructions||"Presenta este boleto (impreso o en tu celular) en la entrada.")}</div>
                   </div>
                 </div>
-                <div style="background:#F4F6F5;padding:10px 20px;text-align:center;">
-                  <span style="font-size:11px;color:#8A93A8;">Emitido por Gestiona con Cristian</span>
+                <div style="background:#f8f5ee;padding:10px 20px;text-align:center;">
+                  <span style="font-size:13px;color:#62574e;">Emitido por Gestiona con Cristian</span>
                 </div>
               </div>
-            `,
+            `),
         };
         if (qrBase64) {
           emailPayload.attachments = [{ content: qrBase64, filename: "qr-boleto.png", content_id: "qr-code" }];

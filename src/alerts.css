@@ -1,0 +1,19 @@
+.gcToast{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 28px));box-sizing:border-box;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;padding:16px 10px 16px 18px;background:#1d1c1a;color:#fffaf1;box-shadow:0 14px 45px #0004;border:1px solid #ffffff38;border-radius:20px;font:500 15px/1.45 Inter,Arial,sans-serif;z-index:4100;overflow-wrap:anywhere;max-height:55vh;overflow:auto}
+.gcToast strong{display:block;color:#ffac61;font-size:13px;margin-bottom:3px}
+.gcToast>svg{color:#80dfb8}.gcToast[data-error=true]>svg,.gcToast[data-error=true] strong{color:#ffac9a}
+.gcToast button{display:grid;place-items:center;background:transparent;color:white;border:0;width:42px;height:42px;padding:0;border-radius:50%;cursor:pointer}
+.gcToast button:hover{background:#ffffff19}
+.gcNotices{margin:26px 0}
+.gcNotices h2{display:inline-block;margin:0 12px 10px 0}
+.gcNotices article{display:flex;gap:16px;align-items:flex-start;padding:20px;margin:10px 0;background:var(--panel);border-radius:18px;border:1px solid var(--edge);overflow-wrap:anywhere}
+.gcNotices article>svg{flex:none;margin-top:3px}
+.gcNotices article[data-new=true]{background:#ff882013;border-left:4px solid #ff8424}
+.gcNotices article[data-new=true]>svg{color:#db6400}
+.gcNotices article p{margin:6px 0 10px;white-space:pre-line}
+.gcInbox summary,.workspace .gcInbox>div a{display:flex;align-items:center;gap:8px}
+.workspace .gcInbox>div{width:min(325px,92vw);padding:12px;border-radius:18px;box-shadow:0 12px 42px #0002;max-height:65vh;overflow:auto}
+.gcInbox strong{display:block;padding:12px}
+.workspace .gcInbox>div a{justify-content:space-between;white-space:normal;line-height:1.4;border-radius:10px}
+.gcInbox b{padding:2px 8px;border-radius:30px;background:#ff952f;color:#201a15;font-size:12px}
+.gcInbox b[data-active=false]{background:transparent;color:inherit;border:1px solid var(--edge)}
+@media(prefers-reduced-motion:no-preference){.gcToast,.gcInbox[open]>div{animation:gcEnter .2s ease-out}@keyframes gcEnter{from{opacity:0;translate:0 7px}}}

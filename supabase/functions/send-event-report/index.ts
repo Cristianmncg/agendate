@@ -1,3 +1,4 @@
+import { mailFrame, mailText } from "../_shared/mail.mjs";
 // =========================================================
 // Edge Function: send-event-report
 // NUEVA — te envía por correo (al notify_email configurado) un resumen
@@ -63,32 +64,17 @@ Deno.serve(async (req) => {
 
     const rowsHtml = (registrations || [])
       .map(
-        (r: any) => `<tr>
-          <td style="padding:6px 10px;border-bottom:1px solid #eee;">${r.name}</td>
-          <td style="padding:6px 10px;border-bottom:1px solid #eee;">${r.email}</td>
-          <td style="padding:6px 10px;border-bottom:1px solid #eee;">${r.phone || "—"}</td>
-          <td style="padding:6px 10px;border-bottom:1px solid #eee;">${r.document_id || "—"}</td>
-          <td style="padding:6px 10px;border-bottom:1px solid #eee;font-family:monospace;">${r.code || "—"}</td>
-        </tr>`
+        (r: any) => `<p style="padding:14px;background:#f7f5ef;border-radius:12px"><strong>${mailText(r.name)}</strong><br>${mailText(r.email)} · ${mailText(r.phone||"—")}<br>Documento · ${mailText(r.document_id||"—")}<br>Código · <strong>${mailText(r.code||"—")}</strong></p>`
       )
       .join("");
 
     const html = `
-      <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:640px;margin:0 auto;">
-        <h2>Reporte de inscritos: ${event.title}</h2>
-        <p>${dateLabel} · ${hh}:00 (hora de ${event.base_country})${event.location ? ` · ${event.location}` : ""}</p>
+      <div style="font-family:Arial,sans-serif;color:#24221f;max-width:640px;margin:0 auto;">
+        <h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">Reporte de inscritos: ${mailText(event.title)}</h2>
+        <p>${dateLabel} · ${hh}:00 (hora de ${mailText(event.base_country)})${event.location ? ` · ${mailText(event.location)}` : ""}</p>
         <p><strong>${total}</strong> inscrito(s)${event.capacity != null ? ` de ${event.capacity} cupos` : " (cupo ilimitado)"}.</p>
-        <table style="border-collapse:collapse;width:100%;font-size:13px;">
-          <thead><tr>
-            <th style="text-align:left;padding:6px 10px;">Nombre</th>
-            <th style="text-align:left;padding:6px 10px;">Correo</th>
-            <th style="text-align:left;padding:6px 10px;">Teléfono</th>
-            <th style="text-align:left;padding:6px 10px;">Documento</th>
-            <th style="text-align:left;padding:6px 10px;">Código</th>
-          </tr></thead>
-          <tbody>${rowsHtml || `<tr><td colspan="5" style="padding:10px;">Sin inscritos todavía.</td></tr>`}</tbody>
-        </table>
-        <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
+        ${rowsHtml||"<p>Sin inscritos todavía.</p>"}
+
       </div>
     `;
 
@@ -99,7 +85,7 @@ Deno.serve(async (req) => {
         from: fromAddress,
         to: [notifyEmail],
         subject: `Gestiona con Cristian — Reporte de inscritos: ${event.title}`,
-        html,
+        html: mailFrame("Gestión · Inscripciones",html),
       }),
     });
 

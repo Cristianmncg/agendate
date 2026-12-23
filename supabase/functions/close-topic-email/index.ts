@@ -1,3 +1,4 @@
+import { mailFrame, primary, secondary, highlight } from "../_shared/mail.mjs";
 // =========================================================
 // Edge Function: close-topic-email
 // Se llama cuando el admin cierra un asunto. Calcula los
@@ -195,7 +196,7 @@ Deno.serve(async (req) => {
     const fail=(error:string)=>Response.json({error},{status:400,headers: corsHeaders()});
     room=String(room||"").trim()||null;
     if(room && (!/^https:\/\/[^\s<>"]+$/i.test(room)||room.length>2048||!URL.canParse(room)))return fail("Usa un enlace HTTPS válido.");
-    const join=room?'<p><a href="'+escapeHtml(room)+'">Entrar a la reunión</a></p>':"";
+    const join=room?'<p><a style="'+primary+'" href="'+escapeHtml(room)+'">Entrar a la reunión</a></p>':"";
     const stamp=(date:Date,offset:number)=>new Date(date.getTime()+offset*3600000).toLocaleString("es-CO",{timeZone:"UTC",dateStyle:"full",timeStyle:"short"})+" (UTC"+(offset>=0?"+":"")+offset+")";
     const exact=starts?new Date(starts):null;
     if(exact&&!(exact.getTime()>Date.now()))return fail("Elige una fecha y hora futuras.");
@@ -205,7 +206,7 @@ Deno.serve(async (req) => {
       if(error)return fail(error.message);
       const sent=!!resendKey&&await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+resendKey,"Content-Type":"application/json"},body:JSON.stringify({
         from:fromAddress,to:[info.email],subject:"Reserva confirmada · "+info.title,
-        html:'<h2>'+escapeHtml(info.title)+'</h2><p>Tu reunión quedó confirmada para el '+stamp(exact,-5)+' · Colombia · '+info.minutes+' min</p>'+join+'<a href="https://gestiona.cristianmncg.tech/?view=member&tab=reservas">Ver mis reservas</a>'
+        html:mailFrame("Reserva confirmada",'<h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">'+escapeHtml(info.title)+'</h2><p style="'+highlight+'">Tu reunión quedó confirmada para el '+stamp(exact,-5)+' · Colombia · '+info.minutes+' min</p>'+join+'<a href="https://gestiona.cristianmncg.tech/?view=member&tab=reservas">Ver mis reservas</a>')
       })}).then(r=>r.ok).catch(()=>false);
       return Response.json({ok:true,sent:Number(sent)},{headers:corsHeaders()});
     }
@@ -329,7 +330,7 @@ Deno.serve(async (req) => {
       winnerEnd = end;
       const gcalUrl = buildGoogleCalendarUrl(winnerTitle, start, end, allEmails);
       const icsContent = buildICS(winnerTitle, start, end);
-      calendarLinkHtml = `<p><a href="${gcalUrl}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Agregar a Google Calendar</a></p>`;
+      calendarLinkHtml = `<p><a href="${gcalUrl}" style="${secondary}">Agregar a Google Calendar</a></p>`;
       icsAttachment = { filename: "horario.ics", content: btoa(unescape(encodeURIComponent(icsContent))) };
     }
 
@@ -385,23 +386,23 @@ Deno.serve(async (req) => {
         : "";
 
     const selectionNoteHtml = manualSelection
-      ? `<p style="color:#4A5470;font-size:13px;">El horario final fue elegido manualmente por el organizador (no necesariamente coincide con la mejor recomendación automática).</p>`
+      ? `<p style="color:#504940;font-size:13px;">El horario final fue elegido manualmente por el organizador (no necesariamente coincide con la mejor recomendación automática).</p>`
       : "";
 
     const rescheduleNoteHtml =
       isReschedule && previousWinnerLabel
-        ? `<p style="background:#FBF1E4;border-radius:8px;padding:10px 14px;color:#C9862B;font-size:13.5px;">🔁 Este asunto fue <strong>reprogramado</strong>. Horario anterior: ${previousWinnerLabel}. Nuevo horario: ${agreed}.</p>`
+        ? `<p style="background:#FBF1E4;border-radius:8px;padding:10px 14px;color:#863500;font-size:13.5px;">🔁 Este asunto fue <strong>reprogramado</strong>. Horario anterior: ${previousWinnerLabel}. Nuevo horario: ${agreed}.</p>`
         : "";
 
     // Descripción del asunto (opcional): se muestra tanto en el correo del
     // admin como, más abajo, en el correo final de los participantes.
     const descriptionHtml = topic.description
-      ? `<p style="background:#F4F6F5;border-radius:8px;padding:10px 14px;color:#4A5470;font-size:13.5px;white-space:pre-wrap;">${escapeHtml(topic.description)}</p>`
+      ? `<p style="background:#f8f5ee;border-radius:8px;padding:10px 14px;color:#504940;font-size:13.5px;white-space:pre-wrap;">${escapeHtml(topic.description)}</p>`
       : "";
 
     const html = `
-      <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:600px;margin:0 auto;">
-        <h2>${isReschedule ? "Asunto reprogramado" : "Asunto cerrado"}: ${escapeHtml(topic.name)}</h2>
+      <div style="font-family:Arial,sans-serif;color:#24221f;max-width:600px;margin:0 auto;">
+        <h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">${isReschedule ? "Asunto reprogramado" : "Asunto cerrado"}: ${escapeHtml(topic.name)}</h2>
         ${rescheduleNoteHtml}
         ${descriptionHtml}
         <p>Se registraron <strong>${total}</strong> respuestas de disponibilidad. Zona horaria base: ${topic.base_country} (UTC${baseOffset >= 0 ? "+" : ""}${baseOffset}).${durationHours > 1 ? ` Duración por bloque: ${durationHours} horas.` : ""}</p>
@@ -425,7 +426,7 @@ Deno.serve(async (req) => {
         ${outOfRangeNote}
         <h3>Participantes (${total})</h3>
         <ul>${respondentsHtml || "<li>Sin respuestas</li>"}</ul>
-        <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian al ${isReschedule ? "reprogramar" : "cerrar"} el asunto.</p>
+
       </div>
     `;
 
@@ -435,7 +436,7 @@ Deno.serve(async (req) => {
         from: fromAddress,
         to: [notifyEmail],
         subject: `Gestiona con Cristian — ${isReschedule ? "Asunto reprogramado" : "Reporte de cierre"}: ${topic.name}`,
-        html,
+        html: mailFrame(isReschedule?"Cambio de horario":"Horario definitivo",html),
       };
       if (icsAttachment) emailPayload.attachments = [icsAttachment];
 
@@ -454,17 +455,17 @@ Deno.serve(async (req) => {
     if (resendKey && Array.isArray(notify_emails) && notify_emails.length > 0 && winner && winnerStart && winnerEnd) {
       const dayLabel = DAYS.find((d) => d.key === winner!.day)?.label;
       const participantHtml = `
-        <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
-          <h2>${isReschedule ? "Horario reprogramado" : "Horario definitivo"}: ${escapeHtml(topic.name)}</h2>
+        <div style="font-family:Arial,sans-serif;color:#24221f;max-width:520px;margin:0 auto;">
+          <h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">${isReschedule ? "Horario reprogramado" : "Horario definitivo"}: ${escapeHtml(topic.name)}</h2>
           ${descriptionHtml}
           ${
             isReschedule && previousWinnerLabel
-              ? `<p style="background:#FBF1E4;border-radius:8px;padding:10px 14px;color:#C9862B;font-size:13.5px;">🔁 El horario cambió. Antes era <strong>${previousWinnerLabel}</strong>, ahora es:</p>`
+              ? `<p style="background:#FBF1E4;border-radius:8px;padding:10px 14px;color:#863500;font-size:13.5px;">🔁 El horario cambió. Antes era <strong>${previousWinnerLabel}</strong>, ahora es:</p>`
               : `<p>Después de recopilar la disponibilidad de todos, quedamos en:</p>`
           }
-          <p><strong>${agreed}</strong></p>${join}<p><a href="https://gestiona.cristianmncg.tech/?result=${topic_id}">Ver cuenta regresiva</a></p>
-          <p><a href="${buildGoogleCalendarUrl(winnerTitle, winnerStart, winnerEnd)}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Agregar a mi Google Calendar</a></p>
-          <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
+          <p style="${highlight}"><strong>${agreed}</strong></p>${join}<p><a href="https://gestiona.cristianmncg.tech/?result=${topic_id}">Ver cuenta regresiva</a></p>
+          <p><a href="${buildGoogleCalendarUrl(winnerTitle, winnerStart, winnerEnd)}" style="${secondary}">Agregar a mi Google Calendar</a></p>
+
         </div>
       `;
       const icsContentParticipant = buildICS(winnerTitle, winnerStart, winnerEnd);
@@ -480,7 +481,7 @@ Deno.serve(async (req) => {
               from: fromAddress,
               to: [to],
               subject: isReschedule ? `Horario reprogramado — ${topic.name}` : `Horario definitivo — ${topic.name}`,
-              html: participantHtml,
+              html: mailFrame(isReschedule?"Cambio de horario":"Horario definitivo",participantHtml),
               attachments: [participantAttachment],
             }),
           });

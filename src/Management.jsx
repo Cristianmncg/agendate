@@ -1,3 +1,4 @@
+import {Bell} from "lucide-react";
 import {useEffect,useState} from "react";
 import {supabase as db} from "./lib/supabaseClient";
 const fields={audience:"Navegadores estimados",signups:"Cuentas confirmadas",appointments:"Reservas",registrations:"Inscripciones",arrivals:"Entradas QR",departures:"Salidas QR",reads:"Lecturas",downloads:"Descargas",rating:"Valoración"};
@@ -35,5 +36,5 @@ export function Inbox({role}){
  load();const timer=setInterval(load,60000);return()=>{active=false;clearInterval(timer)}
  },[role]);
  const n=entries.reduce((a,b)=>a+(Number(b.n)||0),0);
- return <details className="hkDrop"><summary>Avisos · {n}</summary><div>{entries.map(e=><a key={e.url} href={"?view="+e.url}>{e.title} · {e.n}</a>)}<a href="?view=member">Notificaciones personales →</a></div></details>
+ return <details className="hkDrop gcInbox"><summary><Bell size={16}/> Avisos <b>{n}</b></summary><div><strong>Centro de avisos</strong>{entries.map(e=><a key={e.url} href={"?view="+e.url}><span>{e.title}</span><b data-active={e.n>0}>{e.n}</b></a>)}<a href="?view=member">Notificaciones personales →</a></div></details>
 }

@@ -1,3 +1,4 @@
+import {Notices} from "./Alerts";
 import {Daily,Media} from "./Office";
 import {Planner} from "./Planner";
 import {BookingMeeting} from "./Meeting";
@@ -223,7 +224,7 @@ function MemberArea(props){
  const unread=notices.filter(x=>!x.seen).length;
  return <><small>MI ESPACIO</small><h1>{profile.display_name||"Mi cuenta"}</h1>
  <div className="actions">{["Inicio","Entradas","Reservas","Guardados","Conversaciones","Perfil"].map(k=><button key={k} className={section===k?"":"light"} onClick={()=>set(k)}>{k}{k==="Inicio"&&unread?" ("+unread+")":""}</button>)}</div>
- {section==="Inicio"&&<><h2>Notificaciones</h2>{pending.map((x,i)=><p key={i}><button className="light" onClick={()=>set("Entradas")}>Valorar · {x.title}</button></p>)}{!pending.length&&!notices.length&&<p>No tienes avisos.</p>}{notices.map(n=><div className="paper" key={n.id}><small>{date(n.created_at)}</small><p>{n.body}</p>{!n.seen&&<button className="light" onClick={()=>action(db.from("member_notices").update({seen:true}).eq("id",n.id),showToast,update)}>Marcar como leído</button>}</div>)}
+ {section==="Inicio"&&<><Notices pending={pending} notices={notices} date={date} rate={()=>set("Entradas")} mark={n=>action(db.from("member_notices").update({seen:true}).eq("id",n.id),showToast,update)}/>
  <a href="?view=book">Reservar una reunión →</a><h3>Lista de espera</h3>{!queue.length&&<a href="?view=events">Ver próximos eventos →</a>}{queue.map(q=><p key={q.id}>{q.events?.title} {q.offer_until&&<a href={"?event="+q.event_id}>Inscribirme · prioridad hasta {date(q.offer_until)}</a>} <button className="light" onClick={()=>action(db.from("event_wait").delete().eq("id",q.id),showToast,check)}>Salir de la lista</button></p>)}</>}
  {section==="Entradas"&&<>{diplomas.map(x=><p key={x.id}><a href={verified(x.id)}>Certificado · {x.portfolio?.title||"Curso"}</a></p>)}<Participation {...props}/></>}
  {section==="Reservas"&&<Slots {...props}/>}

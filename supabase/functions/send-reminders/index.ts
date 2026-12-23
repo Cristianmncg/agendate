@@ -1,3 +1,4 @@
+import { mailFrame, primary } from "../_shared/mail.mjs";
 // =========================================================
 // Edge Function: send-reminders
 // Envía un correo recordatorio a los invitados de un asunto
@@ -64,15 +65,15 @@ Deno.serve(async (req) => {
           from: fromAddress,
           to: [person.email],
           subject: `Recordatorio: falta tu disponibilidad — ${topic?.name || ""}`,
-          html: `
-            <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
-              <h2>Todavía nos falta tu disponibilidad</h2>
+          html: mailFrame("Agenda · Disponibilidad",`
+            <div style="font-family:Arial,sans-serif;color:#24221f;max-width:520px;margin:0 auto;">
+              <h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">¿Cuándo puedes reunirte?</h2>
               <p>Hola ${escapeHtml(person.name)}, para el asunto <strong>"${escapeHtml(topic.name)}"</strong> aún no hemos recibido tu respuesta.</p>
-              <p>Al entrar al siguiente enlace, ese asunto ya va a estar seleccionado automáticamente — solo marca tu disponibilidad y envía.</p>
-              ${link ? `<p><a href="${link}" style="background:#2F7D64;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Responder a "${escapeHtml(topic.name)}"</a></p>` : ""}
-              <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
+              <p>Elige los horarios que te sirven y envía tu respuesta.</p>
+              ${link ? `<p><a href="${link}" style="${primary}">Elegir horarios</a></p>` : ""}
+
             </div>
-          `,
+          `),
         }),
       });
       if (res.ok) sent++;

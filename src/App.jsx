@@ -1,3 +1,4 @@
+import {Toast} from "./Alerts";
 import {createPortal} from "react-dom";
 import {Signature,Timing,ParticipationFields} from "./EventIdentity";
 import {credits,phase} from "../supabase/functions/_shared/credit.mjs";
@@ -515,15 +516,6 @@ function drawSimpleTable(doc, { x, y, width, header, colWidths, rows, mossRGB, s
 
 /* ---------------------------------- toast ---------------------------------- */
 
-function Toast({ toast }) {
-  if (!toast) return null;
-  const bg = toast.type === "error" ? "rgba(176,82,79,0.9)" : "rgba(47,125,100,0.9)";
-  return (
-    <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", background: bg, backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)", color: "#fff", padding: "10px 18px", borderRadius: 14, fontFamily: "Inter, sans-serif", fontSize: 14, fontWeight: 500, boxShadow: "0 8px 30px rgba(0,0,0,0.18)", zIndex: 2100, maxWidth: "90%", border: "1px solid rgba(255,255,255,0.3)" }}>
-      {toast.message}
-    </div>
-  );
-}
 
 /* ---------------------------------- modal ---------------------------------- */
 
@@ -560,8 +552,6 @@ export default function App() {
 
   const showToast = useCallback((message, type = "success") => {
     setToast({ message, type });
-    window.clearTimeout(showToast._t);
-    showToast._t = window.setTimeout(() => setToast(null), 3400);
   }, []);
 
   useEffect(() => {
@@ -823,7 +813,7 @@ export default function App() {
         )}</main>{!panel&&<Footer brand={brand}/>}
       </div>
 
-      <Toast toast={toast} />
+      <Toast key={toast?"open":"closed"} toast={toast} close={setToast} />
     </div>
   );
 }

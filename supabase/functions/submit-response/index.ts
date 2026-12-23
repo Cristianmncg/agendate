@@ -1,3 +1,4 @@
+import { mailFrame, mailText } from "../_shared/mail.mjs";
 // =========================================================
 // Edge Function: submit-response
 // Recibe la disponibilidad del formulario público, valida el
@@ -229,15 +230,15 @@ Deno.serve(async (req) => {
             from: fromAddress,
             to: [inserted.email],
             subject: `Recibimos tu disponibilidad — ${topic.name}`,
-            html: `
-              <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
-                <h2>¡Gracias, ${inserted.name}!</h2>
-                <p>Registramos tu disponibilidad para <strong>${topic.name}</strong> (${(slots || []).length} bloques marcados).</p>
+            html: mailFrame("Disponibilidad recibida",`
+              <div style="font-family:Arial,sans-serif;color:#24221f;max-width:520px;margin:0 auto;">
+                <h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">¡Gracias, ${mailText(inserted.name)}!</h2>
+                <p>Registramos tu disponibilidad para <strong>${mailText(topic.name)}</strong> (${(slots || []).length} bloques marcados).</p>
                 <p>Si vuelves a enviar el formulario con el mismo correo, tu respuesta se actualiza — no queda duplicada.</p>
                 <p>Te avisaremos por este medio si el horario cambia. No necesitas hacer nada más por ahora.</p>
-                <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
+
               </div>
-            `,
+            `),
           }),
         });
       } catch (e) {

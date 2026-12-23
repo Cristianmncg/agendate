@@ -1,3 +1,4 @@
+import { mailFrame, primary, highlight } from "../_shared/mail.mjs";
 import {credits} from "../_shared/credit.mjs";
 // =========================================================
 // Edge Function: send-event-invites
@@ -68,16 +69,17 @@ Deno.serve(async (req) => {
           from: fromAddress,
           to: [person.email],
           subject: `Recordatorio: inscríbete a "${event?.title || ""}"`,
-          html: `
-            <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:520px;margin:0 auto;">
-              <h2>Todavía no te has inscrito</h2>
-              <p>Hola ${clean(person.name)}, tienes pendiente inscribirte a <strong>"${clean(event?.title)}"</strong>${dateLabel ? ` (${dateLabel} · ${hh}:00)` : ""}.</p>
+          html: mailFrame("Invitación a un evento",`
+            <div style="font-family:Arial,sans-serif;color:#24221f;max-width:520px;margin:0 auto;">
+              <h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">${clean(event?.title)}</h2>
+              <p>Hola ${clean(person.name)}, ya puedes reservar tu lugar.</p>
+              ${dateLabel ? `<p style="${highlight}">${dateLabel} · ${hh}:00</p>` : ""}
               ${credits(event?.fields_config).map(line=>"<p>"+clean(line)+"</p>").join("")}
               <p>${clean(event?.fields_config?.invitation)}</p>
-              ${event_url ? `<p><a href="${event_url}" style="background:#181817;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Inscribirme ahora</a></p>` : ""}
-              <p style="color:#7C8898;font-size:12px;margin-top:24px;">Enviado automáticamente por Gestiona con Cristian.</p>
+              ${event_url ? `<p><a href="${event_url}" style="${primary}">Inscribirme ahora</a></p>` : ""}
+
             </div>
-          `,
+          `),
         }),
       });
       if (res.ok) sent++;

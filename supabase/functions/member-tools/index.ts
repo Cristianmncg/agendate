@@ -1,3 +1,4 @@
+import { mailFrame } from "../_shared/mail.mjs";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2";
 import QRCode from "https://esm.sh/qrcode@1.5.3";
 const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info"};
@@ -38,7 +39,7 @@ Deno.serve(async req=>{
  if(error||!page||(!page.length&&!d.started_at))return response({error:"Sin suscripciones disponibles."},400);
  const people=page.slice(0,100);
  if(people.length){
- const batch=people.map(p=>({from,to:[p.email],subject:d.subject.replace(/[\r\n]/g," "),html:'<h2>Gestiona con Cristian</h2><p>'+esc(d.body).replaceAll("\n","<br>")+'</p><p><a href="'+origin+'/?view=unsubscribe#'+p.optout+'">Cancelar suscripción</a></p>'}));
+ const batch=people.map(p=>({from,to:[p.email],subject:d.subject.replace(/[\r\n]/g," "),html:mailFrame("Comunidad · Boletín",'<h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">'+esc(d.subject)+'</h2><p>'+esc(d.body).replaceAll("\n","<br>")+'</p><p><a href="'+origin+'/?view=unsubscribe#'+p.optout+'">Cancelar suscripción</a></p>')}));
  const result=await fetch("https://api.resend.com/emails/batch",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key,"Idempotency-Key":"campaign-"+id+"-"+(d.last_recipient||"first")},body:JSON.stringify(batch)});
  if(!result.ok)return response({error:"El proveedor no aceptó el envío."},502);
  }

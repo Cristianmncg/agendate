@@ -1,3 +1,4 @@
+import { mailFrame, highlight } from "../_shared/mail.mjs";
 // =========================================================
 // Edge Function: remind-event-attendees
 // Recordatorio automático 24h antes, para quienes YA se inscribieron a un
@@ -107,27 +108,27 @@ Deno.serve(async (req) => {
           : "";
 
         const html = `
-          <div style="font-family:Arial,sans-serif;color:#1E2A44;max-width:420px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #E4E8E6;">
-            <div style="background:linear-gradient(135deg,#2F7D64,#1E2A44);padding:16px 20px;">
-              <div style="color:#fff;font-size:11px;letter-spacing:1px;opacity:0.85;">RECORDATORIO</div>
+          <div style="font-family:Arial,sans-serif;color:#24221f;max-width:480px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #E4E8E6;">
+            <div style="background:#1c1b19;border-top:5px solid #ff8721;padding:16px 20px;">
+              <div style="color:#fff;font-size:13px;letter-spacing:1px;opacity:0.85;">RECORDATORIO</div>
               <div style="color:#fff;font-size:19px;font-weight:700;margin-top:2px;">${escapeHtml(event.title)}</div>
             </div>
             <div style="padding:18px 20px;">
               <p style="margin:0 0 4px;font-size:14px;">Tu evento es en menos de 24 horas:</p>
-              <p style="margin:6px 0 4px;font-size:15px;"><strong>${dateLabel} · ${hh}:00 (hora de ${escapeHtml(event.base_country)})</strong></p>
+              <p style="${highlight}"><strong>${dateLabel} · ${hh}:00 (hora de ${escapeHtml(event.base_country)})</strong></p>
               ${event.location ? `<p style="margin:0 0 4px;font-size:14px;">📍 ${escapeHtml(event.location)}</p>` : ""}
-              <div style="border-top:2px dashed #C7CFCB;margin:16px 0;"></div>
+              <div style="border-top:2px dashed #e5b98b;margin:16px 0;"></div>
               <div style="text-align:center;">
-                <div style="font-size:11px;color:#6B7690;letter-spacing:1px;">CÓDIGO DE INSCRIPCIÓN</div>
-                <div style="font-size:20px;font-weight:700;color:#2F7D64;letter-spacing:2px;">${reg.code}</div>
+                <div style="font-size:13px;color:#5e574f;letter-spacing:1px;">CÓDIGO DE INSCRIPCIÓN</div>
+                <div style="font-size:20px;font-weight:700;color:#913800;letter-spacing:2px;">${reg.code}</div>
                 ${qrHtml}
               </div>
-              <p style="color:#7C8898;font-size:11px;margin-top:18px;text-align:center;">Presenta este boleto (impreso o en tu celular) en la entrada.</p>
+              <p style="color:#60574c;font-size:13px;margin-top:18px;text-align:center;">Presenta este boleto (impreso o en tu celular) en la entrada.</p>
             </div>
           </div>
         `;
 
-        const emailPayload: any = { from: fromAddress, to: [reg.email], subject: `Mañana: ${event.title}`, html };
+        const emailPayload: any = { from: fromAddress, to: [reg.email], subject: `Mañana: ${event.title}`, html:mailFrame("Tu evento se acerca",html) };
         if (qrBase64) {
           emailPayload.attachments = [{ content: qrBase64, filename: "qr-boleto.png", content_id: "qr-code" }];
         }
