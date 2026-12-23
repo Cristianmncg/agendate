@@ -5,7 +5,7 @@ import {renderToStaticMarkup} from "react-dom/server";
 globalThis.location=new URL("https://example.org/");
 globalThis.localStorage=globalThis.sessionStorage={getItem:()=>null};
 globalThis.window={location};
-const result=await build({stdin:{contents:'export * from "./src/Front";export * from "./src/EventIdentity";export * from "./src/Planner";export * from "./src/Explore";export * from "./src/Meeting";export * from "./src/Sharing";export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
+const result=await build({stdin:{contents:'export * from "./src/Contribution";export * from "./src/Front";export * from "./src/EventIdentity";export * from "./src/Planner";export * from "./src/Explore";export * from "./src/Meeting";export * from "./src/Sharing";export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
 const {createRequire}=await import("node:module");
 const mod={exports:{}};
 new Function("module","require",result.outputFiles[0].text)(mod,createRequire(import.meta.url));
@@ -67,3 +67,8 @@ assert.ok(!render(api.Timing,{...props,time:20}).includes("Ver transmisión"));
 const cover=render(api.Front,{items:["post","project","quote"].map(kind=>({id:kind,kind,title:"Título "+kind,summary:"Texto"}))});
 for(const dest of ["/punto-de-partida","/blog?item=post","/proyectos?item=project","/opiniones?item=quote"])assert.ok(cover.includes(dest));
 console.log("Atribución de eventos, límites horarios, transmisión y portada verificados");
+
+assert.equal(api.calculate([20,40000,24000]).total,320000);
+assert.equal(api.calculate([35,36000,29000]).total,245000);
+assert.equal(api.calculate([1,0,30]).unit,-30);
+assert.ok(render(api.Contribution,{}).includes("46 pedidos"));

@@ -1,3 +1,4 @@
+import {Contribution} from "./Contribution";
 import {Front} from "./Front";
 import {address,Skeleton} from "./Explore";
 import {Share} from "./Sharing";
@@ -81,8 +82,9 @@ function Reading({item,preview=false}){
   {!preview&&(item.kind==="project"||item.kind==="quote"&&item.project_ref)&&<ProjectRelation item={item}/>}
   {!preview&&<div className="actions"><Favorite item={item.id}/><Mark target={item.id} kind="helpful" label="Me resultó útil"/></div>}
   {item.kind==="course"?<Lessons item={item} preview={preview}/>:<Markdown>{item.body}</Markdown>}
+  {item.id==="c9a80402-d024-4828-8569-f08278434206"&&<Contribution/>}
   {item.tags && <small>{item.tags}</small>}
-  <div className="actions">{url(item.link)&&<a className="pill" href={item.link} target="_blank" rel="noopener noreferrer">Visitar enlace ↗</a>}
+  <div className="actions">{url(item.link)&&<a className="pill" href={item.link} target="_blank" rel="noopener noreferrer">{item.link.endsWith("/mapa-del-valor.pdf")?"Descargar ficha PDF ↗":"Visitar enlace ↗"}</a>}
   {item.file_path && !preview && <DownloadFile item={item}/>}
   {!preview&&<Share view={routes[item.kind]} id={item.id} title={item.title}/>}</div>
  </article>

@@ -75,3 +75,12 @@
  .gcCover .ribbon{grid-template-columns:repeat(4,1fr)}
  .edition .gcCover .ribbon a:last-child{grid-column:1/-1;flex-direction:row;min-height:44px;border-top:1px solid #24170838;border-radius:0}
 }
+
+.contribution{margin:24px 0;padding:clamp(12px,3vw,26px);border:1px solid var(--edge);border-radius:18px}
+.scenario{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px}
+.scenario fieldset{border:1px solid var(--edge);border-radius:14px;padding:14px;min-width:0}
+.scenario legend{font-weight:700}
+.scenario dl div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;margin-block:12px;font-size:14px}
+.scenario dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+.contribution [role=status]{padding:18px;background:#ff8a2221;border-left:4px solid #fa8423;margin:20px 0}
+.contribution [role=status] p{margin:4px 0}
