@@ -92,3 +92,5 @@
  .emptyLibrary{padding:12px 0}.library .contentTiles:is([data-kind=post],[data-kind=resource]) .tile{display:block}.library .contentTiles:is([data-kind=post],[data-kind=resource]) .tile>*{margin:7px 0}
 }
 @media(prefers-reduced-motion:no-preference){.chapterArt{animation:slideSheet .4s ease-out}.navList{animation:slideSheet .16s ease-out}@keyframes slideSheet{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}}
+
+@media(max-width:640px){.subPages{flex-wrap:wrap;gap:0 15px;overflow:visible}.subPages a{white-space:normal;padding-block:10px}}

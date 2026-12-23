@@ -28,12 +28,12 @@ export function PageIntro({view,panel,role}){
  if(panel||role==="challenge"||!pages[view])return null;
  const [section,title,italic,description,Icon,accent]=pages[view];
  const group=view==="member"?null:routes.find(items=>items.some(([key])=>key===view));
- const detail=new URLSearchParams(location.search).has("topic")||new URLSearchParams(location.search).has("item")||new URLSearchParams(location.search).has("event");
+ const detail=new URLSearchParams(location.search).has("slot")||new URLSearchParams(location.search).has("topic")||new URLSearchParams(location.search).has("item")||new URLSearchParams(location.search).has("event");
  return <div data-chapter={view} className="pageIntro" style={{"--accentArt":accent}}>
  {!detail&&<div className="introPanel"><div><div className="trail"><a href="/">Inicio</a> / {section}</div>
  <h1>{title} <em>{italic}</em></h1><p>{description}</p></div>
  <Illustration view={view}/></div>}
- {group&&<nav className="subPages" aria-label={"Secciones de "+section}>{group.map(([key,label,tab])=><a key={key} href={"?view="+key+(tab?"&tab="+tab:"")} aria-current={key===view?"page":undefined}>{tab==="guardados"&&<Bookmark size={15}/>}{label}{tab&&<ArrowUpRight size={14}/>}</a>)}</nav>}
+ {group&&!detail&&<nav className="subPages" aria-label={"Secciones de "+section}>{group.map(([key,label,tab])=><a key={key} href={"?view="+key+(tab?"&tab="+tab:"")} aria-current={key===view?"page":undefined}>{tab==="guardados"&&<Bookmark size={15}/>}{label}{tab&&<ArrowUpRight size={14}/>}</a>)}</nav>}
  </div>
 }
 const empty={
