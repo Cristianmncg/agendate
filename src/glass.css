@@ -209,3 +209,19 @@ body:has(.glassOverview){background:#19191c}
 .gcExploreTitle h2{margin:0}
 .gcClose h2{width:100%}
 }
+
+.studio.gcIntake{max-width:780px;margin:clamp(14px,4vw,55px) auto}
+.gcIntake>section.paper{border-radius:28px;padding:clamp(20px,4vw,48px);box-shadow:0 22px 70px #5037190e}
+.gcIntake progress{width:100%;height:8px;accent-color:#ed791e;margin:14px 0}
+.gcIntake h1{font-size:clamp(28px,4vw,46px);margin:10px 0 20px}
+.gcIntake aside,.gcIntake blockquote{background:#ff91221a;border-left:3px solid #ed791e;padding:18px;border-radius:14px;margin:18px 0}
+.gcIntake details{padding:14px 0;cursor:pointer}
+.gcIntake form fieldset{min-width:0}
+.gcIntake .choices label{min-height:52px;cursor:pointer;border-radius:15px;padding:14px}
+.gcIntake .choices label:has(input:checked){background:#ff912226;outline:2px solid #e87920}
+.gcIntake :is(button,select){min-height:46px}
+.gcIntake .actions{margin-top:22px}
+.gcIntake .gcBooking{scroll-margin-top:110px}
+@media(max-width:580px){.gcIntake .choices{grid-template-columns:1fr}.gcIntake .actions button{flex:auto}.gcIntake textarea{font-size:16px}}
+
+.gcIntake :is(input,select,textarea,button){scroll-margin-block:110px}

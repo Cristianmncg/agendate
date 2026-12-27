@@ -166,7 +166,7 @@ function BookingCard({b,s,manager,isViewer,session,refresh,showToast,answers,boo
  </form>:<button className="light" onClick={()=>setCancel(true)}>Cancelar reserva</button>)}
  </div>
 }
-export function Reservations({panel,session,isViewer,showToast,useRows,AgendaTools,calendar,action}){
+export function Reservations({embedded=false,panel,session,isViewer,showToast,useRows,AgendaTools,calendar,action}){
  const manager=panel==="slots",member=panel==="member";
  const qs=new URLSearchParams(location.search),exact=panel==="book"&&qs.get("slot");
  const [selected,select]=useState(manager?qs.get("focus"):exact);
@@ -204,7 +204,7 @@ export function Reservations({panel,session,isViewer,showToast,useRows,AgendaToo
  {manager&&tab==="past"&&<History items={bookings.filter(b=>Date.parse(b.office_hours?.starts)<=Date.now())} {...{isViewer,showToast}}/>}
  {manager&&!isViewer&&tab==="new"&&<OpenSlot {...{slots,refresh,showToast}} done={()=>change("free")}/>}
  {list&&(err||problem?<p role="alert">{err||problem}</p>:loading||waiting?<p>Cargando agenda…</p>:!rows.length?<div className="paper"><h3>{manager?term?"Sin coincidencias":tab==="todo"?"No hay citas pendientes":"No hay horarios en esta vista":exact?"Este horario ya no está disponible":member?"No tienes próximas reservas":"Sin horarios disponibles"}</h3>
- {manager? <p>{tab==="all"?"Abre un horario para empezar a recibir reservas.":"Prueba otra vista de la agenda."}</p>:<a href="/punto-de-partida">Preparar entrevista →</a>}</div>:
+ {manager? <p>{tab==="all"?"Abre un horario para empezar a recibir reservas.":"Prueba otra vista de la agenda."}</p>:embedded?<p>Guarda tu referencia y vuelve a consultar <a href="/agenda">la agenda</a> más adelante.</p>:<a href="/punto-de-partida">Preparar entrevista →</a>}</div>:
  rows.map(s=>{
  const b=map.get(s.id),active=selected===s.id;
  return <article className="rsRow" data-state={state(s)} key={s.id} ref={node=>{if(node&&active&&node.dataset.scrolled!=="yes"){node.dataset.scrolled="yes";node.scrollIntoView({block:"nearest"})}else if(node&&!active)delete node.dataset.scrolled}}>
