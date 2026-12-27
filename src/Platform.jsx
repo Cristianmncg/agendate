@@ -1,3 +1,4 @@
+import Retention from "./Retention";
 import {Desk} from "./Editorial";
 import {Cookies,Privacy,PrivacyAdmin,MemberPrivacy,Unsubscribe} from "./Privacy";
 import {ProfileSheet} from "./Experience";
@@ -167,9 +168,15 @@ export function Security({showToast,challenge=false}){
  wait(true);const {error}=await db.auth.mfa.challengeAndVerify({factorId,code:values(e).code});wait(false);
  if(error)return showToast("Código no válido. Prueba el siguiente.","error");location.reload()
  }
+ async function endOthers(){
+  if(!confirm("¿Cerrar tus otras sesiones? Mantendrás el acceso aquí."))return;
+  wait(true);
+  try{const {error}=await db.auth.signOut({scope:"others"});showToast(error?"No se pudo completar el cierre.":"Otras sesiones revocadas. Los accesos ya emitidos pueden durar hasta su vencimiento.",error?"error":"success")}finally{wait(false)}
+ }
  return <section className="paper"><h3>Verificación en dos pasos</h3>
  {pending&&<><p>Escanea con tu aplicación de autenticación y guarda el acceso antes de activar.</p><img src={pending.totp.qr_code} alt="Configurar autenticador"/></>}
  {pending||challenge?<form onSubmit={verify}><label>Código de seis dígitos<input autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" name="code" required/></label><button disabled={busy}>Verificar</button></form>:factors.length?<p>Autenticador activo.</p>:<button disabled={busy} onClick={enroll}>Configurar autenticador</button>}
+ {!challenge&&!pending&&<><p>No compartas el código QR. Conserva el acceso a tu autenticador en un lugar seguro.</p><button className="light" disabled={busy} onClick={endOthers}>Cerrar sesiones de otros dispositivos</button></>}
  </section>
 }
 function Member(props){
@@ -181,7 +188,7 @@ function Member(props){
 }
 function MemberArea(props){
  const {session,showToast}=props;
- const [section,set]=useState(({privacidad:"Privacidad",reservas:"Reservas",entradas:"Entradas",guardados:"Guardados"})[new URLSearchParams(location.search).get("tab")]||"Inicio");
+ const [section,set]=useState(({perfil:"Perfil",privacidad:"Privacidad",reservas:"Reservas",entradas:"Entradas",guardados:"Guardados"})[new URLSearchParams(location.search).get("tab")]||"Inicio");
  const [pending]=useRows(()=>db.rpc("pending_surveys"));
  const [shared,refreshShared]=useRows(()=>db.from("shared_downloads").select("item,portfolio(title)").eq("member",session.user.id));
  const [diplomas]=useRows(()=>db.from("course_passes").select("id,portfolio(title)").eq("member",session.user.id));
@@ -253,9 +260,9 @@ function Activity({showToast}){
  <div className="actions">{days.map(day=><button key={day} className="light" onClick={async()=>{const {data,error}=await db.rpc("content_backup",{snapshot_date:day});if(error)return showToast(error.message,"error");saveFile(data,"gestiona-"+day+".json")}}><Download size={16}/>{day}</button>)}</div>
  <h2>Actividad administrativa</h2><div className="paper">{!log.length&&"Sin cambios recientes."}{log.map(r=><p key={r.id}><small>{date(r.created_at)} · {r.actor?.slice(0,8)}</small> · {labels[r.entity]||r.entity} · {({INSERT:"Creación",UPDATE:"Modificación",DELETE:"Eliminación",SEND:"Envío"})[r.action]}</p>)}</div></>
 }
-const pages={rights:PrivacyAdmin,media:Media,planner:Planner,contacts:Contacts,health:Health,dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
+const pages={retention:Retention,rights:PrivacyAdmin,media:Media,planner:Planner,contacts:Contacts,health:Health,dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
 export function Platform(props){
  const Page=pages[props.panel];return <div className="studio platform"><Page {...props} team={props.panel==="awards"}/></div>
 }
-export const platformAdmin=["rights","media","planner","contacts","health","dashboard","slots","settings","activity","awards","campaigns"];
+export const platformAdmin=["retention","rights","media","planner","contacts","health","dashboard","slots","settings","activity","awards","campaigns"];
 export const platformPublic=["member","book","certificate","unsubscribe","privacy"];

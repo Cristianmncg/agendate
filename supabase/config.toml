@@ -47,3 +47,6 @@ verify_jwt = false
 
 [functions.starting-point]
 verify_jwt = false
+
+[functions.retention-alert]
+verify_jwt = false

@@ -31,6 +31,10 @@ export function Inbox({role}){
  if(events)checks.push(["En lista de espera","manage-events",db.from("event_wait").select("id",{count:"exact",head:true})]);
  if(agenda)checks.push(["Reservas por confirmar","slots&status=pending",db.from("appointments").select("id,office_hours!inner(starts)",{count:"exact",head:true}).is("confirmed_at",null).gt("office_hours.starts",new Date().toISOString())],["Citas en las próximas 24 h","slots",db.from("appointments").select("id,office_hours!inner(starts)",{count:"exact",head:true}).gte("office_hours.starts",new Date().toISOString()).lt("office_hours.starts",new Date(Date.now()+86400000).toISOString())]);
  const results=await Promise.all(checks.map(async([title,url,q])=>{const r=await q;return {title,url,n:r.error?"—":r.count}}));
+ if(role==="owner"){
+  const {data,error}=await db.rpc("retention_report");
+  results.unshift({title:error?"Revisar conservación":"Datos vencidos o próximos",url:"retention",n:error?"—":data.expired+data.soon});
+ }
  if(active)set(results)
  }
  load();const timer=setInterval(load,60000);return()=>{active=false;clearInterval(timer)}

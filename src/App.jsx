@@ -773,7 +773,7 @@ export default function App() {
 
         <PageIntro view={view} panel={panel} role={adminRole}/>
         <main data-view={view} className={view==="start"||platformPublic.includes(view)||platformAdmin.includes(panel)||studioPages.includes(panel)||publicPages.includes(view)||view==="home"?"":"legacy"}>
-        {view==="missing"?<Missing/>:adminRole==="challenge"? <div className="studio"><Security challenge showToast={showToast}/></div> : view==="start"?<StartingPoint Captcha={TurnstileWidget}/>: platformPublic.includes(view)? <Platform key={view} panel={view} {...adminProps} brand={brand} Account={Account} TicketCard={TicketCard}/> : view === "home" ? (
+        {view==="missing"?<Missing/>:adminRole==="enroll"?<div className="studio"><h2>Protege tu acceso de equipo</h2><p>Configura el segundo factor en tu dispositivo para continuar. No compartas el código QR.</p><Security showToast={showToast}/></div>:adminRole==="challenge"? <div className="studio"><Security challenge showToast={showToast}/></div> : view==="start"?<StartingPoint Captcha={TurnstileWidget}/>: platformPublic.includes(view)? <Platform key={view} panel={view} {...adminProps} brand={brand} Account={Account} TicketCard={TicketCard}/> : view === "home" ? (
           <BrandHome brand={brand}><EventsHomeView
             showToast={showToast}
             onSelectEvent={(id) => navigate("events",id)}

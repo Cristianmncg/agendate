@@ -1,0 +1,25 @@
+import {readFileSync} from "node:fs";
+import {transform} from "esbuild";
+import assert from "node:assert/strict";
+import * as mail from "../supabase/functions/_shared/mail.mjs";
+const src=readFileSync("supabase/functions/retention-alert/index.ts","utf8").replace(/^import .*$/gm,"");
+let serve,data=null,result={},calls=0,payload,ok=true;
+const client={rpc:()=>({data}),from(){return this},update(v){result=v;return this},eq(){return {error:null}}};
+new Function("Deno","createClient","fetch",...Object.keys(mail),(await transform(src,{loader:"ts"})).code)(
+ {serve:handler=>serve=handler,env:{get:()=>"mock"}},()=>client,async(_,opts)=>{calls++;payload=opts;return {ok}},...Object.values(mail));
+const run=token=>serve(new Request("https://example.org",{method:"POST",headers:{authorization:"Bearer "+token}}));
+assert.equal((await run("invalid")).status,403);
+assert.equal((await (await run("mock")).json()).sent,false);
+assert.equal(calls,0);
+data={recipient:"owner@example.org",expired:1,soon:2,day:"2030-02-01",detail:"CONFIDENTIAL"};
+ok=false;
+assert.equal((await run("mock")).status,503);
+assert.ok(result.failed_at);
+ok=true;
+assert.equal((await (await run("mock")).json()).sent,true);
+assert.equal(result.last_sent,data.day);
+assert.equal(payload.headers["Idempotency-Key"],"retention-"+data.day);
+assert.deepEqual(JSON.parse(payload.body).to,[data.recipient]);
+assert.ok(!payload.body.includes("CONFIDENTIAL"));
+assert.match(payload.body,/view=retention/);
+console.log("Resumen de conservación verificado sin enviar correo.");

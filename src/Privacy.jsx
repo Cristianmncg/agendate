@@ -59,7 +59,7 @@ function Requests({admin=false,showToast}){
 }
 export function PrivacyAdmin({showToast}){
  const [target,set]=useState("");
- return <><h1>Privacidad y bajas</h1><form className="paper" onSubmit={e=>{e.preventDefault();set(e.currentTarget.elements.address.value.trim().toLowerCase())}}><label>Correo del titular que solicita la baja<input name="address" type="email" required maxLength={254}/></label><button>Consultar preferencias</button></form>
+ return <><h1>Privacidad y bajas</h1><p><a href="/?view=retention">Plazos de conservación, revisiones y seguridad →</a></p><form className="paper" onSubmit={e=>{e.preventDefault();set(e.currentTarget.elements.address.value.trim().toLowerCase())}}><label>Correo del titular que solicita la baja<input name="address" type="email" required maxLength={254}/></label><button>Consultar preferencias</button></form>
  {target&&<><strong>{target}</strong><Preferences key={target} target={target} showToast={showToast}/></>}
  <Requests admin showToast={showToast}/></>
 }
@@ -81,6 +81,8 @@ export function Unsubscribe({showToast}){
 }
 export function Privacy({brand}){
  const [info,set]=useState(null);
+ const [terms,loadTerms]=useState([]);
+ useEffect(()=>{db.rpc("public_retention_terms").then(({data})=>loadTerms(data||[]))},[]);
  useEffect(()=>{db.from("privacy_contact").select("*").single().then(({data})=>set(data||false))},[]);
  return <article className="paper reading gcLegal"><ShieldCheck/><h1>Privacidad y tratamiento de datos</h1>
  <small>Colombia · Vigente desde el 27 de diciembre de 2026</small>
@@ -101,7 +103,7 @@ export function Privacy({brand}){
  <h2>Proveedores y conservación</h2>
  <p>Supabase aloja cuentas, datos y archivos. Vercel sirve la web, Resend entrega correos y Cloudflare ayuda a controlar el abuso. Pueden procesar información fuera de Colombia. Al abrir WhatsApp, calendarios, videos o enlaces externos se aplican también las políticas de esos proveedores.</p>
  <p>Las bases de datos se mantienen mientras sean necesarias para las finalidades indicadas y las obligaciones legales o contractuales aplicables. Se revisarán los registros para suprimirlos o anonimizarlos al agotarse su finalidad. Se conserva evidencia de autorizaciones y bajas para respetar tus elecciones y atender reclamos. Las copias de seguridad pueden tener ciclos distintos.</p>
- <h2>Derechos y procedimiento</h2>
+ <details><summary>Plazos actuales de revisión</summary><p>Son puntos de revisión en días calendario. Pueden acortarse si la finalidad termina antes o ampliarse por un motivo documentado. No equivalen a un borrado automático.</p>{terms.map(t=><p key={t.label}><strong>{t.label} · {t.days} días</strong><br/>{t.basis}</p>)}{!terms.length&&<p>Consulta los plazos con el responsable.</p>}</details><h2>Derechos y procedimiento</h2>
  <p>Puedes consultar gratis tus datos, conocer su uso, pedir prueba de autorización, actualizar, corregir, revocar o solicitar supresión, salvo deber de conservación. Escribe al correo o dirección indicados, incluso sin cuenta. Incluye nombre, medio de respuesta, registro, hechos, petición y soportes pertinentes. Podremos verificar tu identidad o representación antes de entregar o modificar información.</p>
  <p>Consultas en hasta 10 días hábiles desde su recepción, prorrogables por 5. Reclamos en hasta 15 días hábiles contados desde el día siguiente a su recepción, prorrogables por 8. Se informarán el motivo y la fecha de respuesta antes de vencer el término. Si el reclamo está incompleto se pedirá subsanación en 5 días. Tras dos meses sin subsanar se entenderá desistido. Una vez completo se registrará el reclamo en trámite en un máximo de dos días hábiles.</p>
  <p>Agotado el trámite ante el responsable o encargado puedes acudir a la <a href="https://www.sic.gov.co/">Superintendencia de Industria y Comercio</a>. Aplican la Ley 1581 de 2012 y el Decreto 1074 de 2015. Los cambios sustanciales se comunicarán antes de su aplicación y se pedirá nueva autorización cuando corresponda.</p>

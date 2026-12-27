@@ -1,0 +1,17 @@
+.retention fieldset{border:0;min-width:0;padding:0;margin:24px 0}
+.retention .actions button{display:inline-flex;align-items:center;gap:7px}
+.retTotals{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:14px;margin:24px 0}
+.retTotals>div{padding:22px;border-radius:18px;border:1px solid var(--edge);background:var(--panel);font-size:14px}
+.retTotals>div:first-child{background:#22211e;color:#fff}
+.retTotals>div:first-child strong{color:#ff993d}
+.retTotals strong{display:block;font-size:clamp(24px,3vw,38px);letter-spacing:-.05em;margin-bottom:8px}
+.studio .retention .retRule{display:grid;grid-template-columns:2fr 1fr 1fr auto;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--edge)}
+.retRule p{margin:4px 0;font-size:14px}
+.retRule label{min-width:0}
+.retRule input{min-width:0;width:100%}
+.retCase{overflow-wrap:anywhere}
+.retCase summary{cursor:pointer;font-weight:600}
+.retCase summary span{display:inline-block;padding:6px 10px;border-radius:9px;font-size:13px;background:#89898920;margin-right:10px}
+.retCase summary span[data-level=now]{background:#ffdccf;color:#892611}
+.retCase summary span[data-level=soon]{background:#ffebbe;color:#654610}
+@media(max-width:760px){.retTotals,.studio .retention .retRule{grid-template-columns:1fr 1fr;gap:8px}.retTotals>div:last-child,.retRule>div,.retRule button{grid-column:1/-1}.retTotals>div{padding:15px}}

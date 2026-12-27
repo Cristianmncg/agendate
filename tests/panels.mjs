@@ -14,7 +14,7 @@ const render=(Component,props)=>renderToStaticMarkup(React.createElement(Compone
 for(const r of ["owner","agenda","events","viewer","blog","agenda_viewer","events_viewer","blog_viewer","none"]){
  for(const panel of [...api.platformAdmin,...api.studioPages,"agenda","manage-events","analytics","admins"]){
  const allowed=api.resolvePanel(panel,r);
- if(["rights","contacts","admins","health","campaigns","settings","activity","course"].includes(panel))assert.equal(!!allowed,r==="owner");
+ if(["retention","rights","contacts","admins","health","campaigns","settings","activity","course"].includes(panel))assert.equal(!!allowed,r==="owner");
  if(r==="none")assert.ok(!allowed);
  if(!allowed)continue;
  const props={session:{user:{id:"test",email:"test@example.org"}},panel,adminRole:r,isViewer:r.endsWith("viewer"),brand:{},view:panel};
