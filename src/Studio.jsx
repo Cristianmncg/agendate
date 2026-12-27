@@ -3,13 +3,13 @@ import {CourseCard,Progress,EmptyCourses} from "./Editorial";
 import {analytics} from "./Privacy";
 import {Lab,Weekly} from "./Lab";
 import {Contribution} from "./Contribution";
-import {Front} from "./Front";
+
 import {address,Skeleton} from "./Explore";
 import {Share} from "./Sharing";
 import {EmptyLibrary,TileMeta} from "./PageIntro";
 import {CourseTools,Assessment,Versions,ContentStats} from "./Learning";
 import Cover from "./Cover";
-import {Favorite,Impact} from "./Platform";
+import {Favorite} from "./Platform";
 import {useState,useEffect,useRef} from "react";
 import {lazy,Suspense} from "react";
 const Body=lazy(()=>import("./ArticleBody"));
@@ -106,25 +106,13 @@ export function BrandHome({brand,children}){
  const [events,setEvents]=useState([]);
  const [items,,error]=useItems();
  const profile=items?.find(x=>x.kind==="profile");
- const [messages,set]=useState([]);
- useEffect(()=>{db.from("conversations").select(visibleFields).is("post_id",null).eq("approved",true).order("featured",{ascending:false}).order("created_at",{ascending:false}).limit(2).then(({data})=>set(data||[]))},[]);
- return <>
- <div className="studio">
-  <Cover items={items} profile={profile} photo={url(profile?.cover)||"/cristian.png"} brand={brand}/>
-  {error && <p>{error}</p>}
+ return <div className="studio">
+  <Cover profile={profile} photo={url(profile?.cover)||"/cristian.png"} brand={brand}/>
+  {error&&<p role="alert">{error}</p>}
   <Ecosystem items={items||[]} events={events}/>
-  <Front items={items}/>
-  <Impact/>
-  {profile?.body && <div className="paper"><Markdown>{profile.body}</Markdown>{url(profile.link)&&<a href={profile.link}>Más sobre mí ↗</a>}</div>}
-  {["resource","course"].map(kind=>{
-    const rows=items?.filter(x=>x.kind===kind).slice(0,3);
-    return rows?.length ? <section key={kind}><div className="between"><h2>{kind==="quote"?"Lo que dicen mis clientes":kinds[kind]}</h2><a href={"?view="+routes[kind]}>Ver más →</a></div><Tiles items={rows}/></section>:null
-  })}
-  <div className="frontTitle"><h2>Eventos <em>y alianzas</em></h2><a href="/historico">Ver histórico ↗</a></div><p className="eventNote">Aquí encontrarás encuentros de Gestiona con Cristian y de otras organizaciones. En cada ficha puedes consultar quién presenta el evento y cómo participo.</p>
+  <HomeEvents.Provider value={setEvents}>{children}</HomeEvents.Provider>
+  <aside className="gcClose"><h2>¿Hablamos de tu idea?</h2><a href="/trayectoria">Conoce mi trayectoria</a><a href="/agenda">Agendar reunión ↗</a></aside>
  </div>
- <HomeEvents.Provider value={setEvents}>{children}</HomeEvents.Provider>
- <div className="studio"><div className="between"><h2>Conversaciones</h2><a href="?view=community">Ir a la comunidad →</a></div>
- {messages.length?messages.map(m=><Message key={m.id} row={m}/>):<a className="paper tile" href="?view=community">¿Qué tema quieres que abordemos? Escribe tu pregunta →</a>}</div></>
 }
 export function Library({view,session,showToast,adminRole}){
  const kind=Object.keys(routes).find(k=>routes[k]===view);

@@ -1,9 +1,7 @@
-import {Features} from "./Gallery";
 import {analytics} from "./Privacy";
-import {FolderOpen,CalendarDays,BookOpen,GraduationCap,MessagesSquare} from "lucide-react";
 import React,{useEffect} from "react";
 import {supabase} from "./lib/supabaseClient";
-export default function Cover({items,profile,photo,brand}){
+export default function Cover({profile,photo,brand}){
  useEffect(()=>{
  try{
  if(!analytics())return;
@@ -17,19 +15,9 @@ export default function Cover({items,profile,photo,brand}){
  const instagram=brand.instagram||"gestionaconcristian";
  return <div className="gcCover">
  <div className="lead"><div><div id="liveSpot" aria-live="polite"/><span className="eyebrow">{profile?.category||"Cristian Cortés"}</span>
- <h1>{profile?.title&&profile.title!=="Gestiona con Cristian"?profile.title:<>Valor, estrategia<br/><em>y mercadeo.</em></>}</h1>
- <p>{profile?.summary||"¿Tienes una idea y no sabes por dónde empezar? ¿Tu negocio trabaja cada vez más y consigue cada vez menos? Aquí aprenderás a identificar dónde se crea el valor, dónde se pierde y cómo aprovecharlo."}</p>
- <div className="ctas"><a href="/laboratorio?ruta=idea">Tengo una idea ↗</a><a href="/laboratorio?ruta=negocio">Ya tengo un negocio →</a></div><a className="gcStartLink" href="/punto-de-partida">Punto de partida · Diagnóstico ↗</a></div>
+ <h1>{profile?.title&&profile.title!=="Gestiona con Cristian"?profile.title:<>¿Dónde está el valor<br/><em>de tu negocio?</em></>}</h1>
+ <p>{profile?.summary||"Te ayudo a entender qué valoran tus clientes y a decidir qué ofrecer, cuánto cobrar y cómo comunicarlo."}</p>
+ <div className="ctas"><a href="/punto-de-partida">Empezar mi diagnóstico ↗</a><a href="/agenda">Agendar reunión</a></div></div>
  <div className="photo"><span aria-hidden="true" className="gcOrbit"/><img src={photo} alt="Cristian" fetchPriority="high"/><a href={"https://www.instagram.com/"+instagram+"/"} target="_blank" rel="noopener noreferrer">@{instagram} ↗</a></div></div>
- <Features items={items}/>
- <nav className="ribbon" aria-label="Accesos rápidos">
-  {[
-   ["/laboratorio","Laboratorio",FolderOpen],
-   ["/eventos","Eventos",CalendarDays],
-   ["/blog","Blog",BookOpen],
-   ["/aula","Aula",GraduationCap],
-   ["/comunidad","Comunidad",MessagesSquare]
-  ].map(([path,title,Icon])=><a key={path} href={path}><Icon aria-hidden="true" size={22} strokeWidth={1.8}/>{title}</a>)}
- </nav>
  </div>
 }

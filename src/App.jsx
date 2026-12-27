@@ -1807,151 +1807,30 @@ function NewsletterSignup({ showToast }) {
   );
 }
 
-function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
-  const [events, setEvents] = useState([]);
-  const [occupancy, setOccupancy] = useState({});
-  const [categories, setCategories] = useState([]);
-  const [settings, setSettings] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [signup,showSignup]=useState(false);
-  const [failed,fail]=useState(false);
-  const [search, setSearch] = useState("");
-  const [selectedCategoryId, setSelectedCategoryId] = useState(null);
-
-  useEffect(() => {
-    let active=true;
-    async function refresh(){
-      const [eventsRes, occRes, catRes, settingsRes] = await Promise.all([
-        supabase.from("events").select("*").in("status",["open","closed"]).order("event_date", { ascending: true }),
-        supabase.from("public_event_occupancy").select("*"),
-        supabase.from("event_categories").select("*").order("name", { ascending: true }),
-        supabase.from("public_site_settings").select("*").maybeSingle(),
-      ]);
-      if(!active)return;
-      const occMap = {};
-      (occRes.data || []).forEach((row) => (occMap[row.event_id] = row.taken));
-      fail(!!eventsRes.error);if(eventsRes.data)setEvents(eventsRes.data);
-      setOccupancy(occMap);
-      setCategories(catRes.data || []);
-      setSettings(settingsRes.data || null);
-      setLoading(false);
-    }
-    refresh();const timer=setInterval(()=>{if(!document.hidden)refresh()},60000);window.addEventListener("focus",refresh);return()=>{active=false;clearInterval(timer);window.removeEventListener("focus",refresh)};
-  }, []);
-
-  const categoryName = (id) => categories.find((c) => c.id === id)?.name;
-
-  const [now,tick]=useState(Date.now);
-  useEffect(()=>{const id=setInterval(()=>tick(Date.now()),15000);return()=>clearInterval(id)},[]);
+function EventsHomeView({showToast}){
+ const [events,setEvents]=useState([]),[now,tick]=useState(Date.now);
+ const shareEvents=useContext(HomeEvents);
+ useEffect(()=>{
+  let active=true;
+  async function refresh(){
+   if(document.hidden)return;
+   const {data}=await supabase.from("events").select("*").in("status",["open","closed"]).order("event_date",{ascending:true});
+   if(active&&data)setEvents(data);
+  }
+  refresh();
+  const timer=setInterval(refresh,60000),clock=setInterval(()=>tick(Date.now()),15000);
+  window.addEventListener("focus",refresh);
+  return()=>{active=false;clearInterval(timer);clearInterval(clock);window.removeEventListener("focus",refresh)};
+ },[]);
   const state=e=>{const {start,end}=eventDateTimeUTC(e);return phase(start,end,now)};
   const running=events.filter(e=>state(e)==="now");
   const upcoming=events.filter(e=>state(e)==="future").sort((a,b)=>eventDateTimeUTC(a).start-eventDateTimeUTC(b).start);
   const past=events.filter(e=>e.in_history&&state(e)==="past").sort((a,b)=>eventDateTimeUTC(b).end-eventDateTimeUTC(a).end).slice(0,4);
-  const shareEvents=useContext(HomeEvents);
-  useEffect(()=>{shareEvents?.([...running,...upcoming,...past])},[shareEvents,events,now]);
-  const bannerEvent = useMemo(() => upcoming.find((e) => e.is_banner) || null, [upcoming]);
-  const featuredEvents = useMemo(
-    () => upcoming.filter((e) => e.is_featured&&e.id!==bannerEvent?.id).sort((a, b) => (a.featured_order ?? 999) - (b.featured_order ?? 999)),
-    [upcoming]
-  );
-
-  const isFiltering = search.trim() !== "" || selectedCategoryId !== null;
-  const filteredUpcoming = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return [...running,...upcoming].filter((e) => {
-      const matchesSearch = !q || e.title.toLowerCase().includes(q) || credits(e.fields_config).join(" ").toLowerCase().includes(q) || (e.description || "").toLowerCase().includes(q);
-      const matchesCategory = !selectedCategoryId || e.category_id === selectedCategoryId;
-      return matchesSearch && matchesCategory;
-    });
-  }, [upcoming,running, search, selectedCategoryId]);
-
-  const shownIds = useMemo(() => new Set([bannerEvent?.id, ...featuredEvents.map((e) => e.id)].filter(Boolean)), [bannerEvent, featuredEvents]);
-  const nextEvents = useMemo(() => upcoming.filter((e) => !shownIds.has(e.id)).slice(0, 6), [upcoming, shownIds]);
-
-  if (loading) {
-    return (
-      <Card>
-        <p style={{ color: COLORS.slate, fontSize: 14 }}>Cargando…</p>
-      </Card>
-    );
-  }
-
-  return (
-    <div style={{ display: "grid", gap: 24 }}>
+ useEffect(()=>{shareEvents?.([...running,...upcoming,...past])},[shareEvents,events,now]);
+ return <>
       {running.length>0&&document.getElementById("liveSpot")&&createPortal(<a className="liveSpot" href={running.length===1?"/eventos?event="+running[0].id:"/eventos"}><span/> {running.length>1?running.length+" eventos en curso":"En curso · "+running[0].title} ↗</a>,document.getElementById("liveSpot"))}
-      {failed&&<p role="alert">No se pudo actualizar la agenda. <a href="/eventos">Consultar eventos</a></p>}
-      {(running.length+upcoming.length>3||isFiltering) && <Card>
-        <div style={{ position: "relative" }}>
-          <Search size={15} style={{ position: "absolute", left: 11, top: 11, color: COLORS.slate }} />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar eventos…" style={{ ...inputStyle, paddingLeft: 34, width: "100%" }} />
-        </div>
-        {categories.length > 0 && (
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-            <button
-              onClick={() => setSelectedCategoryId(null)}
-              style={{ ...ghostButtonStyle, padding: "6px 14px", fontSize: 12.5, ...(selectedCategoryId === null ? { background: "linear-gradient(135deg,#2F7D64,#1E2A44)", color: "#fff" } : {}) }}
-            >
-              Todas
-            </button>
-            {categories.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setSelectedCategoryId(c.id)}
-                style={{ ...ghostButtonStyle, padding: "6px 14px", fontSize: 12.5, ...(selectedCategoryId === c.id ? { background: "linear-gradient(135deg,#2F7D64,#1E2A44)", color: "#fff" } : {}) }}
-              >
-                {c.name}
-              </button>
-            ))}
-          </div>
-        )}
-      </Card>}
-
-      {isFiltering ? (
-        <div>
-          <FieldLabel>Resultados ({filteredUpcoming.length})</FieldLabel>
-          {filteredUpcoming.length === 0 ? (
-            <p style={{ color: COLORS.slate, fontSize: 13.5, marginTop: 10 }}>No encontramos eventos que coincidan.</p>
-          ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16, marginTop: 12 }}>
-              {filteredUpcoming.map((e) => (
-                <EventHomeCard key={e.id} event={e} occupancy={occupancy} onSelectEvent={onSelectEvent} categoryName={categoryName(e.category_id)} />
-              ))}
-            </div>
-          )}
-        </div>
-      ) : (
-        <>
-          {running.length>0&&<section className="nowStage"><h3>En curso ahora</h3>{running.map(e=><article key={e.id}><div><a href={"/eventos?event="+e.id}>{e.title} ↗</a><Signature event={e}/></div><Timing event={e} period={eventDateTimeUTC(e)} time={now}/></article>)}</section>}
-          {!!upcoming.length&&<div className="comingHead"><h3>Próximos eventos · {upcoming.length}</h3><a href="/eventos">Ver la agenda ↗</a></div>}
-          {bannerEvent && <EventBanner event={bannerEvent} onSelectEvent={onSelectEvent} />}
-
-          <Gallery label="Próximos eventos" items={[...featuredEvents,...nextEvents]}/>
-          {!failed&&!upcoming.length&&!running.length&&<aside className="quietEvent"><Calendar size={26}/><div><strong>Próximas fechas por anunciar</strong><p>Recibe un aviso cuando se abran nuevas inscripciones.</p></div></aside>}
-          {past.length > 0 && (
-            <div>
-              <FieldLabel>Así fue</FieldLabel>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 14, marginTop: 12 }}>
-                {past.map((e) => (
-                  <div key={e.id} onClick={() => location.assign("/eventos?event="+e.id)} style={{ cursor: "pointer", borderRadius: 16, overflow: "hidden", opacity: 0.92 }}>
-                    {e.media_url ? (
-                      <EventMedia url={e.media_url} type={e.media_type} aspectRatio="4:5" />
-                    ) : (
-                      <div style={{ aspectRatio: "4/5", background: "rgba(30,42,68,0.06)", borderRadius: 14 }} />
-                    )}
-                    <div style={{ padding: "8px 2px", fontSize: 12.5, color: COLORS.inkSoft, fontWeight: 600 }}>{e.title}</div><Signature event={e}/>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <InstitutionalSection settings={settings} />
-
-          <div className="eventSubscribe"><button aria-expanded={signup} onClick={()=>showSignup(!signup)}>{signup?"Cerrar suscripción":"Avisarme de nuevos eventos"} {signup?"−":"↗"}</button>{signup&&<NewsletterSignup showToast={showToast}/>}</div>
-        </>
-      )}
-    </div>
-  );
+ <details className="gcEventNotice"><summary>Recibir avisos de próximos eventos</summary><NewsletterSignup showToast={showToast}/></details>
+ </>
 }
 
 function EventsPublicView({ showToast, focusEventId, archive }) {
