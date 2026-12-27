@@ -1,4 +1,4 @@
-import {Gallery,PhotoPreview,validPhoto} from "./Gallery";
+import {GalleryTheme,HomeEvents,Gallery,PhotoPreview,validPhoto} from "./Gallery";
 import {EventStamp} from "./Editorial";
 import {analytics} from "./Privacy";
 import {Toast} from "./Alerts";
@@ -17,7 +17,7 @@ import {RSVP,ReminderPanel} from "./Attendance";
 import {BrandHome,Library,Studio,publicPages,studioPages} from "./Studio";
 import {Metrics} from "./Metrics";
 import {Navigation,resolvePanel,teamRoles,useNavigation} from "./Navigation";
-import { useState, useEffect, useCallback, useMemo, useRef, Fragment } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, useContext, Fragment } from "react";
 import {
   PenLine,
   BarChart3,
@@ -773,7 +773,7 @@ export default function App() {
         <Navigation {...{view,navigate,adminRole,isAdmin,handleSignOut,panel}} />
 
         <PageIntro view={view} panel={panel} role={adminRole}/>
-        <main data-view={view} className={view==="start"||platformPublic.includes(view)||platformAdmin.includes(panel)||studioPages.includes(panel)||publicPages.includes(view)||view==="home"?"":"legacy"}>
+        <GalleryTheme.Provider value={brand}><main data-view={view} className={view==="start"||platformPublic.includes(view)||platformAdmin.includes(panel)||studioPages.includes(panel)||publicPages.includes(view)||view==="home"?"":"legacy"}>
         {view==="missing"?<Missing/>:adminRole==="enroll"?<div className="studio"><h2>Protege tu acceso de equipo</h2><p>Configura el segundo factor en tu dispositivo para continuar. No compartas el código QR.</p><Security showToast={showToast}/></div>:adminRole==="challenge"? <div className="studio"><Security challenge showToast={showToast}/></div> : view==="start"?<StartingPoint Captcha={TurnstileWidget}/>: platformPublic.includes(view)? <Platform key={view} panel={view} {...adminProps} brand={brand} Account={Account} TicketCard={TicketCard}/> : view === "home" ? (
           <BrandHome brand={brand}><EventsHomeView
             showToast={showToast}
@@ -813,7 +813,7 @@ export default function App() {
             showToast={showToast}
           />
 
-        )}</main>{!panel&&<Footer brand={brand}/>}
+        )}</main></GalleryTheme.Provider>{!panel&&<Footer brand={brand}/>}
       </div>
 
       <Toast key={toast?"open":"closed"} toast={toast} close={setToast} />
@@ -1847,6 +1847,8 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
   const running=events.filter(e=>state(e)==="now");
   const upcoming=events.filter(e=>state(e)==="future").sort((a,b)=>eventDateTimeUTC(a).start-eventDateTimeUTC(b).start);
   const past=events.filter(e=>e.in_history&&state(e)==="past").sort((a,b)=>eventDateTimeUTC(b).end-eventDateTimeUTC(a).end).slice(0,4);
+  const shareEvents=useContext(HomeEvents);
+  useEffect(()=>{shareEvents?.([...running,...upcoming,...past])},[shareEvents,events,now]);
   const bannerEvent = useMemo(() => upcoming.find((e) => e.is_banner) || null, [upcoming]);
   const featuredEvents = useMemo(
     () => upcoming.filter((e) => e.is_featured&&e.id!==bannerEvent?.id).sort((a, b) => (a.featured_order ?? 999) - (b.featured_order ?? 999)),

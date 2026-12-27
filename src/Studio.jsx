@@ -1,4 +1,4 @@
-import {Gallery,PhotoPreview,validPhoto} from "./Gallery";
+import {HomeEvents,Ecosystem,Gallery,PhotoPreview,validPhoto} from "./Gallery";
 import {CourseCard,Progress,EmptyCourses} from "./Editorial";
 import {analytics} from "./Privacy";
 import {Lab,Weekly} from "./Lab";
@@ -103,6 +103,7 @@ function Tiles({items,progress=[]}){
  </a>)}</div>
 }
 export function BrandHome({brand,children}){
+ const [events,setEvents]=useState([]);
  const [items,,error]=useItems();
  const profile=items?.find(x=>x.kind==="profile");
  const [messages,set]=useState([]);
@@ -111,6 +112,7 @@ export function BrandHome({brand,children}){
  <div className="studio">
   <Cover items={items} profile={profile} photo={url(profile?.cover)||"/cristian.png"} brand={brand}/>
   {error && <p>{error}</p>}
+  <Ecosystem items={items||[]} events={events}/>
   <Front items={items}/>
   <Impact/>
   {profile?.body && <div className="paper"><Markdown>{profile.body}</Markdown>{url(profile.link)&&<a href={profile.link}>Más sobre mí ↗</a>}</div>}
@@ -120,7 +122,7 @@ export function BrandHome({brand,children}){
   })}
   <div className="frontTitle"><h2>Eventos <em>y alianzas</em></h2><a href="/historico">Ver histórico ↗</a></div><p className="eventNote">Aquí encontrarás encuentros de Gestiona con Cristian y de otras organizaciones. En cada ficha puedes consultar quién presenta el evento y cómo participo.</p>
  </div>
- {children}
+ <HomeEvents.Provider value={setEvents}>{children}</HomeEvents.Provider>
  <div className="studio"><div className="between"><h2>Conversaciones</h2><a href="?view=community">Ir a la comunidad →</a></div>
  {messages.length?messages.map(m=><Message key={m.id} row={m}/>):<a className="paper tile" href="?view=community">¿Qué tema quieres que abordemos? Escribe tu pregunta →</a>}</div></>
 }

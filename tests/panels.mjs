@@ -111,3 +111,12 @@ assert.match(render(api.Gallery,{items:[{event_date:"2026-12-01",id:"abc"}]}),/e
 assert.ok(api.validPhoto("https://i.imgur.com/abc123.jpg"));
 assert.ok(!api.validPhoto("https://imgur.com/a/album"));
 assert.ok(!api.validPhoto("data:image/png,example"));
+
+const ecoMarkup=render(api.Ecosystem,{items:[{kind:"post",id:"sample",title:"Artículo"},{kind:"resource",id:"file",title:"Archivo"}]});
+assert.match(ecoMarkup,/blog\?item=sample/);
+assert.match(ecoMarkup,/Recursos/);
+
+for(const [kind,event_date] of [["event","2027-01-01"],["project"],["milestone"]]){
+ const html=renderToStaticMarkup(React.createElement(api.GalleryTheme.Provider,{value:{[kind+"_background"]:"https://i.imgur.com/example.jpg"}},React.createElement(api.Gallery,{items:[{kind,event_date,id:1,title:"Test"}]})));
+ assert.match(html,/i\.imgur\.com\/example.jpg/);
+}

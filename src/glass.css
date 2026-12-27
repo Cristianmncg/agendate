@@ -182,3 +182,9 @@ body:has(.glassOverview){background:#19191c}
 .gcGallery3 .gcPager span{font-size:14px}
 .gcGallery3 .gcStack button.gcFloat strong{visibility:hidden}
 }
+
+.gcEco{margin:42px 0}
+.gcEco h2 em{font-family:Georgia,serif;font-weight:400}
+.ecoFilters{display:flex;gap:8px;flex-wrap:wrap}
+.studio .gcEco .ecoFilters button{background:transparent;border:1px solid #968a8055;color:inherit;border-radius:30px;padding:10px 16px}
+.studio .gcEco .ecoFilters button[aria-pressed=true]{background:#ff922f;color:#171615}

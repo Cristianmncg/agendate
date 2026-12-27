@@ -39,8 +39,9 @@ function calendar(slot){
  return "https://calendar.google.com/calendar/render?"+new URLSearchParams({action:"TEMPLATE",text:slot.label,dates:fmt(slot.starts)+"/"+fmt(Date.parse(slot.starts)+slot.minutes*60000)})
 }
 export function useBrand(){
- const [brand]=useRows(()=>db.from("brand_options").select("*").single());
+ const [brand,refreshBrand]=useRows(()=>db.from("brand_options").select("*").single());
  useEffect(()=>{if(brand.accent)document.documentElement.style.setProperty("--accent",brand.accent)},[brand.accent]);
+ useEffect(()=>{window.addEventListener("brandChanged",refreshBrand);return()=>window.removeEventListener("brandChanged",refreshBrand)},[refreshBrand]);
  return brand
 }
 export function Footer({brand}){
@@ -217,8 +218,26 @@ function MemberArea(props){
  <h3>{session.user.email}</h3><label>Nombre para mostrar<input name="display_name" maxLength={80} defaultValue={profile.display_name}/></label><label><input type="checkbox" name="notices" defaultChecked={profile.notices!==false}/> Recibir avisos internos de reservas, mensajes, certificados y cupos</label><button>Guardar perfil</button></form><Security showToast={showToast}/></>}
  </>
 }
+
+function Background({label,column,brand,showToast}){
+ const saved=brand[column]||"";
+ const [value,set]=useState(saved),[loaded,mark]=useState(""),[busy,wait]=useState(false);
+ const valid=/^https:\/\/i\.imgur\.com\/[a-z0-9]{1,80}\.(jpg|jpeg|png|gif|webp|avif)$/i.test(value);
+ async function save(){
+  wait(true);
+  try{
+   const {error}=await db.from("brand_options").update({[column]:value||null}).eq("id",1).select("id").single();
+   if(error)throw error;
+   window.dispatchEvent(new Event("brandChanged"));showToast("Fondo guardado · "+label);
+  }catch{showToast("No se pudo guardar el fondo. Inténtalo otra vez.","error")}finally{wait(false)}
+ }
+ return <div className="paper"><label>{label}<input type="url" placeholder="https://i.imgur.com/…jpg" value={value} disabled={busy} onChange={e=>{mark("");set(e.target.value.trim().split(/[?#]/)[0])}}/></label>
+ {value&&!valid?<p role="alert">Usa un enlace directo de i.imgur.com con extensión de imagen.</p>:<img key={value} alt={"Fondo de "+label} referrerPolicy="no-referrer" style={{width:"100%",height:145,objectFit:"cover",borderRadius:16}} src={value||"/studio.jpg"} onLoad={()=>mark(value)} onError={()=>mark("error")}/>}
+ {loaded==="error"&&<p role="alert">No se pudo cargar la imagen.</p>}
+ <div className="actions"><button disabled={busy||value===saved||!!value&&(!valid||loaded!==value)} onClick={save}>Guardar fondo</button><button className="light" disabled={busy||!value} onClick={()=>{mark("");set("")}}>Usar original</button></div></div>
+}
 function Settings({brand,showToast}){
- return <><h2>Personalización</h2><form className="paper" key={brand.id} onSubmit={e=>{e.preventDefault();action(db.from("brand_options").update(values(e)).eq("id",1),showToast,()=>location.reload())}}>
+ return <><h2>Personalización</h2><h3>Fondos de las galerías</h3><p>Pega el enlace directo de Imgur. Guarda cada sección por separado. Para restaurar el fondo inicial, pulsa «Usar original» y luego «Guardar fondo».</p><div className="tiles">{brand.id&&[["event_background","Eventos e histórico"],["project_background","Proyectos"],["milestone_background","Trayectoria"]].map(([column,label])=><Background key={column+brand[column]} {...{column,label,brand,showToast}}/>)}</div><h3>Datos de marca</h3><form className="paper" key={brand.id} onSubmit={e=>{e.preventDefault();action(db.from("brand_options").update(values(e)).eq("id",1),showToast,()=>location.reload())}}>
  <label>WhatsApp con prefijo internacional, sin +<input name="whatsapp" pattern="[0-9]{8,15}" defaultValue={brand.whatsapp}/></label>
  <label>Instagram sin @<input name="instagram" required pattern="[A-Za-z0-9._]+" defaultValue={brand.instagram}/></label>
  <label>Correo público de contacto<input type="email" name="contact" defaultValue={brand.contact}/></label>

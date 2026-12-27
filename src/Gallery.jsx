@@ -2,15 +2,37 @@ import {credits} from "../supabase/functions/_shared/credit.mjs";
 import React,{useRef,useState} from "react";
 import {ArrowLeft,ArrowRight,ArrowUpRight,CalendarDays,Compass,Layers,GraduationCap} from "lucide-react";
 const picture=x=>/^https:\/\//i.test(x||"")?x:null;
+
+export const GalleryTheme=React.createContext({});
+export const HomeEvents=React.createContext(null);
+const sections={event:["Eventos","eventos"],project:["Proyectos","proyectos"],milestone:["Trayectoria","trayectoria"],post:["Blog","blog"],resource:["Recursos","recursos"],course:["Aula","aula"],quote:["Opiniones","opiniones"],guide:["Herramientas y comunidad",""]};
+const kindOf=x=>x.event_date?"event":x.kind;
 const entry=x=>{
- const event=!!x.event_date;
- const type=event?"Evento":x.kind==="project"?"Proyecto":"Trayectoria";
- const href=event?"/eventos?event=":x.kind==="project"?"/proyectos?item=":"/trayectoria?item=";
+ const kind=kindOf(x),event=kind==="event";
+ const [type,path]=sections[kind]||["Explorar",""];
+ const href=kind==="guide"?"/"+x.id:"/"+path+(event?"?event=":"?item=")+encodeURIComponent(x.id);
  return {title:x.title||type,subtitle:event?new Date(x.event_date+"T12:00:00").toLocaleDateString("es-CO",{dateStyle:"long"}):x.category||type,
- text:event?[...credits(x.fields_config),x.location||x.description].filter(Boolean).join(" · "):x.summary,image:picture(event?x.media_type!=="video"&&x.media_url:x.cover),href:href+encodeURIComponent(x.id),type};
+ text:event?[...credits(x.fields_config),x.location||x.description].filter(Boolean).join(" · "):x.summary||x.body,image:kind==="guide"?x.cover:picture(event?x.media_type!=="video"&&x.media_url:x.cover),href,type,kind};
 };
+const guides=[
+ ["laboratorio","Laboratorio de valor","Simula precios, costos y rentabilidad antes de tomar una decisión."],
+ ["punto-de-partida","Punto de partida","Prepara una hoja de ruta para tu idea o negocio."],
+ ["comunidad","Comunidad","Comparte una pregunta y conversa con otras personas."],
+ ["agenda","Agenda","Busca un horario y solicita una reunión."]
+].map(([id,title,summary],i)=>({kind:"guide",id,title,summary,cover:"/valor-"+(i+1)+".jpg"}));
+export function Ecosystem({items=[],events=[]}){
+ const [filter,select]=useState("");
+ const groups=Object.entries(sections).map(([key,[name]])=>({key,name,rows:key==="event"?events:key==="guide"?guides:items.filter(i=>i.kind===key)})).filter(g=>g.rows.length);
+ if(!groups.length)return null;
+ const active=groups.find(g=>g.key===filter);
+ const rows=active?.rows||[0,1,2,3].flatMap(idx=>groups.map(g=>g.rows[idx]).filter(Boolean));
+ return <section className="gcEco"><h2>Explora mi <em>ecosistema</em></h2>
+ {groups.length>1&&<div className="ecoFilters">{[{key:"",name:"Todo"},...groups].map(g=><button key={g.key} aria-pressed={(active?.key||"")===g.key} onClick={()=>select(g.key)}>{g.name}</button>)}</div>}
+ <Gallery key={active?.key||"all"} items={rows} label={active?.name||"Explorar"}/></section>
+}
 export function Gallery({items,label,preview=false}){
  const [index,set]=useState(0),start=useRef(null);
+ const theme=React.useContext(GalleryTheme);
  const n=items.length;
  if(!n)return null;
  const pos=index%n;
@@ -20,11 +42,11 @@ export function Gallery({items,label,preview=false}){
  return <section className="gcGallery3" aria-label={label} aria-roledescription="carrusel" tabIndex={0}
  onKeyDown={e=>{if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();move(e.key==="ArrowLeft"?-1:1)}}}
  onTouchStart={e=>start.current=e.touches[0]} onTouchEnd={e=>{const a=start.current,b=e.changedTouches[0];if(a&&Math.abs(b.clientX-a.clientX)>Math.max(45,Math.abs(b.clientY-a.clientY)))move(b.clientX<a.clientX?1:-1);start.current=null}}>
- <img className="gcBlur" alt="" loading="lazy" src="/studio.jpg"/>
+ <img className="gcBlur" alt="" loading="lazy" referrerPolicy="no-referrer" key={theme[featured.kind+"_background"]||"default"} src={theme[featured.kind+"_background"]||"/studio.jpg"} onError={e=>{if(e.currentTarget.getAttribute("src")!=="/studio.jpg")e.currentTarget.src="/studio.jpg"}}/>
  <div className="gcStack">{visible.map(offset=>{
  const i=(pos+offset+n)%n,x=entry(items[i]);
  const Tag=offset?"button":preview?"div":"a";
- const Icon=x.type==="Evento"?CalendarDays:x.type==="Proyecto"?Layers:GraduationCap;
+ const Icon=x.kind==="event"?CalendarDays:x.kind==="project"?Layers:GraduationCap;
  return <Tag key={items[i].id||i} data-side={Math.sign(offset)} className="gcFloat" style={{"--off":offset,"--abs":Math.abs(offset),"--tilt":(Math.sign(offset)*34)+"deg",zIndex:4-Math.abs(offset)}} {...(offset?{type:"button",onClick:()=>set(i),"aria-label":"Mostrar "+x.title}:preview?{}:{href:x.href})}>
  {x.image?<img src={x.image} alt=""/>:<div className="gcMonogram"><Icon size={84} strokeWidth={1}/></div>}
  <span className="gcKind"><Icon size={15}/>{x.type}</span>
