@@ -1,4 +1,4 @@
-import { mailFrame, primary, highlight } from "../_shared/mail.mjs";
+import { optionalMail, primary, highlight } from "../_shared/mail.mjs";
 import {credits} from "../_shared/credit.mjs";
 // =========================================================
 // Edge Function: send-event-invites
@@ -62,6 +62,8 @@ Deno.serve(async (req) => {
 
     let sent = 0;
     for (const person of pending) {
+      const renderOptional=await optionalMail(supabase,person.email);
+      if(!renderOptional)continue;
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
@@ -69,7 +71,7 @@ Deno.serve(async (req) => {
           from: fromAddress,
           to: [person.email],
           subject: `Recordatorio: inscríbete a "${event?.title || ""}"`,
-          html: mailFrame("Invitación a un evento",`
+          html: renderOptional("Invitación a un evento",`
             <div style="font-family:Arial,sans-serif;color:#24221f;max-width:520px;margin:0 auto;">
               <h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">${clean(event?.title)}</h2>
               <p>Hola ${clean(person.name)}, ya puedes reservar tu lugar.</p>

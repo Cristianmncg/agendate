@@ -1,13 +1,4 @@
-// =========================================================
-// Edge Function: subscribe-newsletter
-// NUEVA (Fase D) — suscribe un correo a la lista de "avísame de nuevos
-// eventos", sin necesidad de inscribirse a un evento puntual. Pasa por
-// aquí (con captcha opcional) en vez de insertar directo desde el
-// cliente, para evitar spam — mismo criterio que "submit-response".
-//
-// Body esperado: { email: string, turnstileToken?: string }
-// =========================================================
-
+import { mailFrame, primary } from "../_shared/mail.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 function corsHeaders() {
@@ -19,22 +10,22 @@ function corsHeaders() {
 
 async function verifyTurnstile(token: string, remoteIp: string | null) {
   const secret = Deno.env.get("TURNSTILE_SECRET_KEY");
-  if (!secret) return true;
+  if (!secret) return false;
   const form = new FormData();
   form.append("secret", secret);
   form.append("response", token || "");
   if (remoteIp) form.append("remoteip", remoteIp);
   const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
   const data = await res.json();
-  return !!data.success;
+  return !!data.success && ["gestiona.cristianmncg.tech","agendate.cristianmncg.tech"].includes(data.hostname);
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders() });
 
   try {
-    const { email, turnstileToken } = await req.json();
-    if (!email || !/\S+@\S+\.\S+/.test(email)) {
+    const { email, turnstileToken,consent } = await req.json();
+    if (req.method!=="POST"||consent!==true||typeof email!=="string"||email.length>254||/[,;<>\s]/.test(email)|| !/\S+@\S+\.\S+/.test(email)) {
       return new Response(JSON.stringify({ error: "Correo inválido." }), { status: 400, headers: corsHeaders() });
     }
 
@@ -49,14 +40,21 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl!, serviceKey!);
 
     const normalizedEmail = String(email).trim().toLowerCase();
-    const { error } = await supabase.from("newsletter_subscribers").upsert({ email: normalizedEmail }, { onConflict: "email" });
-    if (error) throw error;
+    const {data:code,error}=await supabase.rpc("begin_news",{address:normalizedEmail});
+    if(error)throw error;
+    if(code){
+      const key=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("NOTIFY_FROM");
+      if(!key||!from)throw Error();
+      const html=mailFrame("Boletín de eventos",'<h2>Confirma tu suscripción</h2><p>Si solicitaste novedades sobre eventos, confirma tu correo dentro de 24 horas. Puedes darte de baja en cada envío. Si no lo solicitaste, ignora este mensaje.</p><a style="'+primary+'" href="https://gestiona.cristianmncg.tech/?view=unsubscribe&amp;kind=confirm#'+code+'">Revisar suscripción</a>');
+      const res=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({from,to:[normalizedEmail],subject:"Confirma tu suscripción a eventos",html})});
+      if(!res.ok)throw Error();
+    }
 
     return new Response(JSON.stringify({ ok: true }), {
       headers: { ...corsHeaders(), "Content-Type": "application/json" },
     });
   } catch (err) {
-    console.error(err);
-    return new Response(JSON.stringify({ error: String(err) }), { status: 500, headers: corsHeaders() });
+
+    return new Response(JSON.stringify({ error:"Intenta de nuevo en 15 minutos." }), { status: 500, headers: corsHeaders() });
   }
 });

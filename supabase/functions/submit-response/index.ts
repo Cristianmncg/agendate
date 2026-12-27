@@ -51,7 +51,7 @@ function corsHeaders() {
 
 async function verifyTurnstile(token: string, remoteIp: string | null) {
   const secret = Deno.env.get("TURNSTILE_SECRET_KEY");
-  if (!secret) return true; // si no configuraste captcha, no lo exige (modo de prueba)
+  if (!secret) return false;
   const form = new FormData();
   form.append("secret", secret);
   form.append("response", token || "");
@@ -61,7 +61,7 @@ async function verifyTurnstile(token: string, remoteIp: string | null) {
     body: form,
   });
   const data = await res.json();
-  return !!data.success;
+  return !!data.success && ["gestiona.cristianmncg.tech","agendate.cristianmncg.tech"].includes(data.hostname);
 }
 
 // Dado un string de fecha 'YYYY-MM-DD', devuelve la clave de día ("D".."S")
@@ -114,7 +114,7 @@ Deno.serve(async (req) => {
     if (!topic_id || !name || !email || !Array.isArray(slots) || slots.length === 0) {
       return new Response(JSON.stringify({ error: "Datos incompletos." }), { status: 400, headers: corsHeaders() });
     }
-    if (!acceptedTerms) {
+    if (acceptedTerms!==true) {
       return new Response(JSON.stringify({ error: "Debes aceptar los términos y condiciones." }), { status: 400, headers: corsHeaders() });
     }
 
@@ -192,10 +192,10 @@ Deno.serve(async (req) => {
       p_topic_id: topic_id,
       p_name: String(name).trim(),
       p_email: normalizedEmail,
-      p_notes: notes ? String(notes).trim() : null,
-      p_phone: phone ? String(phone).trim() : null,
+      p_notes: fc.notes!=="hidden" && notes ? String(notes).trim() : null,
+      p_phone: fc.phone!=="hidden" && phone ? String(phone).trim() : null,
       p_country: country || null,
-      p_age: age ? Number(age) : null,
+      p_age: fc.age!=="hidden" && age ? Number(age) : null,
       p_slots: slots,
       p_slot_key: slotKeyValue,
     });
@@ -254,6 +254,6 @@ Deno.serve(async (req) => {
     });
   } catch (err) {
     console.error(err);
-    return new Response(JSON.stringify({ error: String(err) }), { status: 500, headers: corsHeaders() });
+    return new Response(JSON.stringify({ error:"No se pudo completar la solicitud." }), { status: 500, headers: corsHeaders() });
   }
 });

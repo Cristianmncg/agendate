@@ -1,4 +1,4 @@
-import { mailFrame, primary } from "../_shared/mail.mjs";
+import { optionalMail, primary } from "../_shared/mail.mjs";
 // =========================================================
 // Edge Function: send-reminders
 // Envía un correo recordatorio a los invitados de un asunto
@@ -57,6 +57,8 @@ Deno.serve(async (req) => {
 
     let sent = 0;
     for (const person of pending) {
+      const renderOptional=await optionalMail(supabase,person.email);
+      if(!renderOptional)continue;
       const link = "https://gestiona.cristianmncg.tech/?view=form&topic="+encodeURIComponent(topic_id);
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -65,7 +67,7 @@ Deno.serve(async (req) => {
           from: fromAddress,
           to: [person.email],
           subject: `Recordatorio: falta tu disponibilidad — ${topic?.name || ""}`,
-          html: mailFrame("Agenda · Disponibilidad",`
+          html: renderOptional("Agenda · Disponibilidad",`
             <div style="font-family:Arial,sans-serif;color:#24221f;max-width:520px;margin:0 auto;">
               <h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">¿Cuándo puedes reunirte?</h2>
               <p>Hola ${escapeHtml(person.name)}, para el asunto <strong>"${escapeHtml(topic.name)}"</strong> aún no hemos recibido tu respuesta.</p>

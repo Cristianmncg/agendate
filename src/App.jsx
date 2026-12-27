@@ -1,3 +1,5 @@
+import {EventStamp} from "./Editorial";
+import {analytics} from "./Privacy";
 import {Toast} from "./Alerts";
 import {createPortal} from "react-dom";
 import {Signature,Timing,ParticipationFields} from "./EventIdentity";
@@ -321,21 +323,21 @@ const TERMS_TEXT = `Última actualización: 2026.
 
 Esta plantilla es una guía general y no constituye asesoría legal certificada. Quien organiza cada asunto en Gestiona con Cristian es responsable de adaptarla a su caso concreto y, si va a recolectar datos de muchas personas, se recomienda que la revise un abogado.
 
-1. Responsable del tratamiento: la persona u organización que crea y administra este asunto ("el organizador") es responsable de los datos que aquí se recolectan.
+1. Responsable del tratamiento: consulta la identidad y los canales del responsable de Gestiona con Cristian en la política completa. Si participa un organizador externo, revisa su identificación y los fines informados en la convocatoria.
 
-2. Datos que se recogen: nombre, correo electrónico y disponibilidad horaria. Según el asunto, también pueden pedirse (de forma opcional u obligatoria): teléfono, país, edad y una observación libre.
+2. Datos que se recogen: nombre, correo electrónico y disponibilidad horaria o inscripción, asistencia y código de boleto. Si el evento lo requiere, también documento de identificación. Según el asunto, también pueden pedirse (de forma opcional u obligatoria): teléfono, país, edad y una observación libre.
 
 3. Finalidad: estos datos se usan únicamente para coordinar el horario de la reunión o actividad indicada en el asunto, incluyendo el envío de confirmaciones, recordatorios y el reporte final con el horario escogido.
 
-4. Almacenamiento: los datos se guardan en una base de datos (Supabase) y se procesan mediante servicios de correo (Resend) y de hosting (Vercel), que pueden estar ubicados fuera de Colombia. Al aceptar esta política, autorizas esa transferencia con la única finalidad descrita arriba.
+4. Almacenamiento: los datos se guardan en una base de datos (Supabase) y se procesan mediante servicios de correo (Resend) y de hosting (Vercel), que pueden estar ubicados fuera de Colombia. Consulta los proveedores y canales para ejercer tus derechos en la política de privacidad del sitio.
 
-5. Conservación: los datos se conservan mientras el asunto y sus respuestas no sean eliminados por el organizador. El organizador puede borrar un asunto o sus respuestas en cualquier momento.
+5. Conservación: los datos se conservan mientras sean necesarios para coordinar la actividad y cumplir las obligaciones aplicables. El organizador puede borrar un asunto o sus respuestas en cualquier momento.
 
 6. Tus derechos (Habeas Data — Ley 1581 de 2012 y Decreto 1377 de 2013 de Colombia): como titular de los datos, tienes derecho a conocer, actualizar, rectificar y solicitar la supresión de tus datos, así como a revocar esta autorización, salvo que exista un deber legal o contractual que impida su eliminación inmediata. Para ejercer estos derechos, contacta directamente al organizador de este asunto (usualmente la persona que te compartió el enlace o el correo de contacto que te haya indicado).
 
 7. No se venden ni se comparten estos datos con terceros distintos de los proveedores técnicos mencionados en el punto 4, y solo para la finalidad descrita.
 
-8. Seguridad: se aplican medidas razonables de seguridad (acceso restringido solo al organizador autenticado), aunque ningún sistema es 100% infalible.
+8. Seguridad: se aplican medidas razonables de seguridad (acceso por roles para el personal autorizado), aunque ningún sistema es 100% infalible.
 
 9. Al marcar la casilla de aceptación, confirmas que leíste esta información y autorizas el tratamiento de tus datos para la finalidad aquí descrita.`;
 
@@ -1013,7 +1015,7 @@ function TermsModal({ onClose }) {
         <FieldLabel noMargin>Términos y tratamiento de datos</FieldLabel>
         <button onClick={onClose} style={iconButtonStyle}><X size={16} /></button>
       </div>
-      <pre style={{ whiteSpace: "pre-wrap", fontFamily: "Inter, sans-serif", fontSize: 12.8, lineHeight: 1.6, color: COLORS.inkSoft, margin: 0 }}>{TERMS_TEXT}</pre>
+      <pre style={{ whiteSpace: "pre-wrap", fontFamily: "Inter, sans-serif", fontSize: 12.8, lineHeight: 1.6, color: COLORS.inkSoft, margin: 0 }}>{TERMS_TEXT}</pre><a href="/?view=privacy" target="_blank" rel="noreferrer">Responsable, derechos y política completa de privacidad ↗</a>
       <div style={{ textAlign: "right", marginTop: 14 }}>
         <button onClick={onClose} style={primaryButtonStyle}>Cerrar</button>
       </div>
@@ -1077,7 +1079,7 @@ function formatEventDateLabel(dateStr) {
 
 function youtubeEmbedUrl(url) {
   const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([\w-]+)/);
-  return m ? `https://www.youtube.com/embed/${m[1]}` : null;
+  return m ? `https://www.youtube-nocookie.com/embed/${m[1]}` : null;
 }
 
 function vimeoEmbedUrl(url) {
@@ -1086,12 +1088,14 @@ function vimeoEmbedUrl(url) {
 }
 
 function EventMedia({ url, type, aspectRatio }) {
+  const [loaded,allow]=useState("");
   if (!url) return null;
   if (type === "video") {
     const yt = youtubeEmbedUrl(url);
     const vimeo = vimeoEmbedUrl(url);
     const embed = yt || vimeo;
     if (embed) {
+      if(loaded!==embed)return <button className="gcVideoGate" onClick={()=>allow(embed)}>Cargar video de {yt?"YouTube":"Vimeo"} · Se compartirán datos de conexión con el proveedor</button>;
       return (
         <div style={{ position: "relative", paddingTop: "56.25%", borderRadius: 14, overflow: "hidden" }}>
           <iframe src={embed} title="video del evento" allow="autoplay; fullscreen; picture-in-picture" style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", border: "none" }} />
@@ -1148,6 +1152,7 @@ function EventRegistrationForm({ event, onDone, showToast }) {
         headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
         body: JSON.stringify({
           event_id: event.id,
+          accepted,
           name: name.trim(),
           email: email.trim(),
           phone: fc.phone !== "hidden" ? phone.trim() || null : null,
@@ -1535,6 +1540,7 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
   // vez por sesión de navegador (para no inflar el contador si la persona
   // solo se queda mirando la página).
   useEffect(() => {
+    if(!analytics())return;
     const key = `agendate_viewed_event_${event.id}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
@@ -1558,9 +1564,9 @@ function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, 
   };
 
   return (
-    <div ref={cardRef} style={isFocused ? { borderRadius: 22, boxShadow: `0 0 0 3px ${COLORS.ochre}` } : undefined}>
+    <div className="gcTicket" ref={cardRef} style={isFocused ? { borderRadius: 22, boxShadow: `0 0 0 3px ${COLORS.ochre}` } : undefined}>
       <Card>
-        <EventExtras event={event}/>
+        <EventStamp value={event.event_date}/><EventExtras event={event}/>
         {event.media_url && <EventMedia url={event.media_url} type={event.media_type} aspectRatio={event.media_aspect_ratio} />}
         <div style={{ marginTop: event.media_url ? 14 : 0, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
           <div>
@@ -1745,6 +1751,7 @@ function InstitutionalSection({ settings }) {
 }
 
 function NewsletterSignup({ showToast }) {
+  const [consent,accept]=useState(false);
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
@@ -1752,7 +1759,7 @@ function NewsletterSignup({ showToast }) {
   const [resetCounter, setResetCounter] = useState(0);
   const requiresCaptcha = !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
 
-  const canSubmit = /\S+@\S+\.\S+/.test(email) && (!requiresCaptcha || turnstileToken);
+  const canSubmit = consent && /\S+@\S+\.\S+/.test(email) && (!requiresCaptcha || turnstileToken);
 
   const handleSubmit = async () => {
     if (!canSubmit || submitting) return;
@@ -1761,7 +1768,7 @@ function NewsletterSignup({ showToast }) {
       const res = await fetch(`${FUNCTIONS_URL}/subscribe-newsletter`, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
-        body: JSON.stringify({ email: email.trim(), turnstileToken }),
+        body: JSON.stringify({ email: email.trim(), turnstileToken,consent }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "No se pudo suscribir.");
@@ -1778,7 +1785,7 @@ function NewsletterSignup({ showToast }) {
   if (done) {
     return (
       <p style={{ color: COLORS.moss, fontSize: 14, textAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-        <Check size={15} /> Ya estás suscrito(a) a las novedades.
+        <Check size={15} /> Si tu correo aún no está confirmado, revisa tu bandeja. El enlace dura 24 horas.
       </p>
     );
   }
@@ -1786,6 +1793,7 @@ function NewsletterSignup({ showToast }) {
   return (
     <div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+        <label style={{width:"100%",fontSize:14}}><input type="checkbox" checked={consent} onChange={e=>accept(e.target.checked)}/> Autorizo recibir novedades de eventos por correo. Puedo cancelar en cada mensaje. <a href="/?view=privacy" target="_blank" rel="noreferrer">Privacidad</a></label>
         <input value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Correo para avisos de eventos" placeholder="tu-correo@ejemplo.com" type="email" style={{ ...inputStyle, flex: "1 1 240px" }} />
         <button onClick={handleSubmit} disabled={!canSubmit || submitting} style={{ ...primaryButtonStyle, opacity: !canSubmit || submitting ? 0.5 : 1 }}>
           {submitting ? "Enviando…" : "Avísame"}
@@ -1964,6 +1972,7 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
 }
 
 function EventsPublicView({ showToast, focusEventId, archive }) {
+  const [queryEvent,filterEvent]=useState("");
   const [events, setEvents] = useState([]);
   const [occupancy, setOccupancy] = useState({});
   const [loading, setLoading] = useState(true);
@@ -2043,14 +2052,15 @@ function EventsPublicView({ showToast, focusEventId, archive }) {
   if (events.length === 0) {
     return (
       <Card>
-        <EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title={archive?"Aún no hay eventos publicados en el histórico":"No hay eventos por ahora"} text="Vuelve a revisar más adelante." />
+        <EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title={archive?"Aún no hay eventos publicados en el histórico":"No hay eventos por ahora"} text="Vuelve a revisar más adelante." /><div className="gcEmptyEvents"><a href={archive?"/eventos":"/historico"}>{archive?"Ver próximos eventos":"Explorar el histórico"} →</a>{!archive&&<NewsletterSignup showToast={showToast}/>}</div>
       </Card>
     );
   }
 
-  const active=events.filter(e=>eventDateTimeUTC(e).start<=new Date());
-  const groups=archive?[["Histórico",events]]:[["En curso ahora",active],["Próximos eventos",events.filter(e=>!active.includes(e))]];
-  return <>{groups.map(([label,rows])=>rows.length?<section key={label}>
+  const matching=events.filter(e=>[e.title,e.location,e.description].join(" ").toLowerCase().includes(queryEvent.trim().toLowerCase()));
+  const active=matching.filter(e=>eventDateTimeUTC(e).start<=new Date());
+  const groups=archive?[["Histórico",matching]]:[["En curso ahora",active],["Próximos eventos",matching.filter(e=>!active.includes(e))]];
+  return <><div className="gcFind"><input type="search" aria-label="Buscar evento" value={queryEvent} placeholder="Buscar por nombre o lugar" onChange={e=>filterEvent(e.target.value)}/><span>{matching.length} de {events.length}</span></div>{!matching.length&&<p>No hay coincidencias. Prueba otro lugar o título.</p>}{groups.map(([label,rows])=>rows.length?<section key={label}>
     {!archive&&<h2>{label}</h2>}
     <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(320px,100%),1fr))",gap:20,alignItems:"start" }}>
       {rows.map(event=><EventCard key={event.id} event={event} occupancy={occupancy} showToast={showToast} isFocused={archive&&event.id===location.hash.slice(1)} onRecheckCapacity={recheckCapacity} onRegistered={handleRegistered}/>)}
@@ -3468,7 +3478,7 @@ function EventsAdminPanel({ panel, isViewer, session, showToast }) {
       });
     supabase
       .from("newsletter_subscribers")
-      .select("*")
+      .select("id,email,created_at,confirmed_at").not("confirmed_at","is",null)
       .order("created_at", { ascending: false })
       .then(({ data }) => setSubscribers(data || []));
   }, []);

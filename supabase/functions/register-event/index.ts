@@ -41,14 +41,14 @@ function corsHeaders() {
 
 async function verifyTurnstile(token: string, remoteIp: string | null) {
   const secret = Deno.env.get("TURNSTILE_SECRET_KEY");
-  if (!secret) return true;
+  if (!secret) return false;
   const form = new FormData();
   form.append("secret", secret);
   form.append("response", token || "");
   if (remoteIp) form.append("remoteip", remoteIp);
   const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
   const data = await res.json();
-  return !!data.success;
+  return !!data.success && ["gestiona.cristianmncg.tech","agendate.cristianmncg.tech"].includes(data.hostname);
 }
 
 // Firma HMAC-SHA256 usando la Web Crypto API nativa de Deno (sin
@@ -79,7 +79,8 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const { event_id, name, email, phone, age, document_id, notes, turnstileToken } = body;
 
-    if (!event_id || !name || !email) {
+    if(body.accepted!==true)return Response.json({error:"Acepta el tratamiento de datos para continuar."},{headers:corsHeaders(),status:400});
+    if(!event_id||typeof name!=="string"||!name.trim()||name.length>200||typeof email!=="string"||email.length>254||!/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(email.trim())) {
       return new Response(JSON.stringify({ error: "Datos incompletos." }), { status: 400, headers: corsHeaders() });
     }
 
@@ -118,14 +119,15 @@ Deno.serve(async (req) => {
 
     const normalizedEmail = String(email).trim().toLowerCase();
 
-    const { data: rpcData, error: rpcErr } = await supabase.rpc("register_event", {
+    const { data: rpcData, error: rpcErr } = await supabase.rpc("register_authorized_event", {
+      accepted:true,
       p_event_id: event_id,
       p_name: String(name).trim(),
       p_email: normalizedEmail,
-      p_phone: phone ? String(phone).trim() : null,
-      p_age: age ? Number(age) : null,
-      p_document_id: document_id ? String(document_id).trim() : null,
-      p_notes: notes ? String(notes).trim() : null,
+      p_phone: fc.phone!=="hidden" && phone ? String(phone).trim() : null,
+      p_age: fc.age!=="hidden" && age ? Number(age) : null,
+      p_document_id: fc.document_id!=="hidden" && document_id ? String(document_id).trim() : null,
+      p_notes: fc.notes!=="hidden" && notes ? String(notes).trim() : null,
     });
 
     if (rpcErr) {
@@ -285,6 +287,6 @@ Deno.serve(async (req) => {
     );
   } catch (err) {
     console.error(err);
-    return new Response(JSON.stringify({ error: String(err) }), { status: 500, headers: corsHeaders() });
+    return new Response(JSON.stringify({ error:"No se pudo completar la solicitud." }), { status: 500, headers: corsHeaders() });
   }
 });

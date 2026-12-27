@@ -1,4 +1,4 @@
-import { mailFrame, primary, highlight, mailText } from "../_shared/mail.mjs";
+import { optionalMail, primary, highlight, mailText } from "../_shared/mail.mjs";
 // =========================================================
 // Edge Function: send-event-reminder
 // NUEVA (Fase 2) — recordatorio automático 24h antes de la reunión.
@@ -175,6 +175,8 @@ Deno.serve(async (req) => {
 
       let sentForThisTopic = 0;
       for (const to of emails) {
+      const renderOptional=await optionalMail(supabase,to);
+      if(!renderOptional)continue;
         try {
           const res = await fetch("https://api.resend.com/emails", {
             method: "POST",
@@ -183,7 +185,7 @@ Deno.serve(async (req) => {
               from: fromAddress,
               to: [to],
               subject: `Recordatorio: ${topic.name} — mañana`,
-              html: mailFrame("Agenda · Recordatorio",html),
+              html: renderOptional("Agenda · Recordatorio",html),
               attachments: [icsAttachment],
             }),
           });

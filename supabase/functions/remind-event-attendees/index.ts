@@ -1,4 +1,4 @@
-import { mailFrame, highlight } from "../_shared/mail.mjs";
+import { optionalMail, highlight } from "../_shared/mail.mjs";
 // =========================================================
 // Edge Function: remind-event-attendees
 // Recordatorio automático 24h antes, para quienes YA se inscribieron a un
@@ -93,6 +93,8 @@ Deno.serve(async (req) => {
 
       let sentForThisEvent = 0;
       for (const reg of registrations) {
+      const renderOptional=await optionalMail(supabase,reg.email);
+      if(!renderOptional)continue;
         let qrBase64: string | null = null;
         if (signingSecret) {
           try {
@@ -128,7 +130,7 @@ Deno.serve(async (req) => {
           </div>
         `;
 
-        const emailPayload: any = { from: fromAddress, to: [reg.email], subject: `Mañana: ${event.title}`, html:mailFrame("Tu evento se acerca",html) };
+        const emailPayload: any = { from: fromAddress, to: [reg.email], subject: `Mañana: ${event.title}`, html:renderOptional("Tu evento se acerca",html) };
         if (qrBase64) {
           emailPayload.attachments = [{ content: qrBase64, filename: "qr-boleto.png", content_id: "qr-code" }];
         }

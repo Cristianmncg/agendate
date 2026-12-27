@@ -1,3 +1,5 @@
+import {CourseCard,Progress,EmptyCourses} from "./Editorial";
+import {analytics} from "./Privacy";
 import {Lab,Weekly} from "./Lab";
 import {Contribution} from "./Contribution";
 import {Front} from "./Front";
@@ -54,7 +56,7 @@ function DownloadFile({item}){
   const {data,error}=await storage.createSignedUrl(item.file_path,90,{download:item.file_name});
   if(error)return set("No se pudo descargar el archivo.");
   if(share&&user){const {error}=await db.from("shared_downloads").insert({member:user,item:item.id});if(error&&error.code!=="23505")return set("No se pudo compartir el registro. Desmarca la opción para descargar de forma privada.")}
-  await db.rpc("record_content",{target:item.id,download:true});location.assign(data.signedUrl);
+  if(analytics())await db.rpc("record_content",{target:item.id,download:true});location.assign(data.signedUrl);
  }
  return <>{user&&<label><input type="checkbox" checked={share} onChange={e=>toggle(e.target.checked)}/> Compartir esta descarga con Cristian para seguimiento. Puedes retirarla en Mi espacio → Guardados.</label>}<button onClick={download}><Download size={16}/>Descargar {item.file_name}</button>{error}</>;
 }
@@ -76,8 +78,8 @@ function ProjectRelation({item}){
  return rows.length?<section><h3>{item.kind==="quote"?"Proyecto relacionado":"Opiniones de este proyecto"}</h3><Tiles items={rows}/></section>:null
 }
 function Reading({item,preview=false}){
- const counted=useRef("");useEffect(()=>{if(!preview&&counted.current!==item.id){counted.current=item.id;db.rpc("record_content",{target:item.id,download:false}).then(()=>{})}},[item.id,preview]);
- return <article className="paper reading">
+ const counted=useRef("");useEffect(()=>{if(analytics()&&!preview&&counted.current!==item.id){counted.current=item.id;db.rpc("record_content",{target:item.id,download:false}).then(()=>{})}},[item.id,preview]);
+ return <article className="paper reading">{item.kind==="post"&&!preview&&<Progress/>}
   <small>{item.category || singular[item.kind]} {item.published_at && " · "+date(item.published_at)}</small>
   <h1>{item.title}</h1>{item.kind==="post"&&<small>{Math.max(1,Math.ceil((item.body||"").split(/\s+/).length/210))} min de lectura</small>}<p className="lead">{item.summary}</p><Picture item={item}/>
   {!preview&&(item.kind==="project"||item.kind==="quote"&&item.project_ref)&&<ProjectRelation item={item}/>}
@@ -90,9 +92,9 @@ function Reading({item,preview=false}){
   {!preview&&<Share view={routes[item.kind]} id={item.id} title={item.title}/>}</div>
  </article>
 }
-function Tiles({items}){
+function Tiles({items,progress=[]}){
  return <div className="tiles contentTiles" data-kind={items[0]?.kind}>{items.map(x=><a className="paper tile" href={href(x)} key={x.id}>
-  <Picture item={x}/><small>{x.case_study&&"Caso de éxito · "}{x.category||singular[x.kind]} {x.kind==="post" && " · "+date(x.published_at)}</small>
+  {x.kind==="course"&&<CourseCard item={x} progress={progress}/>}<Picture item={x}/><small>{x.case_study&&"Caso de éxito · "}{x.category||singular[x.kind]} {x.kind==="post" && " · "+date(x.published_at)}</small>
   {x.kind==="quote" && <blockquote>“{x.summary}”</blockquote>}
   <h3>{x.title} <ArrowUpRight size={16}/></h3>
   {x.kind!=="quote" && <p>{x.summary}</p>}
@@ -135,14 +137,14 @@ export function Library({view,session,showToast,adminRole}){
  const item=items.find(i=>i.id===id);
  const track=kind==="course"&&item?.category?items.filter(x=>x.category===item.category).sort((a,b)=>a.published_at.localeCompare(b.published_at)):[];
  if(id)return <div className="studio"><a href={"?view="+view}>← {kinds[kind]}</a>{item?<>{track.length>1&&<details className="paper"><summary>Ruta de aprendizaje · {item.category} · Curso {track.findIndex(x=>x.id===id)+1} de {track.length}</summary><ol>{track.map(x=><li key={x.id}><a href={href(x)} aria-current={x.id===id?"page":undefined}>{x.title}</a></li>)}</ol></details>}<Reading key={item.id} item={item}/>{kind==="post"&&items.some(x=>x.id!==id&&x.category===item.category)&&<><h3>Más sobre este tema</h3><Tiles items={items.filter(x=>x.id!==id&&x.category===item.category).slice(0,3)}/></>}{kind==="post"&&<Conversation session={session} post={id} showToast={showToast}/>}</>:<p>Esta publicación no está disponible.</p>}</div>;
- if(!items.length)return <div className="studio"><EmptyLibrary kind={kind} role={adminRole}/></div>;
+ if(!items.length)return <div className="studio"><EmptyLibrary kind={kind} role={adminRole}/>{kind==="course"&&<EmptyCourses/>}</div>;
  const filtered=items.filter(i=>(!category||category===i.category)&&[i.title,i.summary,i.tags,i.body].join(" ").toLowerCase().includes(term.toLowerCase()));
  const current=kind==="course"&&items.find(x=>{const n=progress.filter(p=>p.item===x.id).length;return n&&n<(x.body||"").split(/\r?\n---\r?\n/).length});
  return <div className="studio library">{current&&<a href={href(current)} className="resumeCourse"><small>CONTINUAR CURSO</small><h2>{current.title} →</h2><progress value={progress.filter(p=>p.item===current.id).length} max={current.body.split(/\r?\n---\r?\n/).length}/></a>}<div className="between"><h2>{{post:"Últimas lecturas",course:"Catálogo de cursos",project:"En desarrollo",quote:"Testimonios",resource:"Archivos y enlaces"}[kind]}</h2><small role="status">{filtered.length} de {items.length}</small></div>
  <div className="actions filtersBar"><input type="search" aria-label="Buscar" value={term} onChange={e=>search(e.target.value)} placeholder="Buscar por título, tema o etiqueta…"/>
  <select aria-label="Ordenar" value={order} onChange={e=>sort(e.target.value)}><option value="featured">Destacados</option><option value="date">Más recientes</option><option value="title">Título A–Z</option></select>
  <select aria-label="Categoría" value={category} onChange={e=>choose(e.target.value)}><option value="">Todas las categorías</option>{[...new Set(items.map(i=>i.category).filter(Boolean))].map(c=><option key={c}>{c}</option>)}</select></div>
- {filtered.length?<Tiles items={order==="featured"?filtered:filtered.slice().sort((a,b)=>order==="date"?Date.parse(b.published_at)-Date.parse(a.published_at):a.title.localeCompare(b.title,"es"))}/>:<div className="paper"><p>No encontramos coincidencias. Prueba otra palabra o categoría.</p><button className="light" onClick={()=>{search("");choose("")}}>Limpiar filtros</button></div>}</div>
+ {filtered.length?<Tiles progress={progress} items={order==="featured"?filtered:filtered.slice().sort((a,b)=>order==="date"?Date.parse(b.published_at)-Date.parse(a.published_at):a.title.localeCompare(b.title,"es"))}/>:<div className="paper"><p>No encontramos coincidencias. Prueba otra palabra o categoría.</p><button className="light" onClick={()=>{search("");choose("")}}>Limpiar filtros</button></div>}</div>
 }
 
 export function Account(){
@@ -150,13 +152,13 @@ export function Account(){
  async function submit(e){
   e.preventDefault();wait(true);
   const {email,password}=Object.fromEntries(new FormData(e.currentTarget));
-  const {error}=signup?await db.auth.signUp({email,password,options:{emailRedirectTo:location.href}}):await db.auth.signInWithPassword({email,password});
+  const {error}=signup?await db.auth.signUp({email,password,options:{emailRedirectTo:location.href,data:{privacy_version:"2026-12-27"}}}):await db.auth.signInWithPassword({email,password});
   set(error?(signup?"No se pudo crear la cuenta. Comprueba el correo y la contraseña o intenta iniciar sesión.":"Revisa tus credenciales y confirma tu correo."):"Revisa tu correo para confirmar el registro.");wait(false)
  }
  return <form className="paper" onSubmit={submit}><h3>{signup?"Regístrate para participar":"Entrar a la comunidad"}</h3>
  <label>Correo<input name="email" type="email" autoComplete="email" required/></label>
  <label>Contraseña<input name="password" type="password" minLength={8} autoComplete={signup?"new-password":"current-password"} placeholder="Mínimo 8 caracteres" required/></label>
- <div className="actions"><button disabled={busy}>{signup?"Crear cuenta":"Entrar"}</button><button type="button" className="light" onClick={()=>{toggle(!signup);set("")}}>{signup?"Ya tengo cuenta":"Registrarme"}</button></div><p role="status">{status}</p></form>
+ {signup&&<label><input type="checkbox" required/> Autorizo el uso de mis datos para gestionar la cuenta y los servicios que solicite. <a target="_blank" rel="noreferrer" href="/?view=privacy">Política de privacidad</a></label>}<div className="actions"><button disabled={busy}>{signup?"Crear cuenta":"Entrar"}</button><button type="button" className="light" onClick={()=>{toggle(!signup);set("")}}>{signup?"Ya tengo cuenta":"Registrarme"}</button></div><p role="status">{status}</p></form>
 }
 function Mark({target,kind,label}){
  const [state,mark]=useState("");
@@ -192,11 +194,11 @@ function Conversation({session,post=null,showToast}){
 }
 
 function Thread({rows,respond}){
- const [q,search]=useState(""),[answered,toggle]=useState(false);
+ const [q,search]=useState(""),[answered,toggle]=useState(false),[topic,chooseTopic]=useState("");
  const matches=r=>[r.message,r.author,r.reply,r.category].join(" ").toLowerCase().includes(q.toLowerCase());
  const children=id=>rows.filter(x=>x.parent_id===id);
- const visible=rows.filter(r=>!r.parent_id&&(!answered||r.reply||children(r.id).length)&&(matches(r)||children(r.id).some(matches)));
- return <><div className="actions"><input type="search" aria-label="Buscar en la conversación" placeholder="Buscar preguntas y respuestas" value={q} onChange={e=>search(e.target.value)}/><button className={answered?"":"light"} aria-pressed={answered} onClick={()=>toggle(!answered)}>Con respuesta</button></div>
+ const visible=rows.filter(r=>!r.parent_id&&(!topic||r.category===topic)&&(!answered||r.reply||children(r.id).length)&&(matches(r)||children(r.id).some(matches)));
+ return <><div className="gcTopics">{["",...new Set(rows.filter(r=>!r.parent_id).map(r=>r.category).filter(Boolean))].map(t=><button key={t} aria-pressed={topic===t} onClick={()=>chooseTopic(t)}>{t||"Todas"}</button>)}</div><div className="actions"><input type="search" aria-label="Buscar en la conversación" placeholder="Buscar preguntas y respuestas" value={q} onChange={e=>search(e.target.value)}/><button className={answered?"":"light"} aria-pressed={answered} onClick={()=>toggle(!answered)}>Con respuesta</button></div>
  {visible.map(r=><section key={r.id}><Message row={r} respond={respond}/><div style={{marginLeft:"6%",borderLeft:"2px solid #ff7624",paddingLeft:8}}>{children(r.id).reverse().map(c=><Message key={c.id} row={c} respond={respond}/>)}</div></section>)}{!visible.length&&<p>Todavía no hay conversaciones en esta vista.</p>}</>
 }
 function Moderation({comments,showToast}){

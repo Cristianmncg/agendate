@@ -1,3 +1,5 @@
+import {Desk} from "./Editorial";
+import {Cookies,Privacy,PrivacyAdmin,MemberPrivacy,Unsubscribe} from "./Privacy";
 import {ProfileSheet} from "./Experience";
 import {Notices} from "./Alerts";
 import {Daily,Media} from "./Office";
@@ -44,7 +46,7 @@ export function Footer({brand}){
  return <footer className="gcFoot"><strong>Gestiona con Cristian</strong>
  <a href="?view=projects">Proyectos</a><a href="?view=reviews">Opiniones</a><a href="?view=book">Reservar</a>
  {brand.whatsapp&&<a href={"https://wa.me/"+brand.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>}
- {brand.contact&&<a href={"mailto:"+brand.contact}>Contacto</a>}<a href="?view=privacy">Privacidad</a><a href="?view=dashboard">Gestión</a></footer>
+ {brand.contact&&<a href={"mailto:"+brand.contact}>Contacto</a>}<a href="?view=privacy">Privacidad</a><Cookies/><a href="/?view=member&tab=privacidad">Gestionar avisos</a><a href="?view=dashboard">Gestión</a></footer>
 }
 export function Impact(){
  const [data]=useRows(()=>db.rpc("public_impact"));
@@ -73,15 +75,14 @@ function Overview({adminRole:role,session}){
  const queries=[];
  const count=(table,label,to,field,val)=>{let q=db.from(table).select("*",{head:true,count:"exact"});if(field)q=q.eq(field,val);queries.push(q.then(r=>({label,to,n:r.count,error:r.error})))};
  if(team(role,"agenda")){count("topics","Asuntos abiertos","agenda","status","open");count("appointments","Reservas","slots")}
- if(team(role,"events")){count("events","Eventos abiertos","manage-events","status","open");count("event_registrations","Inscripciones","analytics");count("event_wait","En espera","manage-events");if(["owner","events"].includes(role))count("newsletter_subscribers","Suscripciones","site")}
+ if(team(role,"events")){count("events","Eventos abiertos","manage-events","status","open");count("event_registrations","Inscripciones","analytics");count("event_wait","En espera","manage-events");if(role==="owner")count("newsletter_subscribers","Suscripciones","site")}
  if(team(role,"blog"))count("portfolio","Artículos","articles","kind","post");
  if(role==="owner")count("conversations","Mensajes en revisión","moderation","approved",false);
  const data=await Promise.all(queries);return {data,error:data.find(r=>r.error)?.error}
  },[role],15000);
  const [events]=useRows(()=>team(role,"events")?db.from("live_event_metrics").select("*").order("event_date",{ascending:false}).limit(6):Promise.resolve({data:[]}),[role],15000);
  return <><div className="between"><div><small>GESTIÓN · VISTA GENERAL</small><h1>Panel general</h1></div><small>Actualización cada 15 s</small></div>
- <Daily session={session} role={role}/>{err&&<p>{err}</p>}{loading?"Consultando…":<div className="tiles">{summary.map(r=><a key={r.label} className="tile paper" href={link(r.to)}><small>{r.label} ↗</small><strong className="metric">{r.n??"—"}</strong></a>)}</div>}
- <div className="actions">{(team(role,"agenda")||team(role,"events"))&&<a className="pill" href="/?view=planner">Calendario</a>}{team(role,"agenda")&&<a className="pill" href="?view=agenda">Reuniones</a>}{team(role,"events")&&<a className="pill" href="?view=manage-events">Programación</a>}{team(role,"blog")&&<a className="pill" href="?view=articles">Blog</a>}</div>
+ <Daily session={session} role={role}/><Desk role={role}/><h2>Indicadores del equipo</h2>{err&&<p>{err}</p>}{loading?"Consultando…":<div className="tiles">{summary.map(r=><a key={r.label} className="tile paper" href={link(r.to)}><small>{r.label} ↗</small><strong className="metric">{r.n??"—"}</strong></a>)}</div>}
  {role==="owner"&&<Trends/>}
  {events.length>0&&<div className="paper"><h3>Ocupación por evento</h3>{events.map(e=><div key={e.id} className="between">{e.title}<span>{e.registered} / {e.capacity||"sin límite"}{e.capacity&&<progress value={e.registered} max={e.capacity}/>}</span></div>)}</div>}</>
 }
@@ -180,7 +181,7 @@ function Member(props){
 }
 function MemberArea(props){
  const {session,showToast}=props;
- const [section,set]=useState(({reservas:"Reservas",entradas:"Entradas",guardados:"Guardados"})[new URLSearchParams(location.search).get("tab")]||"Inicio");
+ const [section,set]=useState(({privacidad:"Privacidad",reservas:"Reservas",entradas:"Entradas",guardados:"Guardados"})[new URLSearchParams(location.search).get("tab")]||"Inicio");
  const [pending]=useRows(()=>db.rpc("pending_surveys"));
  const [shared,refreshShared]=useRows(()=>db.from("shared_downloads").select("item,portfolio(title)").eq("member",session.user.id));
  const [diplomas]=useRows(()=>db.from("course_passes").select("id,portfolio(title)").eq("member",session.user.id));
@@ -191,14 +192,14 @@ function MemberArea(props){
  const [queue,check]=useRows(()=>db.from("event_wait").select("id,event_id,events(title),notified_at,offer_until").eq("member",session.user.id));
  const unread=notices.filter(x=>!x.seen).length;
  return <><small>MI ESPACIO</small><h1>{profile.display_name||"Mi cuenta"}</h1>
- <div className="actions">{["Inicio","Entradas","Reservas","Guardados","Conversaciones","Perfil"].map(k=><button key={k} className={section===k?"":"light"} onClick={()=>set(k)}>{k}{k==="Inicio"&&unread?" ("+unread+")":""}</button>)}</div>
+ <div className="actions">{["Inicio","Entradas","Reservas","Guardados","Conversaciones","Perfil","Privacidad"].map(k=><button key={k} className={section===k?"":"light"} onClick={()=>set(k)}>{k}{k==="Inicio"&&unread?" ("+unread+")":""}</button>)}</div>
  {section==="Inicio"&&<><Notices pending={pending} notices={notices} date={date} rate={()=>set("Entradas")} mark={n=>action(db.from("member_notices").update({seen:true}).eq("id",n.id),showToast,update)}/>
  <a href="?view=book">Reservar una reunión →</a><h3>Lista de espera</h3>{!queue.length&&<a href="?view=events">Ver próximos eventos →</a>}{queue.map(q=><p key={q.id}>{q.events?.title} {q.offer_until&&<a href={"?event="+q.event_id}>Inscribirme · prioridad hasta {date(q.offer_until)}</a>} <button className="light" onClick={()=>action(db.from("event_wait").delete().eq("id",q.id),showToast,check)}>Salir de la lista</button></p>)}</>}
  {section==="Entradas"&&<>{diplomas.map(x=><p key={x.id}><a href={verified(x.id)}>Certificado · {x.portfolio?.title||"Curso"}</a></p>)}<Participation {...props}/></>}
  {section==="Reservas"&&<Slots {...props}/>}
  {section==="Guardados"&&<>{shared.map(x=><p key={x.item}>{x.portfolio?.title||"Archivo"} · <button className="light" onClick={()=>action(db.from("shared_downloads").delete().eq("item",x.item).eq("member",session.user.id),showToast,refreshShared)}>Retirar del seguimiento</button></p>)}{!saved.length&&<p>Guarda artículos, recursos o cursos desde su página.</p>}{saved.filter(s=>s.portfolio).map(s=><a className="paper tile" key={s.item} href={link(({post:"blog",resource:"resources",course:"courses",project:"projects",quote:"reviews"})[s.portfolio.kind])+"&item="+s.item}>{s.portfolio.title} ↗</a>)}</>}
  {section==="Conversaciones"&&<>{!messages.length&&<a href="?view=community">Participar en la comunidad</a>}{messages.map((r,i)=><div key={i} className="paper"><small>{r.approved?"Publicado":"No publicado"}</small><p>{r.message}</p>{r.reply&&<blockquote>{r.reply}</blockquote>}</div>)}</>}
- {section==="Perfil"&&<><form className="paper" key={profile.member} onSubmit={e=>{e.preventDefault();const d=values(e);action(db.from("member_settings").upsert({member:session.user.id,display_name:d.display_name,notices:!!d.notices}),showToast,refresh)}}>
+ {section==="Privacidad"&&<MemberPrivacy showToast={showToast}/>}{section==="Perfil"&&<><form className="paper" key={profile.member} onSubmit={e=>{e.preventDefault();const d=values(e);action(db.from("member_settings").upsert({member:session.user.id,display_name:d.display_name,notices:!!d.notices}),showToast,refresh)}}>
  <h3>{session.user.email}</h3><label>Nombre para mostrar<input name="display_name" maxLength={80} defaultValue={profile.display_name}/></label><label><input type="checkbox" name="notices" defaultChecked={profile.notices!==false}/> Recibir avisos internos de reservas, mensajes, certificados y cupos</label><button>Guardar perfil</button></form><Security showToast={showToast}/></>}
  </>
 }
@@ -231,7 +232,7 @@ function Contacts({showToast}){
 }
 function Campaigns({showToast}){
  const [rows,load]=useRows(()=>db.from("mail_drafts").select("*").order("created_at",{ascending:false}));
- const [total]=useRows(async()=>{const r=await db.from("newsletter_subscribers").select("id",{count:"exact",head:true});return {data:[r.count]}});
+ const [total]=useRows(async()=>{const r=await db.from("newsletter_subscribers").select("id",{count:"exact",head:true}).not("confirmed_at","is",null);return {data:[r.count]}});
  const [busy,wait]=useState(false);
  async function send(row){
  if(!confirm("¿Enviar «"+row.subject+"» al siguiente grupo de hasta 100 suscriptores del boletín? Este envío no se puede retirar."))return;
@@ -252,20 +253,9 @@ function Activity({showToast}){
  <div className="actions">{days.map(day=><button key={day} className="light" onClick={async()=>{const {data,error}=await db.rpc("content_backup",{snapshot_date:day});if(error)return showToast(error.message,"error");saveFile(data,"gestiona-"+day+".json")}}><Download size={16}/>{day}</button>)}</div>
  <h2>Actividad administrativa</h2><div className="paper">{!log.length&&"Sin cambios recientes."}{log.map(r=><p key={r.id}><small>{date(r.created_at)} · {r.actor?.slice(0,8)}</small> · {labels[r.entity]||r.entity} · {({INSERT:"Creación",UPDATE:"Modificación",DELETE:"Eliminación",SEND:"Envío"})[r.action]}</p>)}</div></>
 }
-function Unsubscribe({showToast}){
- const [done,set]=useState(false);return <div className="paper"><h2>Boletín</h2>{done?"Solicitud procesada.":<button onClick={()=>action(db.rpc("stop_newsletter",{code:location.hash.slice(1)}),showToast,()=>set(true))}>Confirmar baja del boletín</button>}</div>
-}
-function Privacy({brand}){
- return <article className="paper reading"><h1>Privacidad</h1>
- <p>Gestiona con Cristian utiliza tus datos de cuenta para gestionar tu participación, reservas, inscripciones y asistencia. Las publicaciones de comunidad pasan por moderación. El nombre público, el mensaje aprobado y su respuesta se muestran a los visitantes.</p>
- <p>Al reservar guardamos tu contacto, respuestas y autorización para coordinar la cita y hacer seguimiento. El equipo de Agenda y administración puede consultar la ficha y contactarte por correo o WhatsApp.</p><p>Punto de partida envía las respuestas a Cristian por Resend para preparar tu entrevista. El formulario no almacena respuestas en la base de datos. El buzón y el proveedor de correo pueden conservar el informe.</p><p>El equipo utiliza las inscripciones y reservas para organizar actividades. La administración general puede reunirlas por correo para su seguimiento. Registramos aperturas y solicitudes de descarga de forma agregada. Para contar visitas guardamos el mes en este navegador, sin enviar un identificador personal. Compartir una descarga con Cristian es voluntario y se puede retirar en Mi espacio.</p>
- <p>Quien disponga del enlace de verificación de un certificado podrá consultar el nombre, la actividad y la fecha. El boletín es opcional. Cada campaña incluye un enlace de baja.</p>
- <p>Usamos Supabase para cuentas y datos, Vercel para alojamiento, Cloudflare para protección de formularios y Resend para los envíos de la aplicación. Evita publicar información sensible.</p>
- <p style={{whiteSpace:"pre-wrap"}}>{brand.privacy}</p><p>Para solicitar correcciones o eliminación de datos, usa los canales de contacto al pie de esta página.</p></article>
-}
-const pages={media:Media,planner:Planner,contacts:Contacts,health:Health,dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
+const pages={rights:PrivacyAdmin,media:Media,planner:Planner,contacts:Contacts,health:Health,dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
 export function Platform(props){
  const Page=pages[props.panel];return <div className="studio platform"><Page {...props} team={props.panel==="awards"}/></div>
 }
-export const platformAdmin=["media","planner","contacts","health","dashboard","slots","settings","activity","awards","campaigns"];
+export const platformAdmin=["rights","media","planner","contacts","health","dashboard","slots","settings","activity","awards","campaigns"];
 export const platformPublic=["member","book","certificate","unsubscribe","privacy"];

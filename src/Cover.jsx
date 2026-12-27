@@ -1,9 +1,11 @@
+import {analytics} from "./Privacy";
 import {FolderOpen,CalendarDays,BookOpen,GraduationCap,MessagesSquare} from "lucide-react";
 import React,{useEffect} from "react";
 import {supabase} from "./lib/supabaseClient";
 export default function Cover({profile,photo,brand}){
  useEffect(()=>{
  try{
+ if(!analytics())return;
  const month=new Date().toISOString().slice(0,7);
  if(localStorage.getItem("gc-month")!==month){
  localStorage.setItem("gc-month",month);
@@ -16,8 +18,8 @@ export default function Cover({profile,photo,brand}){
  <div className="lead"><div><div id="liveSpot" aria-live="polite"/><span className="eyebrow">Cristian Cortés</span>
  <h1>{profile?.title&&profile.title!=="Gestiona con Cristian"?profile.title:<>Valor, estrategia<br/><em>y mercadeo.</em></>}</h1>
  <p>{profile?.summary||"¿Tienes una idea y no sabes por dónde empezar? ¿Tu negocio trabaja cada vez más y consigue cada vez menos? Aquí aprenderás a identificar dónde se crea el valor, dónde se pierde y cómo aprovecharlo."}</p>
- <div className="ctas"><a href="/laboratorio?ruta=idea">Tengo una idea ↗</a><a href="/laboratorio?ruta=negocio">Ya tengo un negocio →</a></div></div>
- <div className="photo"><img src={photo} alt="Cristian" fetchPriority="high"/><a href={"https://www.instagram.com/"+instagram+"/"} target="_blank" rel="noopener noreferrer">@{instagram} ↗</a></div></div>
+ <div className="ctas"><a href="/laboratorio?ruta=idea">Tengo una idea ↗</a><a href="/laboratorio?ruta=negocio">Ya tengo un negocio →</a></div><a className="gcStartLink" href="/punto-de-partida">Preparar mi entrevista · Punto de partida ↗</a></div>
+ <div className="photo"><span aria-hidden="true" className="gcOrbit"/><img src={photo} alt="Cristian" fetchPriority="high"/><a href={"https://www.instagram.com/"+instagram+"/"} target="_blank" rel="noopener noreferrer">@{instagram} ↗</a></div></div>
  <nav className="ribbon" aria-label="Accesos rápidos">
   {[
    ["/laboratorio","Laboratorio",FolderOpen],

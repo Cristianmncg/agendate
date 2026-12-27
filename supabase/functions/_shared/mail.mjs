@@ -18,3 +18,8 @@ export function mailFrame(label,content){
  <a href="https://gestiona.cristianmncg.tech/" style="color:#28251f;font-weight:bold;text-decoration:none">Gestiona con Cristian ↗</a><br>Valor, estrategia y mercadeo.</td></tr></table>
  </td></tr></table></body></html>`;
 }
+export async function optionalMail(client,address){
+ const {data,error}=await client.rpc("delivery_token",{address});
+ if(error||!data)return null;
+ return (label,body)=>mailFrame(label,body+'<p style="font-size:13px;margin-top:24px"><a href="https://gestiona.cristianmncg.tech/?view=unsubscribe&amp;kind=reminders#'+data+'">Cancelar invitaciones y recordatorios</a> · <a href="https://gestiona.cristianmncg.tech/?view=privacy">Privacidad</a></p>');
+}

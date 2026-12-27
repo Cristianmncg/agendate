@@ -52,7 +52,7 @@ Deno.serve(async req=>{
  const key=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("NOTIFY_FROM");
  if(!key||!from)throw new Error();
  const started=d.started_at||new Date().toISOString();
- let audience=db.from("newsletter_subscribers").select("id,email,optout").lte("created_at",started).order("id").limit(101);
+ let audience=db.from("newsletter_subscribers").select("id,email,optout").not("confirmed_at","is",null).lte("created_at",started).order("id").limit(101);
  if(d.last_recipient)audience=audience.gt("id",d.last_recipient);
  const {data:page,error}=await audience;
  if(error||!page||(!page.length&&!d.started_at))return response({error:"Sin suscripciones disponibles."},400);
