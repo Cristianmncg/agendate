@@ -90,3 +90,13 @@ assert.ok(render(api.Contribution,{}).includes("46 pedidos"));
  location.search="";
  console.log("Ficha, campos personalizados y permisos de reservas verificados");
 }
+
+for(const [role,panel] of [["owner","dashboard"],["viewer","dashboard"],["blog","articles"],["agenda_viewer","slots"],["events","manage-events"],[null,null]]){
+ const html=render(api.Navigation,{adminRole:role,panel,view:panel||"home"});
+ const dock=html.match(/<nav class="gcDock"[^>]*>(.*?)<\/nav>/s)?.[1];
+ assert.equal(dock.match(/<button/g).length,5);
+ if(role?.endsWith("viewer"))assert.ok(!dock.includes("Crear"));
+ if(!role)assert.ok(dock.includes("Mi espacio"));
+ if(role==="blog")assert.ok(!dock.includes("Reservas"));
+}
+console.log("Barra móvil verificada para administración, equipos, lectura y visitantes");

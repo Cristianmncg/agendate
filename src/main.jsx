@@ -14,3 +14,5 @@ import "./tabs.css";
 
 import "./workspace.css";
 import "./front.css";
+
+import "./experience.css";

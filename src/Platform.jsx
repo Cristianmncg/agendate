@@ -1,3 +1,4 @@
+import {ProfileSheet} from "./Experience";
 import {Notices} from "./Alerts";
 import {Daily,Media} from "./Office";
 import {Planner} from "./Planner";
@@ -221,12 +222,12 @@ function Contacts({showToast}){
  return <><h1>Contactos</h1><p>Inscripciones y reservas por correo. Solo administración general. Las respuestas de Punto de partida se mantienen fuera del directorio.</p>
  <label>Buscar nombre, teléfono, correo, empresa, estado o etiqueta<input type="search" value={term} onChange={e=>search(e.target.value)}/></label>
  {err||(!directory.length&&<p>Sin resultados.</p>)}
- {directory.map(p=><details className="paper" key={p.email}><summary>{p.email} · {p.stage||"Nuevo"} {p.followup&&" · Seguimiento "+p.followup}</summary>
+ {directory.map(p=><ProfileSheet key={p.email} label={<>{p.visits[0]?.intake?.name||p.email} · {p.stage||"Nuevo"} {p.followup&&" · Seguimiento "+p.followup}</>}>
  {p.visits.length>0&&<><Contact b={p.visits[0]}/><History items={p.visits.filter(v=>v.office_hours)} isViewer={false} showToast={showToast}/></>}{p.latest&&<p>Último registro · {date(p.latest)}<br/>{p.shared} descargas compartidas · {p.diagnostics} diagnósticos vinculados {p.forms&&" · "+p.forms}</p>}<Timeline email={p.email}/><p>{p.registrations} inscripciones · {p.attended} asistencias QR · {p.meetings} reservas · {p.certificates} certificados</p>
  <form onSubmit={e=>{e.preventDefault();const f=values(e);action(db.from("contact_followup").upsert({...f,followup:f.followup||null,email:p.email}),showToast,reload)}}>
  <label>Organización<input name="organization" maxLength={100} defaultValue={p.organization||p.visits[0]?.intake?.company||""}/></label><label>Estado<select name="stage" defaultValue={p.stage||"Nuevo"}>{["Nuevo","Contactado","En acompañamiento","En pausa","Finalizado"].map(x=><option key={x}>{x}</option>)}</select></label><label>Etiquetas<input name="tags" maxLength={200} defaultValue={p.tags||""}/></label>
  <label>Seguimiento<input name="followup" type="date" defaultValue={p.followup||""}/></label>
- <label>Notas privadas · evita datos sensibles<textarea name="notes" maxLength={2000} defaultValue={p.notes||""}/></label><button>Guardar ficha</button></form></details>)}</>
+ <label>Notas privadas · evita datos sensibles<textarea name="notes" maxLength={2000} defaultValue={p.notes||""}/></label><button>Guardar ficha</button></form></ProfileSheet>)}</>
 }
 function Campaigns({showToast}){
  const [rows,load]=useRows(()=>db.from("mail_drafts").select("*").order("created_at",{ascending:false}));

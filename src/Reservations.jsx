@@ -170,7 +170,7 @@ export function Reservations({panel,session,isViewer,showToast,useRows,AgendaToo
  const manager=panel==="slots",member=panel==="member";
  const qs=new URLSearchParams(location.search),exact=panel==="book"&&qs.get("slot");
  const [selected,select]=useState(manager?qs.get("focus"):exact);
- const [tab,open]=useState(manager&&qs.get("status")==="pending"?"todo":"all"),[term,search]=useState("");
+ const [tab,open]=useState(manager&&!isViewer&&qs.has("new")?"new":manager&&qs.get("status")==="pending"?"todo":"all"),[term,search]=useState("");
  const [slots,load,err,loading]=useRows(()=>db.from("office_hours").select("*").gte("starts",new Date().toISOString()).order("starts"),[],15000);
  const [bookings,reload,problem,waiting]=useRows(()=>{
   if(!session)return Promise.resolve({data:[]});

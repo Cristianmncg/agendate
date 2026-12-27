@@ -1,3 +1,5 @@
+import {Experience} from "./Experience";
+import {PanelLeft,Compass,Plus} from "lucide-react";
 import {Finder,paths,address} from "./Explore";
 import {Inbox} from "./Management";
 import {useEffect,useState} from "react";
@@ -72,17 +74,20 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  useEffect(()=>expand(null),[view]);
  const tools=<><Finder groups={panel?groups:[]}/><button onClick={()=>theme(!dark)} aria-label={dark?"Modo claro":"Modo oscuro"}>{dark?<Sun size={17}/>:<Moon size={17}/>}</button>
  {isAdmin&&<button title="Cerrar sesión" aria-label="Cerrar sesión" onClick={handleSignOut}><LogOut size={17}/></button>}</>;
- if(panel)return <header className="workspace hk">
- <div className="topline"><button className="mobileMenu" aria-expanded={open} onClick={()=>toggle(!open)}>{open?<X/>:<Menu/>} Gestión</button>
- <div className="hkPath">{link("home","Ver sitio",Home)}{currentGroup&&<span>{currentGroup[0]} / <strong>{currentGroup[2][panel]}</strong></span>}</div><div className="account"><Inbox role={adminRole}/>{create.length>0&&<details className="hkDrop"><summary>+ Crear</summary><div>{create.map(([key,label])=><a key={key} href={"?view="+key+"&new=1"}>{label}</a>)}</div></details>}{link("member","Mi espacio",UserRound)}{tools}</div></div>
+ const [mode,setMode]=useState(""),[compact,fold]=useState(()=>localStorage.getItem("gc-compact")==="1");
+ useEffect(()=>{setMode("")},[view]);
+ const experience=<Experience {...{panel,view,groups,create,publicGroups,titles,navigate,mode,setMode}} group={currentGroup}/>;
+ if(panel)return <>{experience}<header className="workspace hk" data-compact={compact}>
+ <div className="topline"><button className="mobileMenu" aria-expanded={mode==="menu"} onClick={()=>setMode("menu")}>{open?<X/>:<Menu/>} Gestión</button>
+ <div className="hkPath"><button className="gcFold" aria-label={compact?"Mostrar barra lateral":"Plegar barra lateral"} aria-expanded={!compact} onClick={()=>{localStorage.setItem("gc-compact",compact?"0":"1");fold(!compact)}}><PanelLeft size={19}/></button>{link("home","Ver sitio",Home)}{currentGroup&&<span>{currentGroup[0]} / <strong>{currentGroup[2][panel]}</strong></span>}</div><div className="account"><Inbox role={adminRole}/><button className="gcHelp" title="Guía de esta sección" onClick={()=>setMode("guide")}><Compass size={17}/> Guía</button>{create.length>0&&<button className="gcCreate" onClick={()=>setMode("create")}><Plus size={16}/>Crear</button>}{link("member","Mi espacio",UserRound)}{tools}</div></div>
  {currentGroup&&Object.keys(currentGroup[2]).length>1&&<nav className="hkPages" aria-label="En esta sección">{Object.entries(currentGroup[2]).map(([key,label])=>link(key,label,null,panel===key))}</nav>}
  <aside className={open?"rail opened":"rail"}>{Brand}<small>{teamRoles.find(r=>r.value===adminRole)?.label}</small>
- <input type="search" className="hkSearch" placeholder="Buscar en Gestión" aria-label="Buscar en Gestión" value={query} onChange={e=>filter(e.target.value)}/>
+ <input type="search" className="hkSearch" placeholder="Filtrar secciones" aria-label="Buscar en Gestión" value={query} onChange={e=>filter(e.target.value)}/>
  {groups.map(([label,Icon,items])=>[label,Icon,Object.fromEntries(Object.entries(items).filter(([k,v])=>(label+" "+v).toLowerCase().includes(query.toLowerCase())))]).filter(g=>Object.keys(g[2]).length).map(([label,Icon,items])=><nav key={label} aria-label={label}><b><Icon size={15}/>{label}</b>
  {Object.entries(items).map(([key,title])=>link(key,title,null,panel===key))}</nav>)}
- {link("member","Seguridad y perfil",ShieldCheck)}</aside></header>;
- return <header className="workspace siteNav"><div className="topline">{Brand}
- <button className="mobileToggle" aria-expanded={open} aria-controls="publicNav" onClick={()=>{expand(null);toggle(!open)}}>{open?<X/>:<Menu/>} Menú</button>
+ <small>Ctrl + K · Buscar en el sitio</small>{link("member","Seguridad y perfil",ShieldCheck)}</aside></header></>;
+ return <>{experience}<header className="workspace siteNav"><div className="topline">{Brand}
+ <button className="mobileToggle" aria-expanded={mode==="menu"} aria-haspopup="dialog" onClick={()=>setMode("menu")}>{open?<X/>:<Menu/>} Menú</button>
  <nav id="publicNav" className={open?"isOpen":""} aria-label="Sitio público" onClick={e=>{if(e.target.closest("a"))expand(null)}}>
  {link("home","Inicio",null,view==="home")}
  {publicGroups.map(([label,keys])=><div key={label} className="navGroup" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))expand(v=>v===label?null:v)}}>
@@ -91,6 +96,6 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  {link("community","Comunidad",null,view==="community")}
  </nav>
  <div className="account">{link("member","Mi espacio",UserRound,view==="member")}
- {link("dashboard","Gestión",ShieldCheck,view==="dashboard")}{tools}</div></div></header>
+ {link("dashboard","Gestión",ShieldCheck,view==="dashboard")}{tools}</div></div></header></>
 }
 const titles={lab:"Laboratorio de valor",career:"Trayectoria",missing:"Página no encontrada",planner:"Calendario",dashboard:"Gestión",start:"Punto de partida",home:"Inicio",form:"Responder invitación",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula virtual",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar reunión",certificate:"Verificar certificado",privacy:"Privacidad"};

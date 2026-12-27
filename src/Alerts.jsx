@@ -1,3 +1,4 @@
+import {createPortal} from "react-dom";
 import React,{useEffect,useState} from "react";
 import {Bell,CheckCheck,CircleAlert,CircleCheck,Star,X} from "lucide-react";
 import "./alerts.css";
@@ -12,9 +13,11 @@ export function Toast({toast,close}){
  },[toast,hover,focus,close,error]);
  if(!toast)return null;
  const Icon=error?CircleAlert:CircleCheck;
- return <div className="gcToast" data-error={error} onMouseEnter={()=>over(true)} onMouseLeave={()=>over(false)} onFocus={()=>inside(true)} onBlur={()=>inside(false)} onKeyDown={e=>{if(e.key==="Escape")close(null)}}>
+ const message=<div className="gcToast" data-error={error} onMouseEnter={()=>over(true)} onMouseLeave={()=>over(false)} onFocus={()=>inside(true)} onBlur={()=>inside(false)} onKeyDown={e=>{if(e.key==="Escape")close(null)}}>
  <Icon aria-hidden size={24}/><div role={error?"alert":"status"}><strong>{error?"Revisa este aviso":"Gestiona con Cristian"}</strong>{toast.message}</div>
- <button type="button" aria-label="Cerrar aviso" onClick={()=>close(null)}><X size={18}/></button></div>
+ <button type="button" aria-label="Cerrar aviso" onClick={()=>close(null)}><X size={18}/></button></div>;
+ const sheet=document.querySelector("dialog.gcSide[open]");
+ return sheet?createPortal(message,sheet):message;
 }
 
 export function Notices({notices,pending,rate,mark,date}){
