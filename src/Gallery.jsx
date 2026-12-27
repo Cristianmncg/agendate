@@ -28,7 +28,7 @@ export function Gallery({items,label,preview=false}){
  return <Tag key={items[i].id||i} className="gcFloat" style={{"--off":offset,"--abs":Math.abs(offset),"--tilt":(-offset*14)+"deg",zIndex:4-Math.abs(offset)}} {...(offset?{type:"button",onClick:()=>set(i),"aria-label":"Mostrar "+x.title}:preview?{}:{href:x.href})}>
  {x.image?<img src={x.image} alt=""/>:<div className="gcMonogram"><Icon size={84} strokeWidth={1}/></div>}
  <span className="gcKind"><Icon size={15}/>{x.type}</span>
- <div><small>{x.subtitle}</small><strong>{x.title}</strong>{!offset&&<><p>{x.text}</p>{!preview&&<span>Ver detalles <ArrowUpRight size={17}/></span>}</>}</div>
+ <div>{x.subtitle!==x.type&&<small>{x.subtitle}</small>}<strong>{x.title}</strong>{!offset&&<><p>{x.text}</p>{!preview&&<span>Ver detalles <ArrowUpRight size={17}/></span>}</>}</div>
  </Tag>
  })}</div>
  {n>1&&<div className="gcPager"><button aria-label="Anterior" onClick={()=>move(-1)}><ArrowLeft size={18}/></button><span aria-live="polite">{pos+1} / {n} · {featured.title}</span><button aria-label="Siguiente" onClick={()=>move(1)}><ArrowRight size={18}/></button></div>}

@@ -19,7 +19,7 @@ export default function Cover({items,profile,photo,brand}){
  <div className="lead"><div><div id="liveSpot" aria-live="polite"/><span className="eyebrow">{profile?.category||"Cristian Cortés"}</span>
  <h1>{profile?.title&&profile.title!=="Gestiona con Cristian"?profile.title:<>Valor, estrategia<br/><em>y mercadeo.</em></>}</h1>
  <p>{profile?.summary||"¿Tienes una idea y no sabes por dónde empezar? ¿Tu negocio trabaja cada vez más y consigue cada vez menos? Aquí aprenderás a identificar dónde se crea el valor, dónde se pierde y cómo aprovecharlo."}</p>
- <div className="ctas"><a href="/laboratorio?ruta=idea">Tengo una idea ↗</a><a href="/laboratorio?ruta=negocio">Ya tengo un negocio →</a></div><a className="gcStartLink" href="/punto-de-partida">Preparar mi entrevista · Punto de partida ↗</a></div>
+ <div className="ctas"><a href="/laboratorio?ruta=idea">Tengo una idea ↗</a><a href="/laboratorio?ruta=negocio">Ya tengo un negocio →</a></div><a className="gcStartLink" href="/punto-de-partida">Punto de partida · Diagnóstico ↗</a></div>
  <div className="photo"><span aria-hidden="true" className="gcOrbit"/><img src={photo} alt="Cristian" fetchPriority="high"/><a href={"https://www.instagram.com/"+instagram+"/"} target="_blank" rel="noopener noreferrer">@{instagram} ↗</a></div></div>
  <Features items={items}/>
  <nav className="ribbon" aria-label="Accesos rápidos">
