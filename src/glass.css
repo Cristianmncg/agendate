@@ -151,3 +151,34 @@ body:has(.glassOverview){background:#19191c}
 }
 
 @media(max-width:380px){.edition.publicShell .gcCover .lead{padding-inline:16px}.edition.publicShell .gcCover .lead .ctas a{padding-inline:8px}}
+
+.gcGallery3{container-type:inline-size;padding:clamp(26px,5vw,74px) 0 22px}
+.gcGallery3 .gcBlur{inset:-1%;width:102%;height:102%;filter:blur(2px) brightness(.78);opacity:1}
+.gcGallery3 .gcStack{perspective:none;min-height:0}
+.gcGallery3 .gcStack .gcFloat{width:min(38%,424px);height:auto;aspect-ratio: .71;transform:translateX(calc(var(--off)*43%)) translateY(calc(var(--abs)*3%)) perspective(950px) rotateY(var(--tilt)) scale(calc(1 - var(--abs)*.16));border:1.5px solid #fff9;box-shadow:0 22px 42px #0006}
+.gcGallery3 .gcStack .gcFloat>div:last-child{background:linear-gradient(#161718a6,#181817dc);backdrop-filter:blur(25px);padding:22px 8%;min-height:34%;text-align:left}
+.gcGallery3 .gcStack .gcFloat strong{font-weight:400;letter-spacing:-.025em}
+.gcGallery3 .gcStack .gcFloat p{-webkit-line-clamp:4}
+.gcCount{float:right;font:400 13px/32px Arial;margin-left:6px}
+.gcGallery3 .gcFloat .gcKind{align-self:center;background:#29262163;border:1px solid #fff3}
+.gcGallery3 .gcStack button.gcFloat .gcKind{visibility:hidden}
+.gcGallery3 .gcStack button.gcFloat>div:last-child{margin-top:auto;padding:8% 6%;min-height:24%;background:linear-gradient(transparent,#141310bf);backdrop-filter:none}
+.gcGallery3 .gcStack button.gcFloat strong{font-size:19px;max-width:38%;overflow-wrap:anywhere}
+.gcGallery3 .gcStack button.gcFloat[data-side="1"] strong{margin-left:auto}
+.gcGallery3 .gcStack button.gcFloat small{display:none}
+.gcGallery3 .gcPager{background:#44393388;width:min(82%,420px);box-sizing:border-box;border-radius:60px;padding:10px 15px;gap:14px;margin-top:20px;text-align:left}
+.gcPager img{width:64px;height:64px;object-fit:cover;border-radius:50%;border:1px solid #fffa}
+.gcGallery3 .gcPager span{flex:1;font-size:16px}
+.gcPager span small{font:400 12px/2 Arial;color:#fff}
+.gcDots{display:flex;gap:6px;justify-content:center;margin-top:14px}
+.gcDots i{width:6px;height:6px;background:#fff6;border-radius:9px}
+.gcDots i[data-active=true]{width:20px;background:white}
+@container(max-width:900px){
+.gcGallery3 .gcStack .gcFloat{width:min(72%,346px);min-height:365px}
+.gcGallery3 .gcStack .gcFloat>div:last-child{padding:14px}
+.gcGallery3 .gcStack .gcFloat p{-webkit-line-clamp:3}
+.gcGallery3 .gcPager{width:93%;gap:7px;padding:8px}
+.gcPager img{width:40px;height:40px}
+.gcGallery3 .gcPager span{font-size:14px}
+.gcGallery3 .gcStack button.gcFloat strong{visibility:hidden}
+}

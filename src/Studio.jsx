@@ -1,4 +1,4 @@
-import {Gallery} from "./Gallery";
+import {Gallery,PhotoPreview,validPhoto} from "./Gallery";
 import {CourseCard,Progress,EmptyCourses} from "./Editorial";
 import {analytics} from "./Privacy";
 import {Lab,Weekly} from "./Lab";
@@ -256,10 +256,11 @@ function Editor({uid,initial,close,showToast}){
  }
  async function save(mode){
   if(!x.title?.trim())return showToast("Escribe un título.","error");
+  if(!validPhoto(x.cover))return showToast("Usa el enlace directo de la imagen.","error");
   if([x.cover,x.link].some(v=>v&&!url(v)))return showToast("Usa enlaces https://","error");
   if(x.kind==="resource"&&!file&&!x.file_path&&!x.link)return showToast("Adjunta un archivo o escribe un enlace.","error");
   if(mode==="schedule"&&!(new Date(x.published_at)>new Date()))return showToast("Elige una fecha futura.","error");
-  const data={...x,title:x.title.trim(),updated_at:today(),published_at:mode==="draft"?null:mode==="now"?today():x.published_at};
+  const data={...x,cover:x.cover?.trim()||"",title:x.title.trim(),updated_at:today(),published_at:mode==="draft"?null:mode==="now"?today():x.published_at};
   if(file&&file.size>20971520)return showToast("El archivo supera 20 MB.","error");
   wait(true);
   if(file){
@@ -288,7 +289,7 @@ function Editor({uid,initial,close,showToast}){
  {x.kind==="project"&&<label><input type="checkbox" checked={!!x.case_study} onChange={e=>update("case_study",e.target.checked)}/> Mostrar como caso de éxito</label>}
  {quote&&<label>Proyecto publicado relacionado<select value={x.project_ref||""} onChange={e=>update("project_ref",e.target.value||null)}><option value="">Sin vincular</option>{projects?.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>}
  {!profile&&<div className="tiles">{field("category",quote?"Cargo o empresa":x.kind==="project"?"Estado del proyecto":x.kind==="milestone"?"Fecha o periodo · institución":"Categoría")}{field("tags","Etiquetas separadas por comas")}</div>}
- <div className="tiles">{field("cover","Imagen de portada · URL https","url")}{field("link","Enlace externo · URL https","url")}</div>
+ <div className="tiles">{field("cover","Portada · Imgur o URL https","url")}{field("link","Enlace externo · URL https","url")}</div><PhotoPreview value={x.cover}/>
  {x.kind==="post"&&<details><summary>Vista previa para redes</summary><article className="paper"><Picture item={x}/><small>GESTIONA CON CRISTIAN</small><h3>{x.title}</h3><p>{x.summary}</p></article></details>}
  {x.kind==="resource"&&<label>Archivo · PDF, Office, imagen o texto · máx. 20 MB {file?.name||x.file_name}<input type="file" accept=".pdf,.docx,.pptx,.xlsx,.jpg,.jpeg,.webp,.png,.txt" onChange={e=>pick(e.target.files[0])}/></label>}
  <div className="actions">{[["Título","\n## ",""],["Negrita","**"],["Cursiva","*"],["Lista","\n- ",""],["Cita","\n> ",""],["Enlace","[","](https://)"],["Imagen","![","](https://)"]].map(([label,a,b])=><button className="light" key={label} onClick={()=>format(a,b)}>{label}</button>)}</div>

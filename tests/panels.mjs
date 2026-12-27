@@ -107,3 +107,7 @@ const deck=Array.from({length:5},(_,id)=>({kind:"milestone",id,title:"Etapa "+id
 assert.match(render(api.Gallery,{items:deck}),/trayectoria\?item=0/);
 assert.doesNotMatch(render(api.Gallery,{items:deck,preview:true}),/href=/);
 assert.match(render(api.Gallery,{items:[{event_date:"2026-12-01",id:"abc"}]}),/eventos\?event=abc/);
+
+assert.ok(api.validPhoto("https://i.imgur.com/abc123.jpg"));
+assert.ok(!api.validPhoto("https://imgur.com/a/album"));
+assert.ok(!api.validPhoto("data:image/png,example"));

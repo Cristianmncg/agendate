@@ -1,4 +1,4 @@
-import {Gallery} from "./Gallery";
+import {Gallery,PhotoPreview,validPhoto} from "./Gallery";
 import {EventStamp} from "./Editorial";
 import {analytics} from "./Privacy";
 import {Toast} from "./Alerts";
@@ -3014,6 +3014,7 @@ function EventFormModal({ initial, onSave, onClose }) {
 
   const handleSave = async () => {
     if (!title.trim() || !eventDate) return;
+    if(mediaType==="image"&&!validPhoto(mediaUrl))return alert("Usa el enlace directo de la imagen.");
     if(["host","partner"].includes(participation.type)&&!participation.owner.trim())return alert("Escribe el nombre del responsable del evento.");
     if(participation.type==="partner"&&!participation.roles.length)return alert("Elige cómo participas en el evento.");
     if((participation.stream||participation.broadcast)&&!/^https:\/\/[^\s]+$/i.test(participation.stream))return alert("Añade un enlace público HTTPS válido o desactiva la transmisión.");
@@ -3131,9 +3132,10 @@ function EventFormModal({ initial, onSave, onClose }) {
 
       <div style={{ marginBottom: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 260px" }}>
-          <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Imagen o video (URL)</div>
+          <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Imagen de Imgur o video (URL)</div>
           <input value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} placeholder="https://... (o un enlace de YouTube/Vimeo)" style={{ ...inputStyle, width: "100%" }} />
         </div>
+        {mediaType==="image"&&<PhotoPreview value={mediaUrl}/>}
         {mediaUrl.trim() && (
           <div>
             <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Tipo</div>
