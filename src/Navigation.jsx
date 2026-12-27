@@ -22,7 +22,7 @@ function sections(role){
     groups.push(["Eventos",CalendarCheck,{"manage-events":"Programación",...(edit && {checkin:"Control QR"}),"manage-history":"Histórico",analytics:"Estadísticas",awards:"Certificados y encuestas",...(edit && {site:"Portada y boletín"})}]);
   }
   if(both||["blog","blog_viewer"].includes(role))groups.push(["Blog",Layers,{articles:"Artículos",...(["owner","blog"].includes(role)&&{comments:"Comentarios"})}]);
-  if(role==="owner")groups.push(["Marca",Home,{profile:"Portada",media:"Archivos",project:"Proyectos",quote:"Opiniones",resource:"Recursos",course:"Aula virtual",moderation:"Comunidad"}]);
+  if(role==="owner")groups.push(["Marca",Home,{profile:"Quién soy",milestone:"Trayectoria",media:"Archivos",project:"Proyectos",quote:"Opiniones",resource:"Recursos",course:"Aula virtual",moderation:"Comunidad"}]);
   if(role==="owner") groups.push(["Comunicación",Users,{contacts:"Contactos",campaigns:"Campañas"}],["Sistema",Settings,{rights:"Privacidad y bajas",retention:"Conservación y seguridad",admins:"Cuentas y permisos",settings:"Personalización",activity:"Actividad y copias",health:"Estado del sistema"}]);
   return groups;
 }
@@ -59,7 +59,7 @@ export function useNavigation(){
 
 export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}){
  const groups=sections(adminRole);
- const create=Object.entries({agenda:"Asunto","manage-events":"Evento",slots:"Horario",articles:"Artículo",project:"Proyecto",resource:"Recurso",course:"Curso"}).filter(([key])=>!adminRole?.endsWith("viewer")&&groups.some(g=>key in g[2]));
+ const create=Object.entries({agenda:"Asunto","manage-events":"Evento",slots:"Horario",articles:"Artículo",project:"Proyecto",milestone:"Hito de trayectoria",resource:"Recurso",course:"Curso"}).filter(([key])=>!adminRole?.endsWith("viewer")&&groups.some(g=>key in g[2]));
  const [query,filter]=useState("");
  const [open,toggle]=useState(false),[dark,theme]=useState(()=>localStorage.getItem("gc-theme")==="dark");
  useEffect(()=>{document.documentElement.dataset.theme=dark?"dark":"light";localStorage.setItem("gc-theme",dark?"dark":"light")},[dark]);

@@ -1,3 +1,4 @@
+import {Gallery} from "./Gallery";
 import {EventStamp} from "./Editorial";
 import {analytics} from "./Privacy";
 import {Toast} from "./Alerts";
@@ -1922,34 +1923,14 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
           {!!upcoming.length&&<div className="comingHead"><h3>Próximos eventos · {upcoming.length}</h3><a href="/eventos">Ver la agenda ↗</a></div>}
           {bannerEvent && <EventBanner event={bannerEvent} onSelectEvent={onSelectEvent} />}
 
-          {featuredEvents.length > 0 && (
-            <div>
-              <FieldLabel>Eventos destacados</FieldLabel>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16, marginTop: 12 }}>
-                {featuredEvents.map((e) => (
-                  <EventHomeCard key={e.id} event={e} occupancy={occupancy} onSelectEvent={onSelectEvent} categoryName={categoryName(e.category_id)} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {nextEvents.length > 0 && (
-            <div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16, marginTop: 12 }}>
-                {nextEvents.map((e) => (
-                  <EventHomeCard key={e.id} event={e} occupancy={occupancy} onSelectEvent={onSelectEvent} categoryName={categoryName(e.category_id)} />
-                ))}
-              </div>
-            </div>
-          )}
-
+          <Gallery label="Próximos eventos" items={[...featuredEvents,...nextEvents]}/>
           {!failed&&!upcoming.length&&!running.length&&<aside className="quietEvent"><Calendar size={26}/><div><strong>Próximas fechas por anunciar</strong><p>Recibe un aviso cuando se abran nuevas inscripciones.</p></div></aside>}
           {past.length > 0 && (
             <div>
               <FieldLabel>Así fue</FieldLabel>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 14, marginTop: 12 }}>
                 {past.map((e) => (
-                  <div key={e.id} onClick={() => location.assign("?view=archive#"+e.id)} style={{ cursor: "pointer", borderRadius: 16, overflow: "hidden", opacity: 0.92 }}>
+                  <div key={e.id} onClick={() => location.assign("/eventos?event="+e.id)} style={{ cursor: "pointer", borderRadius: 16, overflow: "hidden", opacity: 0.92 }}>
                     {e.media_url ? (
                       <EventMedia url={e.media_url} type={e.media_type} aspectRatio="4:5" />
                     ) : (
@@ -1972,7 +1953,7 @@ function EventsHomeView({ showToast, onSelectEvent, onSeeAll }) {
 }
 
 function EventsPublicView({ showToast, focusEventId, archive }) {
-  const [queryEvent,filterEvent]=useState("");
+  const [queryEvent,filterEvent]=useState(""),[gallery,viewGallery]=useState(true);
   const [events, setEvents] = useState([]);
   const [occupancy, setOccupancy] = useState({});
   const [loading, setLoading] = useState(true);
@@ -2060,11 +2041,11 @@ function EventsPublicView({ showToast, focusEventId, archive }) {
   const matching=events.filter(e=>[e.title,e.location,e.description].join(" ").toLowerCase().includes(queryEvent.trim().toLowerCase()));
   const active=matching.filter(e=>eventDateTimeUTC(e).start<=new Date());
   const groups=archive?[["Histórico",matching]]:[["En curso ahora",active],["Próximos eventos",matching.filter(e=>!active.includes(e))]];
-  return <><div className="gcFind"><input type="search" aria-label="Buscar evento" value={queryEvent} placeholder="Buscar por nombre o lugar" onChange={e=>filterEvent(e.target.value)}/><span>{matching.length} de {events.length}</span></div>{!matching.length&&<p>No hay coincidencias. Prueba otro lugar o título.</p>}{groups.map(([label,rows])=>rows.length?<section key={label}>
-    {!archive&&<h2>{label}</h2>}
+  return <><div className="gcFind"><input type="search" aria-label="Buscar evento" value={queryEvent} placeholder="Buscar por nombre o lugar" onChange={e=>filterEvent(e.target.value)}/><button style={ghostButtonStyle} onClick={()=>viewGallery(!gallery)}>{gallery?"Ver lista":"Ver galería"}</button></div>{!matching.length&&<p>No hay coincidencias. Prueba otro lugar o título.</p>}{groups.map(([label,rows])=>rows.length?<section key={label}>
+    {!archive&&<h2>{label}</h2>}{gallery?<Gallery items={rows} label={label}/>:
     <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(320px,100%),1fr))",gap:20,alignItems:"start" }}>
       {rows.map(event=><EventCard key={event.id} event={event} occupancy={occupancy} showToast={showToast} isFocused={archive&&event.id===location.hash.slice(1)} onRecheckCapacity={recheckCapacity} onRegistered={handleRegistered}/>)}
-    </div></section>:null)}</>;
+    </div>}</section>:null)}</>;
 }
 
 /* =========================================================================

@@ -5,7 +5,7 @@ import {renderToStaticMarkup} from "react-dom/server";
 globalThis.location=new URL("https://example.org/");
 globalThis.localStorage=globalThis.sessionStorage={getItem:()=>null};
 globalThis.window={location};
-const result=await build({stdin:{contents:'export * from "./src/Reservations";export * from "./src/Contribution";export * from "./src/Front";export * from "./src/EventIdentity";export * from "./src/Planner";export * from "./src/Explore";export * from "./src/Meeting";export * from "./src/Sharing";export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
+const result=await build({stdin:{contents:'export * from "./src/Reservations";export * from "./src/Gallery";export * from "./src/Contribution";export * from "./src/Front";export * from "./src/EventIdentity";export * from "./src/Planner";export * from "./src/Explore";export * from "./src/Meeting";export * from "./src/Sharing";export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
 const {createRequire}=await import("node:module");
 const mod={exports:{}};
 new Function("module","require",result.outputFiles[0].text)(mod,createRequire(import.meta.url));
@@ -100,3 +100,10 @@ for(const [role,panel] of [["owner","dashboard"],["viewer","dashboard"],["blog",
  if(role==="blog")assert.ok(!dock.includes("Reservas"));
 }
 console.log("Barra móvil verificada para administración, equipos, lectura y visitantes");
+
+assert.equal(api.resolvePanel("milestone","owner"),"milestone");
+assert.equal(api.resolvePanel("milestone","blog"),null);
+const deck=Array.from({length:5},(_,id)=>({kind:"milestone",id,title:"Etapa "+id}));
+assert.match(render(api.Gallery,{items:deck}),/trayectoria\?item=0/);
+assert.doesNotMatch(render(api.Gallery,{items:deck,preview:true}),/href=/);
+assert.match(render(api.Gallery,{items:[{event_date:"2026-12-01",id:"abc"}]}),/eventos\?event=abc/);

@@ -1,3 +1,4 @@
+import {Graph} from "./Gallery";
 import {Bell} from "lucide-react";
 import {useEffect,useState} from "react";
 import {supabase as db} from "./lib/supabaseClient";
@@ -11,7 +12,7 @@ export function Trends(){
  x.writeFile(w,"gestion-mensual.xlsx")
  }
  const max=Math.max(1,...rows.map(x=>Number(x[field])));
- return <section className="paper"><h2>Últimos seis meses</h2><p>Mes actual en curso · Fechas UTC. Las lecturas cuentan aperturas. La estimación de visitantes cuenta cada navegador una vez al mes en la portada y puede variar si se borran sus datos.</p>
+ return <section className="paper visualTrends"><h2>Últimos seis meses</h2><Graph rows={rows} field={field} title={fields[field]}/><p>Mes actual en curso · Fechas UTC. Las lecturas cuentan aperturas. La estimación de visitantes cuenta cada navegador una vez al mes en la portada y puede variar si se borran sus datos.</p>
  <div className="actions"><select aria-label="Indicador" value={field} onChange={e=>choose(e.target.value)}>{Object.entries(fields).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
  <button disabled={!rows.length} onClick={exportFile}>Exportar Excel</button><button className="light" onClick={()=>window.print()}>Imprimir / PDF</button></div>
  {err||rows.map(r=><div className="trend" key={r.month}><span>{r.month.slice(0,7)}</span><progress value={Number(r[field])} max={max}/><b>{r[field]??"—"}</b></div>)}</section>

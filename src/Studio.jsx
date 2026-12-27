@@ -1,3 +1,4 @@
+import {Gallery} from "./Gallery";
 import {CourseCard,Progress,EmptyCourses} from "./Editorial";
 import {analytics} from "./Privacy";
 import {Lab,Weekly} from "./Lab";
@@ -17,19 +18,19 @@ import {ArrowUpRight,Download,MessageCircle,BookOpen,Instagram,FolderOpen,Layers
 import {supabase as db} from "./lib/supabaseClient";
 import "./studio.css";
 
-const kinds={course:"Aula virtual",post:"Blog",project:"Proyectos",quote:"Opiniones",resource:"Recursos",profile:"Mi portada"};
-const singular={course:"Curso",post:"Artículo",project:"Proyecto",quote:"Opinión",resource:"Recurso",profile:"Perfil"};
+const kinds={milestone:"Mi trayectoria",course:"Aula virtual",post:"Blog",project:"Proyectos",quote:"Opiniones",resource:"Recursos",profile:"Quién soy y portada"};
+const singular={milestone:"Hito",course:"Curso",post:"Artículo",project:"Proyecto",quote:"Opinión",resource:"Recurso",profile:"Perfil"};
 const storage=db.storage.from("community-files");
 const today=()=>new Date().toISOString();
 const date=x=>new Date(x).toLocaleDateString("es-CO",{day:"numeric",month:"short",year:"numeric"});
 const local=x=>new Date(new Date(x).getTime()-new Date(x).getTimezoneOffset()*60000).toISOString().slice(0,16);
 const live=x=>x.published_at && new Date(x.published_at)<=new Date();
 const url=x=>/^https:\/\//i.test(x||"") ? x : "";
-const routes={course:"courses",post:"blog",project:"projects",quote:"reviews",resource:"resources"};
+const routes={milestone:"career",course:"courses",post:"blog",project:"projects",quote:"reviews",resource:"resources"};
 const href=x=>address(routes[x.kind],x.id);
 const visibleFields="id,post_id,author,message,reply,approved,created_at,featured,solved,category,parent_id";
 export const publicPages=["lab","career","courses","blog","projects","reviews","resources","community"];
-export const studioPages=["course","articles","comments","profile","project","quote","resource","moderation"];
+export const studioPages=["milestone","course","articles","comments","profile","project","quote","resource","moderation"];
 
 function useItems(kind,admin=false){
  const [items,set]=useState(null),[error,fail]=useState(""),[revision,refresh]=useState(0);
@@ -108,7 +109,7 @@ export function BrandHome({brand,children}){
  useEffect(()=>{db.from("conversations").select(visibleFields).is("post_id",null).eq("approved",true).order("featured",{ascending:false}).order("created_at",{ascending:false}).limit(2).then(({data})=>set(data||[]))},[]);
  return <>
  <div className="studio">
-  <Cover profile={profile} photo={url(profile?.cover)||"/cristian.png"} brand={brand}/>
+  <Cover items={items} profile={profile} photo={url(profile?.cover)||"/cristian.png"} brand={brand}/>
   {error && <p>{error}</p>}
   <Front items={items}/>
   <Impact/>
@@ -126,15 +127,22 @@ export function BrandHome({brand,children}){
 export function Library({view,session,showToast,adminRole}){
  const kind=Object.keys(routes).find(k=>routes[k]===view);
  const id=new URLSearchParams(location.search).get("item");
- const [items,,error]=useItems(kind);
+ const [items,,error]=useItems(view==="career"?undefined:kind);
  const [progress,setProgress]=useState([]);
  useEffect(()=>{if(session&&kind==="course")db.from("saved_content").select("item,lesson").gte("lesson",0).then(({data})=>setProgress(data||[]))},[kind,session?.user.id]);
+ const [cards,switchCards]=useState(true);
  const [term,search]=useState(""),[category,choose]=useState(""),[order,sort]=useState("featured");
  if(view==="community")return <div className="studio"><Weekly/><Conversation session={session} showToast={showToast}/></div>;
  if(!items)return <Skeleton/>;if(error)return <p role="alert">{error} <button onClick={()=>location.reload()}>Reintentar</button></p>;
  if(view==="lab")return <Lab items={items} Tiles={Tiles}/>;
- if(view==="career")return <div className="studio"><h1>Mi trayectoria</h1>{items.filter(x=>x.kind==="profile").map(x=><Reading key={x.id} item={x}/>)}<h2>Proyectos y experiencias</h2><Tiles items={items.filter(x=>x.kind==="project")}/><a href="/opiniones">Lo que dicen mis clientes →</a></div>;
- const item=items.find(i=>i.id===id);
+ if(view==="career"&&!id){
+  const bio=items.find(i=>i.kind==="profile"),steps=items.filter(i=>i.kind==="milestone"),projects=items.filter(i=>i.kind==="project");
+  return <div className="studio"><section className="whoGlass"><img src={url(bio?.cover)||"/cristian.png"} alt={bio?.category||"Cristian Cortés"}/><div><small>QUIÉN SOY</small><h1>{bio?.category||"Cristian Cortés"}</h1><Markdown>{bio?.body||bio?.summary||"En Gestiona con Cristian comparto herramientas para entender dónde se crea, se pierde y se comunica el valor de una idea o un negocio."}</Markdown>{url(bio?.link)&&<a href={bio.link}>Más sobre mí ↗</a>}</div></section>
+  {steps.length>0&&<><h2>Mi trayectoria</h2><Gallery items={steps} label="Mi trayectoria"/></>}
+  {projects.length>0&&<><h2>Proyectos</h2><Gallery items={projects} label="Proyectos"/></>}
+  <div className="actions"><a href="/proyectos">Ver proyectos →</a><a href="/opiniones">Opiniones →</a></div></div>
+ }
+ const item=items.find(i=>i.id===id&&i.kind===kind);
  const track=kind==="course"&&item?.category?items.filter(x=>x.category===item.category).sort((a,b)=>a.published_at.localeCompare(b.published_at)):[];
  if(id)return <div className="studio"><a href={"?view="+view}>← {kinds[kind]}</a>{item?<>{track.length>1&&<details className="paper"><summary>Ruta de aprendizaje · {item.category} · Curso {track.findIndex(x=>x.id===id)+1} de {track.length}</summary><ol>{track.map(x=><li key={x.id}><a href={href(x)} aria-current={x.id===id?"page":undefined}>{x.title}</a></li>)}</ol></details>}<Reading key={item.id} item={item}/>{kind==="post"&&items.some(x=>x.id!==id&&x.category===item.category)&&<><h3>Más sobre este tema</h3><Tiles items={items.filter(x=>x.id!==id&&x.category===item.category).slice(0,3)}/></>}{kind==="post"&&<Conversation session={session} post={id} showToast={showToast}/>}</>:<p>Esta publicación no está disponible.</p>}</div>;
  if(!items.length)return <div className="studio"><EmptyLibrary kind={kind} role={adminRole}/>{kind==="course"&&<EmptyCourses/>}</div>;
@@ -144,7 +152,7 @@ export function Library({view,session,showToast,adminRole}){
  <div className="actions filtersBar"><input type="search" aria-label="Buscar" value={term} onChange={e=>search(e.target.value)} placeholder="Buscar por título, tema o etiqueta…"/>
  <select aria-label="Ordenar" value={order} onChange={e=>sort(e.target.value)}><option value="featured">Destacados</option><option value="date">Más recientes</option><option value="title">Título A–Z</option></select>
  <select aria-label="Categoría" value={category} onChange={e=>choose(e.target.value)}><option value="">Todas las categorías</option>{[...new Set(items.map(i=>i.category).filter(Boolean))].map(c=><option key={c}>{c}</option>)}</select></div>
- {filtered.length?<Tiles progress={progress} items={order==="featured"?filtered:filtered.slice().sort((a,b)=>order==="date"?Date.parse(b.published_at)-Date.parse(a.published_at):a.title.localeCompare(b.title,"es"))}/>:<div className="paper"><p>No encontramos coincidencias. Prueba otra palabra o categoría.</p><button className="light" onClick={()=>{search("");choose("")}}>Limpiar filtros</button></div>}</div>
+ {kind==="project"&&<button className="light" onClick={()=>switchCards(!cards)}>{cards?"Ver en lista":"Ver galería"}</button>}{filtered.length?kind==="project"&&cards?<Gallery items={order==="featured"?filtered:filtered.slice().sort((a,b)=>order==="date"?Date.parse(b.published_at)-Date.parse(a.published_at):a.title.localeCompare(b.title,"es"))} label="Proyectos"/>:<Tiles progress={progress} items={order==="featured"?filtered:filtered.slice().sort((a,b)=>order==="date"?Date.parse(b.published_at)-Date.parse(a.published_at):a.title.localeCompare(b.title,"es"))}/>:<div className="paper"><p>No encontramos coincidencias. Prueba otra palabra o categoría.</p><button className="light" onClick={()=>{search("");choose("")}}>Limpiar filtros</button></div>}</div>
 }
 
 export function Account(){
@@ -273,18 +281,19 @@ function Editor({uid,initial,close,showToast}){
  <p>{restore?<><button onClick={()=>{set({...x,...restore});offer(null)}}>Recuperar texto de esta pestaña</button> <button className="light" onClick={()=>{sessionStorage.removeItem(key);offer(null)}}>Descartar copia local</button></>:"Respaldo temporal del texto en esta pestaña. Guarda el borrador antes de cerrarla."}</p>
  {x.id&&x.kind==="post"&&<Versions item={x} restore={fields=>set({...x,...fields})}/>}
  {x.id&&x.kind==="course"&&<CourseTools item={x} toast={showToast}/>}
- {preview?<Reading item={x} preview/>:<div className="paper">
- {field("title",profile?"Nombre de marca":quote?"Nombre del cliente":"Título","text",{maxLength:180})}
- <label>{quote?"Testimonio autorizado":profile?"Presentación":"Resumen"}<textarea rows={3} value={x.summary||""} onChange={e=>update("summary",e.target.value)}/></label>
+ {preview?<>{["milestone","project"].includes(x.kind)&&<Gallery items={[x]} label="Vista previa" preview/>}<Reading item={x} preview/></>:<div className="paper">
+ {profile&&field("category","Nombre visible en Quién soy y en la portada","text",{maxLength:90})}
+ {field("title",profile?"Titular de portada (Gestiona con Cristian usa el diseño original)":quote?"Nombre del cliente":"Título","text",{maxLength:180})}
+ <label>{quote?"Testimonio autorizado":profile?"Introducción breve de portada":"Resumen"}<textarea rows={3} value={x.summary||""} onChange={e=>update("summary",e.target.value)}/></label>
  {x.kind==="project"&&<label><input type="checkbox" checked={!!x.case_study} onChange={e=>update("case_study",e.target.checked)}/> Mostrar como caso de éxito</label>}
  {quote&&<label>Proyecto publicado relacionado<select value={x.project_ref||""} onChange={e=>update("project_ref",e.target.value||null)}><option value="">Sin vincular</option>{projects?.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>}
- {!profile&&<div className="tiles">{field("category",quote?"Cargo o empresa":x.kind==="project"?"Estado del proyecto":"Categoría")}{field("tags","Etiquetas separadas por comas")}</div>}
+ {!profile&&<div className="tiles">{field("category",quote?"Cargo o empresa":x.kind==="project"?"Estado del proyecto":x.kind==="milestone"?"Fecha o periodo · institución":"Categoría")}{field("tags","Etiquetas separadas por comas")}</div>}
  <div className="tiles">{field("cover","Imagen de portada · URL https","url")}{field("link","Enlace externo · URL https","url")}</div>
  {x.kind==="post"&&<details><summary>Vista previa para redes</summary><article className="paper"><Picture item={x}/><small>GESTIONA CON CRISTIAN</small><h3>{x.title}</h3><p>{x.summary}</p></article></details>}
  {x.kind==="resource"&&<label>Archivo · PDF, Office, imagen o texto · máx. 20 MB {file?.name||x.file_name}<input type="file" accept=".pdf,.docx,.pptx,.xlsx,.jpg,.jpeg,.webp,.png,.txt" onChange={e=>pick(e.target.files[0])}/></label>}
  <div className="actions">{[["Título","\n## ",""],["Negrita","**"],["Cursiva","*"],["Lista","\n- ",""],["Cita","\n> ",""],["Enlace","[","](https://)"],["Imagen","![","](https://)"]].map(([label,a,b])=><button className="light" key={label} onClick={()=>format(a,b)}>{label}</button>)}</div>
  {x.kind==="post"&&<button className="light" onClick={()=>splitView(!split)} aria-pressed={split}>{split?"Ocultar lectura en vivo":"Mostrar lectura en vivo"}</button>}
- <div className={split?"splitEdit":""}><label>Contenido · Markdown {x.kind==="course"&&" · Separa lecciones con --- en una línea propia. Usa ## para módulos y enlaces HTTPS para videos o archivos."}<textarea rows={x.kind==="post"?16:5} ref={text} value={x.body||""} onChange={e=>update("body",e.target.value)}/></label>{split&&<div className="reading"><Markdown>{x.body||""}</Markdown></div>}</div>
+ <div className={split?"splitEdit":""}><label>{profile?"Quién soy · biografía":x.kind==="milestone"?"Historia y aprendizajes":"Contenido · Markdown"} {x.kind==="course"&&" · Separa lecciones con --- en una línea propia. Usa ## para módulos y enlaces HTTPS para videos o archivos."}<textarea rows={x.kind==="post"?16:5} ref={text} value={x.body||""} onChange={e=>update("body",e.target.value)}/></label>{split&&<div className="reading"><Markdown>{x.body||""}</Markdown></div>}</div>
  {!profile&&<label><input type="checkbox" checked={!!x.featured} onChange={e=>update("featured",e.target.checked)}/> Destacar en portada</label>}
  <label>Fecha de publicación · hora local<input type="datetime-local" value={x.published_at?local(x.published_at):""} onChange={e=>update("published_at",e.target.value?new Date(e.target.value).toISOString():null)}/></label>
  </div>}
@@ -320,10 +329,11 @@ function Desk({uid,kind,showToast,isViewer}){
   const files=[...new Set([x.file_path,...history.map(r=>r.file_path)].filter(Boolean))];if(files.length){const {error}=await storage.remove(files);if(error)showToast("Algunos archivos siguen en almacenamiento.","error")}reload()
  }
  if(editing)return <Editor uid={uid} initial={editing} showToast={showToast} close={()=>{edit(null);reload()}}/>;
- return <div className="studio"><div className="between"><h2>{kinds[kind]}</h2>
+ return <div className="studio">{["profile","milestone","project"].includes(kind)&&<div className="storyLinks"><a href="/?view=profile">Quién soy</a><a href="/?view=milestone">Trayectoria</a><a href="/?view=project">Proyectos</a><a href="/trayectoria">Ver página ↗</a></div>}{kind==="milestone"&&<p>Crea una tarjeta por etapa. Añade el periodo, un resumen y una imagen. Las destacadas aparecen primero.</p>}<div className="between"><h2>{kinds[kind]}</h2>
  {!isViewer && items && !(kind==="profile"&&items.length>0)&&<button onClick={()=>edit({kind,title:kind==="profile"?"Gestiona con Cristian":""})}>+ Crear {singular[kind].toLowerCase()}</button>}</div>
  {error||(!items?"Cargando…":!items.length?<p className="paper">Aún no hay contenido. Crea tu primera publicación aquí.</p>:<>
- <input type="search" value={term} onChange={e=>search(e.target.value)} placeholder="Buscar por título"/>
+ { !trash&&["milestone","project"].includes(kind)&&items.some(x=>!x.trashed_at)&&<details className="paper"><summary>Previsualizar galería · incluye borradores</summary><Gallery items={items.filter(x=>!x.trashed_at)} label="Vista previa" preview/></details>}
+  <input type="search" value={term} onChange={e=>search(e.target.value)} placeholder="Buscar por título"/>
  {!isViewer&&<button className="light" onClick={()=>toggleTrash(!trash)}>{trash?"Volver al contenido":"Papelera · "+items.filter(x=>x.trashed_at).length}</button>} {items.filter(x=>!!x.trashed_at===trash&&x.title.toLowerCase().includes(term.toLowerCase())).map(x=><div className="paper between" key={x.id}><div><small>{live(x)?"Publicado":x.published_at?"Programado":"Borrador"} {x.published_at&&new Date(x.published_at).toLocaleString("es-CO")}</small><h3>{x.title}</h3><ContentStats item={x}/><small> · {totals.find(t=>t.item===x.id)?.total||0} valoraciones útiles</small>{kind==="resource"&&<FileHistory item={x} {...{showToast,reload}}/>}</div>
  <div className="actions">{live(x)&&<><a href={kind==="profile"?"./":href(x)}>Ver ↗</a><Share view={routes[kind]||"home"} id={x.id} title={x.title}/></>}{!isViewer&&(trash?<><button onClick={()=>moveTrash(x)}>Restaurar como borrador</button><button className="danger" onClick={()=>remove(x)}>Eliminar definitivamente</button></>:<><button onClick={()=>edit(x)}>Editar</button><button className="light" onClick={()=>moveTrash(x)}>Mover a papelera</button></>)}</div></div>)}</>)}</div>
 }

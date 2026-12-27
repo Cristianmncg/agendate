@@ -82,10 +82,17 @@ function Overview({adminRole:role,session}){
  const data=await Promise.all(queries);return {data,error:data.find(r=>r.error)?.error}
  },[role],15000);
  const [events]=useRows(()=>team(role,"events")?db.from("live_event_metrics").select("*").order("event_date",{ascending:false}).limit(6):Promise.resolve({data:[]}),[role],15000);
- return <><div className="between"><div><small>GESTIÓN · VISTA GENERAL</small><h1>Panel general</h1></div><small>Actualización cada 15 s</small></div>
+ return <div className="glassOverview"><div className="between"><div><small>GESTIÓN · VISTA GENERAL</small><h1>Panel general</h1></div><small>Actualización cada 15 s</small></div>
  <Daily session={session} role={role}/><Desk role={role}/><h2>Indicadores del equipo</h2>{err&&<p>{err}</p>}{loading?"Consultando…":<div className="tiles">{summary.map(r=><a key={r.label} className="tile paper" href={link(r.to)}><small>{r.label} ↗</small><strong className="metric">{r.n??"—"}</strong></a>)}</div>}
- {role==="owner"&&<Trends/>}
- {events.length>0&&<div className="paper"><h3>Ocupación por evento</h3>{events.map(e=><div key={e.id} className="between">{e.title}<span>{e.registered} / {e.capacity||"sin límite"}{e.capacity&&<progress value={e.registered} max={e.capacity}/>}</span></div>)}</div>}</>
+ <div className="glassReports">{role==="owner"&&<><Trends/><Pipeline/></>}
+ {events.length>0&&<div className="paper"><h3>Ocupación por evento</h3>{events.map(e=><div key={e.id} className="between">{e.title}<span>{e.registered} / {e.capacity||"sin límite"}{e.capacity&&<progress value={e.registered} max={e.capacity}/>}</span></div>)}</div>}</div></div>
+}
+function Pipeline(){
+ const [contacts]=useRows(()=>db.rpc("contact_list"));
+ const [tracking]=useRows(()=>db.from("contact_followup").select("email,stage,followup"));
+ const groups=["Nuevo","Contactado","En acompañamiento","En pausa","Finalizado"];
+ const byEmail=new Map(tracking.map(x=>[x.email,x]));
+ return <section className="paper gcPipeline"><small>CRM · {contacts.length} contactos</small><h2>Seguimiento</h2>{groups.map((g,i)=>{const amount=contacts.filter(x=>(byEmail.get(x.email)?.stage||"Nuevo")===g).length;return <a key={g} href={"/?view=contacts&stage="+encodeURIComponent(g)}><span>{g}</span><b>{amount}</b><i style={{width:100*amount/Math.max(1,contacts.length)+"%",background:["#f59b55","#a8b5ff","#90d4bc","#f1d684","#dbadf1"][i]}}/></a>})}<h3>Próximos seguimientos</h3>{tracking.filter(x=>x.followup).sort((a,b)=>a.followup.localeCompare(b.followup)).slice(0,4).map(x=><a key={x.email} href={"/?view=contacts&q="+encodeURIComponent(x.email)}>{x.email} · {x.followup}</a>)}{!tracking.some(x=>x.followup)&&<a href="/?view=contacts">Programar desde Contactos →</a>}</section>
 }
 function WorkHours({isViewer,showToast}){
  const [rows,reload,error,loading]=useRows(()=>db.from("office_rules").select("*"));
@@ -225,7 +232,7 @@ function Contacts({showToast}){
  const [details]=useRows(()=>db.rpc("contact_details"));
  const [people,,err]=useRows(()=>db.rpc("contact_list"));
  const [notes,reload]=useRows(()=>db.from("contact_followup").select("*"));
- const [term,search]=useState("");
+ const [term,search]=useState(new URLSearchParams(location.search).get("q")||new URLSearchParams(location.search).get("stage")||"");
  const directory=people.map(p=>({...p,visits:visits.filter(x=>x.email.toLowerCase()===p.email.toLowerCase()),...details.find(x=>x.address===p.email),...notes.find(x=>x.email===p.email)})).filter(p=>([p.email,p.visits[0]?.intake?.name,p.visits[0]?.intake?.phone,p.visits[0]?.intake?.company,p.tags,p.organization,p.stage||"Nuevo"].join(" ")).toLowerCase().includes(term.toLowerCase())).sort((a,b)=>(a.followup||"9999").localeCompare(b.followup||"9999"));
  return <><h1>Contactos</h1><p>Inscripciones y reservas por correo. Solo administración general. Las respuestas de Punto de partida se mantienen fuera del directorio.</p>
  <label>Buscar nombre, teléfono, correo, empresa, estado o etiqueta<input type="search" value={term} onChange={e=>search(e.target.value)}/></label>
