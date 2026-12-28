@@ -93,7 +93,7 @@ export function Privacy({brand}){
  <ul><li>Cuenta, correo y datos técnicos de sesión para identificarte, controlar accesos, prevenir abusos y proteger la plataforma.</li>
  <li>Datos de contacto, disponibilidad, respuestas, asistencia y notas de seguimiento para coordinar citas y eventos, emitir boletos y certificados y atenderte por correo o WhatsApp. Agenda y Eventos tienen equipos con permisos diferenciados. Administración general puede relacionar registros por correo en el directorio.</li>
  <li>En eventos de terceros, revisa quién organiza y qué datos solicita. El organizador puede recibir datos de inscripción para gestionar el evento. Alojar una convocatoria no implica patrocinarla.</li>
- <li>Punto de partida remite tu diagnóstico por correo para preparar la entrevista. La reserva puede guardar su referencia. El informe puede permanecer en el buzón y el servicio de entrega.</li>
+ <li>Punto de partida remite tus respuestas por correo para preparar la entrevista. La reserva puede guardar su referencia. El informe puede permanecer en el buzón y el servicio de entrega.</li>
  <li>En Comunidad se publican nombre y mensajes aprobados. Guardamos avances, evaluaciones, recursos guardados y certificados para tu aprendizaje. La verificación de certificados permite consultar el nombre y el logro con su código.</li>
  <li>El boletín requiere confirmación aparte. Puedes cancelar desde cada envío. Las bajas de invitaciones y recordatorios se gestionan por separado.</li></ul>
  <p>Los campos marcados como obligatorios son necesarios para el trámite indicado. Evita incluir información sensible. Responder sobre datos sensibles o de menores es facultativo. No envíes datos de menores por estos formularios sin consultar previamente al responsable.</p>

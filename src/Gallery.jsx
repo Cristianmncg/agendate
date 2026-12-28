@@ -16,7 +16,7 @@ const entry=x=>{
 };
 const guides=[
  ["laboratorio","Laboratorio de valor","Simula precios, costos y rentabilidad antes de tomar una decisión."],
- ["punto-de-partida","Punto de partida","Prepara una hoja de ruta para tu idea o negocio."],
+ ["punto-de-partida","Punto de partida","Organiza tu caso y prepara una conversación con Cristian."],
  ["comunidad","Comunidad","Comparte una pregunta y conversa con otras personas."],
  ["agenda","Agenda","Busca un horario y solicita una reunión."]
 ].map(([id,title,summary],i)=>({kind:"guide",id,title,summary,cover:"/valor-"+(i+1)+".jpg"}));

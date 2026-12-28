@@ -25,6 +25,7 @@ export function questions(d){
 }
 export function validate(d){
  if(!d||typeof d!=="object"||d.consent!==true)return false;
+ if(d.extra!==undefined&&(typeof d.extra!=="string"||d.extra.length>600))return false;
  if((d.urgency!==undefined&&!["Alta","Baja"].includes(d.urgency))||(d.impact!==undefined&&!["Alto","Bajo"].includes(d.impact)))return false;
  for(const [key,label,options] of questions(d).flat()){
   const v=d[key];
@@ -33,26 +34,4 @@ export function validate(d){
   if(["email","name"].includes(key)&&/[\r\n]/.test(v))return false;
  }
  return /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(d.email);
-}
-export function roadmap(d){
- const path=paths[d.kind];
- return [
- ["00–05 min · Acordar el resultado","Confirmar la meta «"+d.goal+"». "+profiles[d.profile][2]],
- ["05–15 min · Entender el caso",path[3]+" Profundizar en «"+d.detail+"»."],
- ["15–25 min · Decidir",intents[d.intent][2]+" Considerar «"+d.focus+"»."],
- ["25–30 min · Cerrar",path[4]+" Definir quién lo hará, fecha de revisión y evidencia de avance."]
- ];
-}
-export function priority(d){
- if(!d.urgency||!d.impact)return "Por definir en la entrevista";
- return d.urgency==="Alta"?(d.impact==="Alto"?"Intervenir primero":"Resolver o delegar pronto"):(d.impact==="Alto"?"Planificar con responsables":"Observar y revisar");
-}
-export function report(d){
- if(!validate(d))throw Error("Invalid form");
- return ["PUNTO DE PARTIDA · "+paths[d.kind][0]+" · "+d.stage,d.name+" · "+d.email,
- "PRIORIDAD SUGERIDA · "+priority(d)+" · Urgencia: "+(d.urgency||"sin indicar")+" · Impacto: "+(d.impact||"sin indicar"),
- "GUÍA DE ENTREVISTA · 30 MINUTOS",...roadmap(d).map(([t,p])=>t+"\n"+p),
- "RESPUESTAS DEL VISITANTE · Información declarada, sin verificar",
- ...questions(d).slice(0,3).flat().map(([key,label,opts])=>label+"\n"+(opts?opts[d[key]][0]:d[key])),
- "Autorizó el envío y contacto para preparar la conversación."].join("\n\n");
 }

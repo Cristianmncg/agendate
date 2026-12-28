@@ -13,7 +13,7 @@ const pages={
  archive:["Recordar","Eventos","anteriores","Vuelve a los encuentros publicados y consulta sus memorias.",Ticket,"#c0b2ff"],
  form:["Agenda","Responder una","invitación","Selecciona el asunto que recibiste y comparte tu disponibilidad.",CalendarDays,"#ffb987"],
  book:["Reservar","Reunión","individual","Elige una fecha disponible para conversar conmigo.",Clock,"#a1dbc4"],
- start:["Preparar","Punto de","partida","Obtén una guía para tu caso antes de compartir tus datos.",Compass,"#ffd48c"],
+ start:["Preparar","Punto de","partida","Organiza tu caso antes de compartir tus datos.",Compass,"#ffd48c"],
  member:["Tu cuenta","Mi","espacio","Consulta tus reservas, entradas, certificados y contenidos guardados.",UserRound,"#c0b2ff"],
  dashboard:["Acceso privado","Área de","gestión","Inicia sesión con la cuenta de tu equipo.",ShieldCheck,"#ffb987"],
  privacy:["Información","Tu","privacidad","Conoce qué datos utilizamos y cómo solicitar cambios.",ShieldCheck,"#a1dbc4"]
