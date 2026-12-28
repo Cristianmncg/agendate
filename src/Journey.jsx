@@ -56,14 +56,19 @@ function Automation(){
 }
 export function Board({rows,states,open,move}){
  const [extra]=useFeed("office");
- return <div className="jBoard" tabIndex={0} aria-label="Etapas del expediente">{states.map(stage=>{
+ const board=React.useRef(null);
+ const go=i=>{const el=board.current,child=el?.children[i];if(child)el.scrollLeft=child.offsetLeft-el.children[0].offsetLeft};
+ const first=states.findIndex(stage=>rows.some(x=>x.status===stage));
+ useEffect(()=>{go(first)},[first]);
+ return <><div className="jStages" aria-label="Ir a etapa">{states.map((s,i)=><button key={s} className="light" onClick={()=>go(i)}>{s} · {rows.filter(r=>r.status===s).length}</button>)}</div>
+ <div className="jBoard" ref={board} tabIndex={0} aria-label="Etapas del expediente">{states.map(stage=>{
  const list=rows.filter(r=>r.status===stage);
  return <section key={stage} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const r=rows.find(x=>x.id===e.dataTransfer.getData("text/plain"));if(r&&r.status!==stage)move(r,stage)}}><h3>{stage} · {list.length}</h3>
  {list.map(r=><article key={r.id} draggable onDragStart={e=>e.dataTransfer.setData("text/plain",r.id)}>
  <button className="light" onClick={()=>open(r.id)}>{r.name} ↗</button><p>{r.goal}</p>
- <small>{reminders(extra?.find(x=>x.id===r.id)||r).join(" · ")||r.due||"Sin pendientes"}</small>
+ {(()=>{const flags=reminders(extra?.find(x=>x.id===r.id)||r);return <small className={flags.some(f=>/vencido|plazo/.test(f))?"jLate":flags.length?"jSoon":"jOk"}>{flags.join(" · ")||r.due||"Sin pendientes"}</small>})()}
  <select aria-label={"Mover a otra etapa a "+r.name} value={stage} onChange={e=>move(r,e.target.value)}>{states.map(x=><option key={x}>{x}</option>)}</select></article>)}</section>
- })}</div>
+ })}</div></>
 }
 const dims=["Creación","Comunicación","Entrega","Captura","Pérdidas controladas","Sostenibilidad"];
 const questions=["¿Qué necesidad resolvemos?","¿Cómo reconoce el cliente la diferencia?","¿Dónde se incumple la promesa?","¿Qué queda después de cubrir los costos?","¿Qué desperdicio podemos evitar?","¿Qué hace posible repetir el resultado?"];
@@ -93,11 +98,16 @@ export function History({file,rev,dirty,plan,restore,refresh}){
  const [msg,tell]=useState(""),[busy,set]=useState(false);
  async function share(op){
  if(!confirm(op==="share"?"¿Publicar la última hoja enviada y la meta original en la cuenta verificada de "+file.client.email+"? Una hoja distinta sustituirá el progreso anterior.":"¿Retirar el acceso en Mi espacio?"))return;
- set(true);try{await call(op,{ref:file.id,rev,body:{plan}});await refresh(file.id);tell(op==="share"?"Publicada":"Acceso retirado")}catch(e){tell(e.message)}finally{set(false)}
+ set(true);try{
+ if(op==="share"&&!file.sent?.plan){
+ const {data,error}=await db.functions.invoke("consulting-mail",{body:{ref:file.id,revision:rev,approve:true,verifyOnly:true}});
+ if(error||!data?.verified)throw Error("No pude verificar que el contenido coincida con el envío anterior. Revisa la hoja.");
+ }
+ await call(op,{ref:file.id,rev,body:{plan}});await refresh(file.id);tell(op==="share"?"Publicada":"Acceso retirado")}catch(e){tell(e.message)}finally{set(false)}
  }
  const r=file.reply;
  return <><h3>Mi espacio · {file.member?"Publicado":"Sin publicar"}</h3>
- <p>Comparte solo la hoja enviada, la meta inicial y la etapa. Las observaciones y el mapa de trabajo son privados.</p>
+ <p>El cliente debe registrarse con el correo de la ficha y confirmarlo. Encontrará su hoja en Mi espacio → Consultoría.</p><p>Comparte solo la hoja enviada, la meta inicial y la etapa. Las observaciones y el mapa de trabajo son privados.</p>
  <div className="actions"><button disabled={busy||dirty||!file.sent} onClick={()=>share("share")}>Publicar en Mi espacio</button>{file.member&&<button className="light" disabled={busy||dirty} onClick={()=>share("withdraw")}>Retirar acceso</button>}</div><p role="status">{msg}</p>
  {r&&<div className="csStep"><b>{r.ask?"Solicita seguimiento":"Avance del cliente"} · {stamp(r.at)}</b><p>{r.done.filter(Boolean).length} acciones completadas · {r.rating||"—"} / 5</p><p>{r.comment}</p><p>{r.lab}</p>{r.testimonial&&<p>Opinión privada · {r.testimonial}</p>}</div>}
  <h3>Actividad reciente</h3>

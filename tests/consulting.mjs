@@ -29,9 +29,10 @@ const mock=async (url,opts)=>{
  assert.equal(url,"https://api.resend.com/emails");assert.ok(!sent);sent=args;return Response.json({id:"1"})
 };
 new Function("Deno","require","fetch",outputFiles[0].text)(env,()=>({jsPDF}),mock);
-const send=async(revision,approve=true)=>(await serve(new Request("https://example.org",{method:"POST",headers:{authorization:"Bearer test",origin:"https://gestiona.cristianmncg.tech"},body:JSON.stringify({ref:"abc12345",revision,approve,email:"wrong@example.org",plan:{goal:secret}})}))).json();
+const send=async(revision,approve=true,verifyOnly=false)=>(await serve(new Request("https://example.org",{method:"POST",headers:{authorization:"Bearer test",origin:"https://gestiona.cristianmncg.tech"},body:JSON.stringify({ref:"abc12345",revision,approve,verifyOnly,email:"wrong@example.org",plan:{goal:secret}})}))).json();
 assert.ok((await send(1)).error);owner=true;assert.ok((await send(2)).error);assert.ok((await send(1,false)).error);
-assert.ok((await send(1)).ok);assert.ok((await send(1)).duplicate);
+assert.equal((await send(1,true,true)).verified,false);assert.equal(sent,undefined);
+assert.ok((await send(1)).ok);delete receipt.plan;assert.equal((await send(1,true,true)).verified,true);assert.deepEqual(receipt.plan,plan);assert.ok((await send(1)).duplicate);
 assert.deepEqual(sent.to,["cliente@example.org"]);assert.ok(!JSON.stringify(sent).includes(secret));
 assert.ok(!Buffer.from(sent.attachments[0].content,"base64").toString("latin1").includes(secret));
 console.log("PDF, versión, destinatario, autorización, exclusión de notas y duplicados verificados con transporte simulado");

@@ -15,7 +15,7 @@ Deno.serve(async req=>{
  const auth=req.headers.get("authorization");
  if(req.method!=="POST"||!auth?.startsWith("Bearer ")||req.headers.get("origin")!==origin)return reply({error:"Acceso restringido."});
  try{
-  const {ref,revision,approve,resend}=await req.json();
+  const {ref,revision,approve,resend,verifyOnly}=await req.json();
   if(approve!==true||!Number.isInteger(revision)||typeof ref!=="string"||!/^(m-)?[a-f0-9]{8}$/.test(ref))return reply({error:"Confirma la versión y el destinatario."});
   const file=await rpc("consultations",{op:"read",ref},auth);
   if(file.rev!==revision||!emailOK(file.client.email))return reply({error:"El expediente cambió. Vuelve a revisar la vista previa."});
@@ -23,6 +23,12 @@ Deno.serve(async req=>{
   if(error)return reply({error});
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(plan)))),v=>v.toString(16).padStart(2,"0")).join("");
   const repeat=file.sent?.digest===digest;
+  if(verifyOnly===true){
+   const seconds=Math.floor((Date.parse(file.expires)-Date.now())/1000);
+   if(!repeat||seconds<60)return reply({verified:false});
+   if(!file.sent.plan)await rpc("intake_store",{op:"write",tag:"roadmail:"+ref,val:{...file.sent,plan},ttl:seconds});
+   return reply({verified:true});
+  }
   if(repeat&&(!resend||resend!==file.sent.id))return reply({ok:true,duplicate:true});
   if(repeat&&Date.now()-Date.parse(file.sent.at)<60000)return reply({error:"Espera un minuto antes de reenviar."});
   const ttl=Math.floor((Date.parse(file.expires)-Date.now())/1000);
