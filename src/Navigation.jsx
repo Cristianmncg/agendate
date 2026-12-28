@@ -15,6 +15,7 @@ export const teamRoles = Object.entries({
 function sections(role){
   const both = ["owner","viewer"].includes(role);
   const groups = role && teamRoles.some(t=>t.value===role)?[["Resumen",LayoutDashboard,{dashboard:"Panel general",...((both||role.startsWith("events")||role.startsWith("agenda"))&&{planner:"Calendario"})}]]:[];
+  if(role==="owner")groups.push(["Consultoría",Compass,{consulting:"Expedientes"}]);
   if(both || ["agenda","agenda_viewer"].includes(role))
     groups.push(["Agenda",CalendarDays,{agenda:"Reuniones y asuntos",slots:"Reservas",history:"Historial"}]);
   if(both || ["events","events_viewer"].includes(role)){

@@ -1,7 +1,7 @@
 import React,{useState,useEffect,useRef} from "react";
 import {supabase} from "./lib/supabaseClient";
 import {analytics,Cookies} from "./Privacy";
-import {brief,draft,routes,stages,options,invalid,pages,emailOK,unknownGoal} from "../supabase/functions/_shared/intake.mjs";
+import {callOffer,callScope,brief,draft,routes,stages,options,invalid,pages,emailOK,unknownGoal} from "../supabase/functions/_shared/intake.mjs";
 import "./intake.css";
 const path="/punto-de-partida",thanks=path+"/gracias",key="gc-point-12",day=86400000;
 const hashes=["paso-1","paso-2","paso-3","paso-4","paso-5","resumen","paso-6"];
@@ -20,7 +20,7 @@ async function call(body){
  if(error||!data?.ok)throw Error(data?.error||"No pude confirmar la operación. Comprueba tu conexión y vuelve a intentarlo.");
  return data;
 }
-function Notice(){return <p className="ipNote">Cristian Manuel Cortés Gutierrez es responsable del tratamiento. <a href="/?view=privacy" target="_blank" rel="noopener">Consulta mis datos de contacto, tus derechos y la política de privacidad</a>. No te suscribiré a publicidad.</p>}
+function Notice(){return <p className="ipNote">Cristian Manuel Cortes Gutierrez es responsable del tratamiento. <a href="/?view=privacy" target="_blank" rel="noopener">Consulta mis datos de contacto, tus derechos y la política de privacidad</a>. No te suscribiré a publicidad.</p>}
 function Verification({d,change,Captcha,resume,step,link,done,errors,measure,view,busy,wait}){
  const [token,setToken]=useState(""),[pin,code]=useState(""),[sent,request]=useState(false),[timer,tick]=useState(0),[err,fail]=useState(""),[reset,renew]=useState(0),[email,setEmail]=useState(d.email||""),[permission,agree]=useState(false);
  const id=useRef(crypto.randomUUID()),lock=useRef(false);
@@ -34,7 +34,7 @@ function Verification({d,change,Captcha,resume,step,link,done,errors,measure,vie
   if(confirm&&!/^\d{6}$/.test(pin))return fail("Escribe los seis dígitos del código.");
   lock.current=true;wait(true);fail("");
   try{
-   const common={id:id.current,email,purpose:resume?"resume":"share"};
+   const common={id:id.current,email,purpose:resume?"resume":"share",notice:"1.3"};
    if(!confirm){
     id.current=crypto.randomUUID();common.id=id.current;
     await call({...common,action:"request",permission:true,token});
@@ -50,7 +50,7 @@ function Verification({d,change,Captcha,resume,step,link,done,errors,measure,vie
  }
  return <div className="ipVerify"><Notice/>
  <label>Correo electrónico<input id="ip-email" type="email" autoComplete="email" value={email} disabled={sent||busy} maxLength={254} onChange={e=>{setEmail(e.target.value.trim());if(!resume)change("email",e.target.value.trim());else agree(false);fail("")}}/></label>
- {resume?<label className="ipCheck"><input type="checkbox" checked={permission} disabled={sent} onChange={e=>agree(e.target.checked)}/>Autorizo verificar mi correo y guardar una copia temporal para retomarla durante 24 horas. No recibiré seguimiento por abandonar.</label>:<label className="ipCheck"><input id="ip-consent" type="checkbox" checked={!!d.consent} onChange={e=>change("consent",e.target.checked)}/>Autorizo a Cristian Manuel Cortés Gutierrez a revisar mis respuestas, enviarme el resumen y contactarme sobre este caso.</label>}
+ {resume?<label className="ipCheck"><input type="checkbox" checked={permission} disabled={sent} onChange={e=>agree(e.target.checked)}/>Autorizo verificar mi correo y guardar una copia temporal para retomarla durante 24 horas. No recibiré seguimiento por abandonar.</label>:<label className="ipCheck"><input id="ip-consent" type="checkbox" checked={!!d.consent} onChange={e=>change("consent",e.target.checked)}/>Autorizo a Cristian Manuel Cortes Gutierrez a revisar mis respuestas, conservar una ficha privada del caso hasta 90 días, enviarme el resumen y contactarme para preparar la conversación y compartir la hoja de ruta que acordemos.</label>}
  {sent&&<><p role="status">Revisa tu correo. El código vence en 10 minutos. Al pedir otro, el anterior deja de funcionar.</p><label>Código de verificación<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={pin} onChange={e=>code(e.target.value.replace(/\D/g,""))}/></label>
  <button type="button" disabled={busy||pin.length!==6} onClick={()=>run(true)}>{busy?"Procesando…":resume?"Guardar y recibir enlace":"Compartir mi caso"}</button>
  <button type="button" className="light" disabled={busy} onClick={()=>{request(false);code("");fail("")}}>Corregir correo</button></>}
@@ -158,25 +158,25 @@ export default function StartingPoint({Captcha,agenda}){
  const summary=()=> <><div className="ipSummary"><small>{d.profile} · {d.stage}</small><h2>{d.goal}</h2><p>{d.story}</p><b>Valor en juego</b><p>{d.loss.join(" · ")}</p><b>Para conversar</b><p>{brief(d).question}</p></div>
  <button className="light" type="button" onClick={pdf}>Descargar mi resumen en PDF</button>
  <details><summary>¿No se descarga en Instagram?</summary>Abre el menú de Instagram y elige «Abrir en el navegador». La sesión no se transfiere. Guarda antes un enlace privado si necesitas recuperar tus respuestas.<button className="light" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+path);tell("Enlace público copiado, sin tus respuestas.")}catch{tell(location.origin+path)}}}>Copiar enlace público</button></details></>;
- const offerText=<p className="ipOffer">Te ofrezco una videollamada inicial de 30 minutos sin costo ni compromiso. Acordaremos un próximo paso. No incluye auditoría, diagnóstico definitivo ni plan de implementación.</p>;
+ const offerText=<section className="ipOffer"><h3>¿Qué te llevas de la primera conversación?</h3><p>{callOffer}</p><p><small>{callScope}</small></p></section>;
  return <div className="studio ipFlow">
  <header><a href="/" aria-label="Gc · Gestiona con Cristian · Salir">Gc · Gestiona con Cristian</a><a href="/?view=privacy" target="_blank" rel="noopener">Privacidad ↗</a></header>
  <section className="ipCard">
  <small role="status">PUNTO DE PARTIDA · {restore?"RECUPERAR":step===7?"CIERRE":step===5?"RESUMEN":("PASO "+(step===6?6:step+1)+" DE 6")}</small>
  {step<7&&!restore&&<progress aria-label="Avance" max={6} value={Math.min(step+1,6)}/>}
  <h1 tabIndex={-1} ref={title}>{restore?"Retoma tu caso":step===7&&!result?"Punto de partida":titles[step]}</h1>
- {restore?<><p>Este enlace personal se usa una sola vez. Al continuar recuperarás las respuestas en esta pestaña.</p><button disabled={busy} onClick={recover}>Continuar mi caso</button><a href={path}>Empezar de nuevo</a></>:step===7?result?<><p>Recibí tu caso <b>{result.ref}</b>. Te responderé en un máximo de tres días hábiles. Aún no tienes una cita confirmada.</p>
+ {restore?<><p>Este enlace personal se usa una sola vez. Al continuar recuperarás las respuestas en esta pestaña.</p><button disabled={busy} onClick={recover}>Continuar mi caso</button><a href={path}>Empezar de nuevo</a></>:step===7?result?<><p>Recibí tu caso <b>{result.ref}</b>. Te responderé en un máximo de tres días hábiles. Aún no tienes una cita confirmada.</p><p>Para aprovechar nuestra videollamada, piensa en una situación reciente y en la decisión que te gustaría aclarar. No necesitas preparar una presentación.</p>
  {result.copy?<p>El servicio de correo aceptó tu copia. Revisa también el correo no deseado.</p>:<><p>Tu caso llegó, pero no pude confirmar la copia.</p><button disabled={busy} onClick={async()=>{wait(true);try{complete(await call(retry.current),retry.current)}catch{tell("No pude reenviar la copia. Conserva tu PDF.")}finally{wait(false)}}}>Reintentar mi copia</button></>}
  {result.next[1]==="/agenda"?<button onClick={()=>{try{sessionStorage.setItem("gc-case",result.ref)}catch{}book(true)}}>Elegir horario con mi referencia</button>:<a className="pill" href={result.next[1]}>{result.next[0]} ↗</a>}
  <a href="/agenda" onClick={()=>{try{sessionStorage.removeItem("gc-case")}catch{}}}>Consultar agenda sin vincular</a>
  {summary()}</>:<><p>Para proteger los datos, esta página no conserva el resumen tras una recarga.</p><a href={path}>Volver al inicio del formulario</a></>:<form noValidate onSubmit={next}><fieldset disabled={busy}>
- {step===0&&<><p>Cuéntame qué está pasando. Puedes descargar un resumen sin dar tu correo y decidir después si quieres conversar conmigo.</p>{group("kind","Elige lo que mejor describa tu situación",Object.fromEntries(Object.entries(routes).map(([k,v])=>[k,v[0]])))}</>}
+ {step===0&&<><p>Cuéntame qué está pasando. Puedes descargar un resumen sin dar tu correo y decidir después si quieres conversar conmigo.</p><details><summary>¿Cómo puedo ayudarte en 30 minutos?</summary>{offerText}</details>{group("kind","Elige lo que mejor describa tu situación",Object.fromEntries(Object.entries(routes).map(([k,v])=>[k,v[0]])))}</>}
  {step===1&&<>{group("profile","¿Cuál es tu perfil?")}{select("stage","Etapa actual",stages(d))}{d.profile==="Empresa"&&select("size","¿Cuántas personas integran la empresa?")}</>}
  {step===2&&<>{area("story",routes[d.kind][1])}{group("decision","¿Quién toma la decisión?")}</>}
  {step===3&&group("loss",d.kind==="idea"?"¿Qué te preocupa perder? Marca una o varias.":"¿Qué notas que se pierde? Marca una o varias.",options.loss,true)}
  {step===4&&<>{d.goal!==unknownGoal&&area("goal","¿Qué resultado esperas?")}<label className="ipCheck"><input type="checkbox" checked={d.goal===unknownGoal} onChange={e=>change("goal",e.target.checked?unknownGoal:"")}/>{unknownGoal}</label>{select("term","¿Cuándo esperas decidir?")}<details><summary>Añadir más detalle · opcional</summary>{select("urgency","Urgencia")}{select("impact","Impacto")}{select("budget","Inversión para el acompañamiento completo · COP")}{area("extra","¿Qué más debería saber?",600)}</details></>}
  {step===5&&<>{summary()}<details><summary>Revisar mis respuestas</summary>{[d.size,d.decision,d.term,d.urgency,d.impact,d.budget,d.extra].filter(Boolean).map((v,i)=><p key={i}>{v}</p>)}<button type="button" onClick={()=>move(0,true)}>Editar respuestas</button></details>{offerText}<p>Este resumen recoge lo que me contaste. Revisaré tu caso personalmente si decides compartirlo.</p></>}
- {step===6&&<>{offerText}<p>Te responderé en un máximo de tres días hábiles. Verifica tu correo para recibir una copia.</p>
+ {step===6&&<><p><b>Videollamada inicial · 30 minutos sin costo</b></p><p>Te responderé en un máximo de tres días hábiles. Verifica tu correo para recibir una copia.</p>
  <label>Nombre<input {...attrs("name")} autoComplete="name" value={d.name||""} maxLength={80} onChange={e=>change("name",e.target.value)}/>{issue("name")}</label>
  <label>WhatsApp con prefijo de país · opcional<input {...attrs("phone")} type="tel" autoComplete="tel" placeholder="+57…" value={d.phone||""} onChange={e=>change("phone",e.target.value.replace(/[ ()-]/g,""))}/>{issue("phone")}</label>
  {d.phone&&<label className="ipCheck"><input type="checkbox" checked={!!d.wa} onChange={e=>change("wa",e.target.checked)}/>Acepto que me contactes por WhatsApp sobre este caso.</label>}

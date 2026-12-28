@@ -45,7 +45,7 @@ export default function IntakeBoard(){
  const began=views.filter(x=>x.steps>=1);
  const pending=cases.filter(x=>!x.responded);
  return <section className="paper ipBoard"><div className="between"><h2>Punto de partida</h2><button disabled={busy} onClick={()=>load()}>Actualizar</button></div>
- <Campaign/>{error&&<p role="alert">{error}</p>}
+ <a href="/?view=consulting">Abrir Consultoría →</a><Campaign/>{error&&<p role="alert">{error}</p>}
  {data&&<><p>{pending.length} por responder · {pending.filter(x=>x.follow).length} con seguimiento · últimos 90 días</p>
  <details><summary>Casos por referencia · hora de Bogotá</summary>
  <p>Consulta el correo privado para leer el caso. Marca cada acción cuando ocurra. La fecha registrada es la actual.</p>

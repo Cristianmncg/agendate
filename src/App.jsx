@@ -2977,7 +2977,7 @@ function EventFormModal({ initial, onSave, onClose }) {
 
       <div style={{ marginBottom: 12 }}>
         <div style={{ fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 6 }}>Organizador / tallerista / ponente (campo simple, opcional)</div>
-        <input value={organizer} onChange={(e) => setOrganizer(e.target.value)} placeholder="Ej: Cristian Cortés" style={{ ...inputStyle, width: "100%" }} />
+        <input value={organizer} onChange={(e) => setOrganizer(e.target.value)} placeholder="Ej: Cristian Cortes" style={{ ...inputStyle, width: "100%" }} />
         <p style={{ fontSize: 11, color: COLORS.slate, margin: "4px 0 0" }}>Si necesitas varias categorías (conferencista, artista, organiza, patrocina...) usa "Roles" más abajo — reemplaza a este campo cuando lo llenes.</p>
       </div>
 

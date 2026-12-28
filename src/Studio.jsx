@@ -127,7 +127,7 @@ export function Library({view,session,showToast,adminRole}){
  if(view==="lab")return <Lab items={items} Tiles={Tiles}/>;
  if(view==="career"&&!id){
   const bio=items.find(i=>i.kind==="profile"),steps=items.filter(i=>i.kind==="milestone"),projects=items.filter(i=>i.kind==="project");
-  return <div className="studio"><section className="whoGlass"><img src={url(bio?.cover)||"/cristian.png"} alt={bio?.category||"Cristian Cortés"}/><div><small>QUIÉN SOY</small><h1>{bio?.category||"Cristian Cortés"}</h1><Markdown>{bio?.body||bio?.summary||"En Gestiona con Cristian comparto herramientas para entender dónde se crea, se pierde y se comunica el valor de una idea o un negocio."}</Markdown>{url(bio?.link)&&<a href={bio.link}>Más sobre mí ↗</a>}</div></section>
+  return <div className="studio"><section className="whoGlass"><img src={url(bio?.cover)||"/cristian.png"} alt={bio?.category||"Cristian Cortes"}/><div><small>QUIÉN SOY</small><h1>{bio?.category||"Cristian Cortes"}</h1><Markdown>{bio?.body||bio?.summary||"En Gestiona con Cristian comparto herramientas para entender dónde se crea, se pierde y se comunica el valor de una idea o un negocio."}</Markdown>{url(bio?.link)&&<a href={bio.link}>Más sobre mí ↗</a>}</div></section>
   {steps.length>0&&<><h2>Mi trayectoria</h2><Gallery items={steps} label="Mi trayectoria"/></>}
   {projects.length>0&&<><h2>Proyectos</h2><Gallery items={projects} label="Proyectos"/></>}
   <div className="actions"><a href="/proyectos">Ver proyectos →</a><a href="/opiniones">Opiniones →</a></div></div>

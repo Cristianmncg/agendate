@@ -1,3 +1,4 @@
+import {callOffer} from "../supabase/functions/_shared/intake.mjs";
 import {jsPDF} from "jspdf";
 export function casePdf(plan,ref,previous){
  const doc=new jsPDF(),ink="#26221f",rust="#a5440c",orange="#ff943c",cream="#fff8ef";
@@ -30,11 +31,11 @@ export function casePdf(plan,ref,previous){
  let y=paragraphs(plan.goal,17,129,175,plan.goal.length>430?9.5:11);
  if(previous){label("Etapa anterior: "+previous+"   /   Actual: "+plan.stage,17,y+4,10);y+=12}
  y=Math.max(162,y+9);
- label("Cómo te ayudaré",17,y,21,ink,"normal","times");
- y=paragraphs(plan.support,17,y+10,173,12);
+ label("Nuestra videollamada gratuita de 30 minutos",17,y,17,ink,"normal","times");
+ y=paragraphs(callOffer,17,y+10,173,11);
  box(16,y+4,178,38,"#ffead5");
  label("OBJETIVO DE LA CONVERSACIÓN",23,y+15,10,rust,"bold");
- paragraphs(plan.outcome,23,y+25,162,12);
+ paragraphs("Acordar el siguiente paso. Un diagnóstico detallado o una hoja de ruta requieren estudio y un acuerdo posterior.",23,y+24,162,11);
  page(2);
  label("Lo que está pasando",16,46,23,ink,"normal","times");
  label(plan.priority,17,57,10,rust,"bold");

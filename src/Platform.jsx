@@ -1,3 +1,4 @@
+import Consulting from "./Consulting";
 import IntakeBoard from "./IntakeBoard";
 import Retention from "./Retention";
 import {Desk} from "./Editorial";
@@ -287,9 +288,9 @@ function Activity({showToast}){
  <div className="actions">{days.map(day=><button key={day} className="light" onClick={async()=>{const {data,error}=await db.rpc("content_backup",{snapshot_date:day});if(error)return showToast(error.message,"error");saveFile(data,"gestiona-"+day+".json")}}><Download size={16}/>{day}</button>)}</div>
  <h2>Actividad administrativa</h2><div className="paper">{!log.length&&"Sin cambios recientes."}{log.map(r=><p key={r.id}><small>{date(r.created_at)} · {r.actor?.slice(0,8)}</small> · {labels[r.entity]||r.entity} · {({INSERT:"Creación",UPDATE:"Modificación",DELETE:"Eliminación",SEND:"Envío"})[r.action]}</p>)}</div></>
 }
-const pages={retention:Retention,rights:PrivacyAdmin,media:Media,planner:Planner,contacts:Contacts,health:Health,dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
+const pages={consulting:Consulting,retention:Retention,rights:PrivacyAdmin,media:Media,planner:Planner,contacts:Contacts,health:Health,dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
 export function Platform(props){
  const Page=pages[props.panel];return <div className="studio platform"><Page {...props} team={props.panel==="awards"}/></div>
 }
-export const platformAdmin=["retention","rights","media","planner","contacts","health","dashboard","slots","settings","activity","awards","campaigns"];
+export const platformAdmin=["consulting","retention","rights","media","planner","contacts","health","dashboard","slots","settings","activity","awards","campaigns"];
 export const platformPublic=["member","book","certificate","unsubscribe","privacy"];

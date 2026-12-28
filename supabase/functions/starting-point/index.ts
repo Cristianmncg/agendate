@@ -63,7 +63,7 @@ Deno.serve(async req=>{
  if(Object.keys(data).some(k=>k==="loss"?!Array.isArray(data[k])||data[k].length>8||data[k].some((v:unknown)=>typeof v!=="string"||v.length>60):typeof data[k]!=="string"||data[k].length>600))return reply(failed);
  const d={...data,name:b.answers?.name,email,phone:b.answers?.phone||"",wa:b.answers?.wa===true,consent:b.answers?.consent===true};
  if(!d.consent||typeof d.phone!=="string"||purpose==="share"&&(Object.keys(invalid(d)).length||d.profile!=="Empresa"&&d.size))return reply(failed);
- const digest=await hash(bind+code),stamp=await hash(JSON.stringify([digest,d])),auth="verified:"+bind;
+ const digest=await hash(bind+code),stamp=await hash(JSON.stringify([digest,d,b.notice])),auth="verified:"+bind;
  let allowed=await store("read",auth);
  if(!allowed||allowed.stamp!==stamp){
   if(await store("read","lock:"+address))return reply(slow);
@@ -100,7 +100,8 @@ Deno.serve(async req=>{
   if(!await send(env("STARTING_POINT_TO"),mail.owner,"owner-"+id,email))return reply(failed);
   const measured=b.measure===true;
   const view=measured&&uuid(b.view)?await store("read","view:"+await hash(b.view)).catch(()=>null):null;
-  await store("once",tag,{version:"1.2",created:now,band:g.band,measure:measured,resource,hash:stamp,proof:{address,wa:!!d.phone,version:"1.2"},follow:g.band==="Tibio",source:view?.source||"sin medición"},90*day);
+  const brief=b.notice==="1.3"?{brief:{name:d.name,email,story:d.story,goal:d.goal,profile:d.profile,stage:d.stage,kind:d.kind,loss:d.loss}}:{};
+  await store("once",tag,{...brief,version:"1.2",created:now,band:g.band,measure:measured,resource,hash:stamp,proof:{address,wa:!!d.phone,version:b.notice==="1.3"?"1.3":"1.2"},follow:g.band==="Tibio",source:view?.source||"sin medición"},90*day);
  }
  if(uuid(b.old))await store("drop","draft:"+await hash(b.old));
  const copy=await send(email,mail.visitor,"visitor-"+id).catch(()=>false);

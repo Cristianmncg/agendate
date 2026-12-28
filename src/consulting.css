@@ -1,0 +1,33 @@
+.csApp{max-width:1040px;margin:0 auto;overflow-wrap:anywhere;line-height:1.5}
+.csApp *{box-sizing:border-box;min-width:0}
+.csApp .csField{border:0;padding:0;margin:0}
+.csHead,.csSave{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:radial-gradient(circle at 82% 150%,#924e26,transparent 55%),#222127;color:#fff;padding:clamp(20px,4vw,36px);border-radius:24px;margin:16px 0}
+.studio .csHead h2{color:#fff;margin:6px 0;font-size:clamp(24px,4vw,38px);letter-spacing:-.04em}
+.csHead small,.csHead strong{display:block;color:#ffd2a6}
+.studio .csApp button{display:inline-flex;gap:8px;align-items:center;justify-content:center;min-height:44px}
+.studio .csApp .csHead button,.studio .csApp .csSave button{background:#ff9b48;color:#231c19}
+.csPair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-block:14px}
+.csApp label{display:block;margin-block:14px;font-weight:600}
+.csApp .csPair label{margin:0}
+.csApp :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;margin-top:6px;font:400 16px/1.5 Arial;scroll-margin-block:130px}
+.csApp textarea{resize:vertical}
+.csApp input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
+.studio .csApp button.csRow{width:100%;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) 24px;text-align:left;gap:15px;margin:10px 0;padding:18px;background:var(--panel);color:var(--ink);border:1px solid #94816d55;border-radius:18px;font-weight:400;white-space:normal}
+.csRow small,.csRow strong{display:block;margin:4px 0}
+.csRow strong{font-size:18px}
+.csRow span:first-child{overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+.studio .csApp nav{position:static;display:flex;gap:6px;flex-wrap:wrap;margin-block:20px;scroll-margin-top:130px}
+.studio .csApp nav button{border-radius:30px;border:1px solid #95775b55;background:transparent;color:inherit;padding:8px 14px}
+.studio .csApp nav button[aria-pressed=true],.studio .csApp button.csRow:hover{color:#271b12;background:#ffaf6c}
+.csStep,.csPreview{padding:clamp(14px,3vw,26px);border-radius:20px;border:1px solid #a98c6e66;margin:20px 0}
+.csStep{background:#ff943c0c}
+.csPreview{color:#30251d;background:#fffaf3}
+.csApp .csPreview :is(h2,h3,p,b,small){color:#30251d;white-space:pre-wrap}
+.csPreview>div{border-top:1px solid #dfccb7;padding:18px 0}
+.csSave{position:sticky;bottom:10px;z-index:4;padding:12px 18px;box-shadow:0 12px 34px #100c1122}
+.csSave span[role]{flex-basis:100%;color:#ffe3c8}
+.csSheet details summary{cursor:pointer;padding:16px 0}
+.csApp :focus-visible{outline:3px solid #2785da;outline-offset:3px}
+@media(max-width:740px){.csPair{grid-template-columns:1fr}.csSave{bottom:calc(80px + env(safe-area-inset-bottom));font-size:13px}.studio .csApp button.csRow{grid-template-columns:1fr}.csApp .csSheet{padding:16px}.csApp nav button{flex:auto}}
+
+.studio.platform .csApp .csHead small{color:#ffdaa8}.studio.platform .csApp .csHead span{color:white}.csApp .csSheet p{white-space:pre-wrap}.csApp .csField{padding-bottom:12px}.csApp .csSave button:disabled{opacity:1;background:#e0d7cf;color:#252120}
