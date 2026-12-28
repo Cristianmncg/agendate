@@ -1,0 +1,54 @@
+.publicShell main[data-view=start]{width:100%;max-width:100%;margin:0;padding:0 16px;box-sizing:border-box;min-height:100dvh;background:radial-gradient(ellipse at 80% 0,#ff9f4b24,transparent 55%),var(--bg,#f8f6f2)}
+main[data-view=start] .studio.ipFlow{max-width:740px;margin:auto;padding:0 0 44px;color:var(--ink,#27231e);line-height:1.52}
+.ipFlow *{box-sizing:border-box;min-width:0;scroll-margin-block:100px}
+.ipFlow>header,.ipActions{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.ipFlow>header{padding:22px 4px;font-size:14px}
+.ipFlow>header a:first-child{font-weight:750;text-decoration:none}
+.ipFlow .ipCard{background:var(--panel,#fff);border:1px solid #98785940;border-radius:28px;padding:clamp(18px,4vw,42px);box-shadow:0 15px 60px #5329000c;overflow-wrap:anywhere}
+.ipFlow .ipCard>small{font:bold 12px monospace;letter-spacing:.08em}
+.ipFlow progress{display:block;width:100%;height:9px;accent-color:#ad490f;margin:15px 0 24px}
+.ipFlow .ipCard h1{font-size:clamp(30px,5vw,46px);letter-spacing:-.052em;line-height:1.08;margin:0 0 18px;text-wrap:balance}
+.ipFlow .ipCard h1:focus{outline:0}
+.ipFlow .ipCard p{max-width:63ch;margin:12px 0}
+.ipFlow .ipCard fieldset{padding:0;border:0;margin:0;min-width:0;display:block}
+.ipFlow .ipCard label,.ipFlow .ipCard legend{font-weight:600;display:block;margin-top:15px;font-size:16px}
+.ipFlow .ipCard .ipOptions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0}
+.ipFlow .ipOptions legend{margin-bottom:12px}
+.ipFlow .ipCard :is(.ipOptions label,label.ipCheck){display:flex;align-items:center;gap:12px;padding:15px;border:1px solid #927f7159;margin:0;border-radius:16px;cursor:pointer;font-size:15px}
+.ipFlow .ipCard label.ipCheck{margin:14px 0;font-weight:400}
+.ipFlow .ipOptions label:has(:checked){background:#ff9a491f;box-shadow:inset 0 0 0 2px #cd620d}
+.ipFlow .ipCard input:is([type=checkbox],[type=radio]){height:19px;width:19px;flex:none;accent-color:#963d05;margin:0}
+.ipFlow .ipCard :is(select,textarea,input:not([type=checkbox],[type=radio])){width:100%;display:block;padding:13px;border:1px solid #94775d99;border-radius:13px;line-height:1.45;font-family:inherit;font-size:16px;color:inherit;background:var(--panel,#fff);margin:8px 0}
+.ipFlow .ipCard small,.ipFlow .ipNote{font-size:13px;font-weight:400}
+.ipFlow .ipCard :is(button,.pill){display:inline-flex;align-items:center;justify-content:center;min-height:46px;background:#292624;color:white;border:1px solid #897b68;padding:12px 18px;border-radius:28px;cursor:pointer;font-size:15px;font-weight:650;margin:6px 4px 6px 0}
+.ipFlow .ipCard button.light{background:transparent;color:inherit}
+.ipFlow .ipCard .ipActions button[type=submit]{background:#ff943c;color:#292624;border:0;margin-left:auto}
+.ipFlow .ipCard button:disabled{opacity:.62;cursor:default}
+.ipFlow .ipCard :focus-visible:not(h1){outline:3px solid #257dd9;outline-offset:3px}
+.ipFlow details{margin:14px 0}
+.ipFlow summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:600}
+.ipFlow .ipDraft{border-top:1px solid #94775d44;margin-top:16px;padding-top:12px}
+.ipFlow .ipDraft>small{display:block}
+.ipFlow .ipDraft>button.light{padding:6px;border:0;text-decoration:underline;font-size:13px}
+.ipFlow .ipSummary{padding:22px;background:#292624;color:#fff;border-radius:20px}
+.ipFlow .ipSummary :is(p,h2,small){color:white}
+.ipFlow .ipSummary b{color:#ffbb84}
+.ipFlow .ipOffer{border-left:4px solid #f68c31;padding:12px 16px;background:#fc89221a}
+.ipFlow .ipCard :is([role=alert],.ipError){display:block;background:#ffece6;color:#90250b;padding:10px;border-radius:10px}
+.ipFlow .ipActions{margin-top:16px}
+.ipFlow .gcConsent{position:static!important;inset:auto!important;transform:none!important;width:auto!important;margin:12px auto}
+.ipFlow .ipCard>a{display:block;padding:12px}
+@media(max-width:580px){
+.ipFlow .ipCard .ipOptions{grid-template-columns:1fr;gap:8px}
+.ipFlow .ipCard .ipOptions label{padding:12px}
+.ipFlow .ipActions{position:sticky;bottom:0;background:var(--panel,#fff);padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:2;flex-wrap:wrap}
+.ipFlow:has(input:focus,textarea:focus) .ipActions{position:static}
+.ipFlow .ipCard .ipActions button{padding-inline:12px;font-size:14px;flex:auto}
+.ipFlow>header{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){.ipFlow *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.ipFlow .ipCard progress{width:100%;max-width:100%}.ipBoard summary{cursor:pointer;padding:12px 0}.ipBoard .ipRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-block-start:1px solid #93836e66;padding:12px 0}.ipBoard .ipRow div{margin-right:auto}.hkShell .glassOverview .ipBoard button{background:#ff943c;color:#292624}.ipBoard button:disabled{opacity:.7}.ipFlow .ipCard .ipActions:has(button:only-child.light){position:static}
+
+.ipFlow .ipCard>progress{display:block;inline-size:100%;width:100%!important}.ipFlow .ipCard .ipVerify button{margin-top:14px}.ipFlow .ipCard a{color:inherit}.ipFlow .ipCard a.pill{color:#fff}.ipFlow .ipCard>h1{overflow-wrap:anywhere}
+
+.ipFlow .ipCard progress::-webkit-progress-value{background-color:#943b08}.ipFlow .ipCard a.pill{color:white}.ipFlow .ipCard .ipActions button:not(.light){min-height:48px}

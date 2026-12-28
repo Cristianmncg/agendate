@@ -39,6 +39,7 @@ export function casePdf(plan,ref,previous){
  label("Lo que está pasando",16,46,23,ink,"normal","times");
  label(plan.priority,17,57,10,rust,"bold");
  y=paragraphs(plan.story,17,68,175,plan.story.length>380?9:11);
+ if(plan.loss){y=paragraphs("Valor en juego: "+plan.loss.join(", "),17,y+3,175,10,rust)}
  y=Math.max(122,y+10);
  label("Preguntas para conversar",16,y,19,ink,"normal","times");
  y+=13;

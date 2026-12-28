@@ -1,3 +1,4 @@
+import IntakeBoard from "./IntakeBoard";
 import Retention from "./Retention";
 import {Desk} from "./Editorial";
 import {Cookies,Privacy,PrivacyAdmin,MemberPrivacy,Unsubscribe} from "./Privacy";
@@ -85,7 +86,7 @@ function Overview({adminRole:role,session}){
  const [events]=useRows(()=>team(role,"events")?db.from("live_event_metrics").select("*").order("event_date",{ascending:false}).limit(6):Promise.resolve({data:[]}),[role],15000);
  return <div className="glassOverview"><div className="between"><div><small>GESTIÓN · VISTA GENERAL</small><h1>Panel general</h1></div><small>Actualización cada 15 s</small></div>
  <div className="pulseGrid"><Daily session={session} role={role}/><section><h2>Indicadores del equipo</h2>{err&&<p>{err}</p>}{loading?"Consultando…":<div className="tiles">{summary.map(r=><a key={r.label} className="tile paper" href={link(r.to)}><small>{r.label} ↗</small><strong className="metric">{r.n??"—"}</strong></a>)}</div>}
- </section></div><Desk role={role}/><div className="glassReports">{role==="owner"&&<><Trends/><Pipeline/></>}
+ </section></div><Desk role={role}/>{role==="owner"&&<IntakeBoard/>}<div className="glassReports">{role==="owner"&&<><Trends/><Pipeline/></>}
  {events.length>0&&<div className="paper"><h3>Ocupación por evento</h3>{events.map(e=><div key={e.id} className="between">{e.title}<span>{e.registered} / {e.capacity||"sin límite"}{e.capacity&&<progress value={e.registered} max={e.capacity}/>}</span></div>)}</div>}</div></div>
 }
 function Pipeline(){

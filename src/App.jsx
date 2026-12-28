@@ -770,7 +770,7 @@ export default function App() {
       
 
       <div className={panel?"hkShell":view==="home"?"publicShell edition":"publicShell"}>
-        <Navigation {...{view,navigate,adminRole,isAdmin,handleSignOut,panel}} />
+        {view!=="start"&&<Navigation {...{view,navigate,adminRole,isAdmin,handleSignOut,panel}} />}
 
         {view!=="start"&&<PageIntro view={view} panel={panel} role={adminRole}/>}
         <GalleryTheme.Provider value={brand}><main data-view={view} className={view==="start"||platformPublic.includes(view)||platformAdmin.includes(panel)||studioPages.includes(panel)||publicPages.includes(view)||view==="home"?"":"legacy"}>
@@ -813,7 +813,7 @@ export default function App() {
             showToast={showToast}
           />
 
-        )}</main></GalleryTheme.Provider>{!panel&&<Footer brand={brand}/>}
+        )}</main></GalleryTheme.Provider>{!panel&&view!=="start"&&<Footer brand={brand}/>}
       </div>
 
       <Toast key={toast?"open":"closed"} toast={toast} close={setToast} />

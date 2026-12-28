@@ -9,11 +9,11 @@ export function Cookies(){
  function choose(yes){
   const next=yes?"yes":"no";
   try{localStorage.setItem(key,next);if(!yes){localStorage.removeItem("gc-month");for(const k of Object.keys(sessionStorage))if(k.startsWith("agendate_viewed_event_"))sessionStorage.removeItem(k)}}catch{}
-  set(next);show(false);
+  set(next);show(false);if(yes)window.dispatchEvent(new Event("gc-analytics"));
  }
  return <><button className="gcCookieLink" onClick={()=>show(true)}>Configurar cookies</button>
  {(!value||open)&&<aside className="gcConsent" aria-label="Preferencias de privacidad">
- <strong>Tu privacidad</strong><p>Usamos almacenamiento para iniciar sesión, recordar tus ajustes y guardar el progreso. Con tu permiso contamos visitas mensuales, lecturas y descargas. Puedes cambiar tu decisión en el pie de página. <a href="/?view=privacy#cookies">Más información</a></p>
+ <strong>Tu privacidad</strong><p>Usamos almacenamiento para iniciar sesión, recordar tus ajustes y guardar el progreso. Con tu permiso contamos visitas, lecturas, descargas, origen y avance de Punto de partida. Puedes cambiar tu decisión en el pie de página. <a href="/?view=privacy#cookies">Más información</a></p>
  {value&&<p>Analítica opcional · {value==="yes"?"activada":"desactivada"}</p>}
  <div><button onClick={()=>choose(false)}>Solo necesarias</button><button onClick={()=>choose(true)}>Aceptar analítica</button></div>
  </aside>}</>
@@ -93,7 +93,7 @@ export function Privacy({brand}){
  <ul><li>Cuenta, correo y datos técnicos de sesión para identificarte, controlar accesos, prevenir abusos y proteger la plataforma.</li>
  <li>Datos de contacto, disponibilidad, respuestas, asistencia y notas de seguimiento para coordinar citas y eventos, emitir boletos y certificados y atenderte por correo o WhatsApp. Agenda y Eventos tienen equipos con permisos diferenciados. Administración general puede relacionar registros por correo en el directorio.</li>
  <li>En eventos de terceros, revisa quién organiza y qué datos solicita. El organizador puede recibir datos de inscripción para gestionar el evento. Alojar una convocatoria no implica patrocinarla.</li>
- <li>Punto de partida remite tus respuestas por correo para preparar la entrevista. La reserva puede guardar su referencia. El informe puede permanecer en el buzón y el servicio de entrega.</li>
+ <li>Punto de partida mantiene el avance en esta pestaña hasta 24 horas. Solo si lo solicitas guardamos una copia temporal para retomar mediante enlace, con acceso por 24 horas y limpieza cada hora. Verificamos el correo antes de enviarte el enlace o el resumen. Si compartes tu caso, uso tus respuestas para preparar la conversación, priorizar el seguimiento y sugerir contenidos. Puedes pedir revisión personal. La clasificación no limita las reservas. Conservamos la referencia, constancia de autorización y seguimiento durante 90 días. El correo y los proveedores pueden conservar el informe. La reserva puede guardar su referencia. Con tu permiso medimos el recorrido durante 30 días, sin incluir tus textos ni datos de contacto en la analítica.</li>
  <li>En Comunidad se publican nombre y mensajes aprobados. Guardamos avances, evaluaciones, recursos guardados y certificados para tu aprendizaje. La verificación de certificados permite consultar el nombre y el logro con su código.</li>
  <li>El boletín requiere confirmación aparte. Puedes cancelar desde cada envío. Las bajas de invitaciones y recordatorios se gestionan por separado.</li></ul>
  <p>Los campos marcados como obligatorios son necesarios para el trámite indicado. Evita incluir información sensible. Responder sobre datos sensibles o de menores es facultativo. No envíes datos de menores por estos formularios sin consultar previamente al responsable.</p>

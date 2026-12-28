@@ -6,7 +6,7 @@ const names=["subscribe-newsletter","attendance-mail","close-topic-email","regis
 for(const name of names){
  const file="supabase/functions/"+name+"/index.ts";
  const src=readFileSync(file,"utf8");
- assert.match(src,/(?:mailFrame|renderOptional)\(/);
+ assert.match(name==="starting-point"?readFileSync("supabase/functions/_shared/intakeMail.mjs","utf8"):src,/(?:mailFrame|renderOptional)\(/);
  await build({entryPoints:[file],bundle:true,format:"esm",external:["https://*","npm:*","jsr:*"],write:false});
 }
 let serve,payload;

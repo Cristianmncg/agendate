@@ -34,7 +34,7 @@ export function resolvePanel(view,role){
 
 export function readRoute(){
   const q=new URLSearchParams(location.search);
-  return {view:q.has("event") ? "events" : q.has("topic")?"form":q.get("view") || Object.keys(paths).find(v=>"/"+paths[v]===location.pathname.replace(/\/$/,"")) || (location.pathname==="/"||location.pathname==="/index.html"?"home":"missing"),focusEventId:q.get("event"),topic:q.get("topic"),item:q.get("item")};
+  return {view:location.pathname.replace(/\/$/,"")==="/punto-de-partida/gracias"?"start":q.has("event") ? "events" : q.has("topic")?"form":q.get("view") || Object.keys(paths).find(v=>"/"+paths[v]===location.pathname.replace(/\/$/,"")) || (location.pathname==="/"||location.pathname==="/index.html"?"home":"missing"),focusEventId:q.get("event"),topic:q.get("topic"),item:q.get("item")};
 }
 
 export function useNavigation(){
