@@ -1,3 +1,6 @@
+import {analytics} from "./Privacy";
+import {supabase as db} from "./lib/supabaseClient";
+export const calculatorLabels=()=>tabs;
 import {Decisions,Export} from "./Decisions.jsx";
 import {tools} from "./decisions.mjs";
 import React,{useState} from "react";
@@ -43,7 +46,7 @@ export function Finance(){
  ];
  return <section className="contribution finance" id="simulador">
  <small>Simulador · COP</small><h2>¿Cómo gana dinero tu negocio?</h2>
- <div className="finModes">{tabs.map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>open(i)}>{name}</button>)}</div>
+ <div className="finModes">{tabs.map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>{open(i);if(analytics())db.rpc("tool_click",{idx:i}).then(()=>{})}}>{name}</button>)}</div>
  <div hidden={tab!==4}><Investment/></div>
  <Decisions index={tab-5}/>
  {tab<4&&<>

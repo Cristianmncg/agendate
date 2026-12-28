@@ -85,8 +85,8 @@ function Overview({adminRole:role,session}){
  const data=await Promise.all(queries);return {data,error:data.find(r=>r.error)?.error}
  },[role],15000);
  const [events]=useRows(()=>team(role,"events")?db.from("live_event_metrics").select("*").order("event_date",{ascending:false}).limit(6):Promise.resolve({data:[]}),[role],15000);
- return <div className="glassOverview"><div className="between"><div><small>GESTIÓN · VISTA GENERAL</small><h1>Panel general</h1></div><small>Actualización cada 15 s</small></div>
- <div className="pulseGrid"><Daily session={session} role={role}/><section><h2>Indicadores del equipo</h2>{err&&<p>{err}</p>}{loading?"Consultando…":<div className="tiles">{summary.map(r=><a key={r.label} className="tile paper" href={link(r.to)}><small>{r.label} ↗</small><strong className="metric">{r.n??"—"}</strong></a>)}</div>}
+ return <div className="glassOverview"><div className="between"><div><small>GESTIÓN · VISTA GENERAL</small><h1>Mi oficina</h1></div><small>Actualización cada 15 s</small></div>
+ {role==="owner"&&<Briefing/>}<div className="pulseGrid"><Daily session={session} role={role}/><section><h2>Indicadores del equipo</h2>{err&&<p>{err}</p>}{loading?"Consultando…":<div className="tiles">{summary.map(r=><a key={r.label} className="tile paper" href={link(r.to)}><small>{r.label} ↗</small><strong className="metric">{r.n??"—"}</strong></a>)}</div>}
  </section></div><Desk role={role}/>{role==="owner"&&<IntakeBoard/>}<div className="glassReports">{role==="owner"&&<><Trends/><Pipeline/></>}
  {events.length>0&&<div className="paper"><h3>Ocupación por evento</h3>{events.map(e=><div key={e.id} className="between">{e.title}<span>{e.registered} / {e.capacity||"sin límite"}{e.capacity&&<progress value={e.registered} max={e.capacity}/>}</span></div>)}</div>}</div></div>
 }
@@ -196,9 +196,10 @@ function Member(props){
  if(!session)return <section className="reading"><p>{reserve?"Accede para continuar con el horario que elegiste.":"Usa el correo con el que te inscribiste para ver tus boletos y certificados."}</p><Account/></section>;
  return <MemberArea {...props}/>
 }
+import {Briefing,Portal} from "./Journey";
 function MemberArea(props){
  const {session,showToast}=props;
- const [section,set]=useState(({perfil:"Perfil",privacidad:"Privacidad",reservas:"Reservas",entradas:"Entradas",guardados:"Guardados"})[new URLSearchParams(location.search).get("tab")]||"Inicio");
+ const [section,set]=useState(({consultoria:"Consultoría",perfil:"Perfil",privacidad:"Privacidad",reservas:"Reservas",entradas:"Entradas",guardados:"Guardados"})[new URLSearchParams(location.search).get("tab")]||"Inicio");
  const [pending]=useRows(()=>db.rpc("pending_surveys"));
  const [shared,refreshShared]=useRows(()=>db.from("shared_downloads").select("item,portfolio(title)").eq("member",session.user.id));
  const [diplomas]=useRows(()=>db.from("course_passes").select("id,portfolio(title)").eq("member",session.user.id));
@@ -209,8 +210,8 @@ function MemberArea(props){
  const [queue,check]=useRows(()=>db.from("event_wait").select("id,event_id,events(title),notified_at,offer_until").eq("member",session.user.id));
  const unread=notices.filter(x=>!x.seen).length;
  return <><small>MI ESPACIO</small><h1>{profile.display_name||"Mi cuenta"}</h1>
- <div className="actions">{["Inicio","Entradas","Reservas","Guardados","Conversaciones","Perfil","Privacidad"].map(k=><button key={k} className={section===k?"":"light"} onClick={()=>set(k)}>{k}{k==="Inicio"&&unread?" ("+unread+")":""}</button>)}</div>
- {section==="Inicio"&&<><Notices pending={pending} notices={notices} date={date} rate={()=>set("Entradas")} mark={n=>action(db.from("member_notices").update({seen:true}).eq("id",n.id),showToast,update)}/>
+ <div className="actions">{["Inicio","Consultoría","Entradas","Reservas","Guardados","Conversaciones","Perfil","Privacidad"].map(k=><button key={k} className={section===k?"":"light"} onClick={()=>set(k)}>{k}{k==="Inicio"&&unread?" ("+unread+")":""}</button>)}</div>
+ {section==="Consultoría"&&<Portal/>}{section==="Inicio"&&<><Notices pending={pending} notices={notices} date={date} rate={()=>set("Entradas")} mark={n=>action(db.from("member_notices").update({seen:true}).eq("id",n.id),showToast,update)}/>
  <a href="?view=book">Reservar una reunión →</a><h3>Lista de espera</h3>{!queue.length&&<a href="?view=events">Ver próximos eventos →</a>}{queue.map(q=><p key={q.id}>{q.events?.title} {q.offer_until&&<a href={"?event="+q.event_id}>Inscribirme · prioridad hasta {date(q.offer_until)}</a>} <button className="light" onClick={()=>action(db.from("event_wait").delete().eq("id",q.id),showToast,check)}>Salir de la lista</button></p>)}</>}
  {section==="Entradas"&&<>{diplomas.map(x=><p key={x.id}><a href={verified(x.id)}>Certificado · {x.portfolio?.title||"Curso"}</a></p>)}<Participation {...props}/></>}
  {section==="Reservas"&&<Slots {...props}/>}

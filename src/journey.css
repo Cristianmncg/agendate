@@ -1,0 +1,13 @@
+.jc,.jBoard,.jMethod{overflow-wrap:anywhere;min-width:0}
+.jc{margin-block:18px}.jc summary{cursor:pointer;padding:15px 0;font-weight:650}.jc details{border-top:1px solid #8885;margin-top:14px}
+.jc input[type=checkbox]{width:20px;height:20px;vertical-align:middle;accent-color:#bf5000}.jc label{display:block;margin-block:14px}.jc fieldset{min-width:0;border:0;padding:12px 0}.jc textarea{width:100%;min-height:88px}
+.jTask{display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:13px 0;border-bottom:1px solid #8885}.jTask b{border-left:4px solid #fa892b;padding-left:10px}
+.jBoard{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(232px,29%);overflow-x:auto;padding:16px 0;gap:12px;scroll-snap-type:x proximity;align-items:start;scrollbar-color:#e07922 #8882}
+.jBoard section,.jGrid>div{background:#8881;border:1px solid #8884;border-radius:18px;padding:14px;scroll-snap-align:start}
+.jBoard h3{font-size:16px;margin:4px 0 16px}.jBoard article{background:#fff9ee;color:#24231e;cursor:grab;padding:14px;margin-top:10px;border-radius:14px;border-top:3px solid #ed8023;box-shadow:0 6px 16px #2115050d}
+.jBoard article p,.jBoard article small{color:#514838;font-size:14px;line-height:1.45}.jBoard article button.light{background:none;color:#2a231c;text-align:left;padding:0;white-space:normal;font-weight:750}.jBoard article select{display:block;background:#fff;color:#24231e;width:100%;min-height:44px;margin-top:10px}
+.jGrid,.jMethod{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px}.jGrid strong{display:block;font-size:22px;margin-top:9px}
+.jMethod{margin:26px auto;max-width:1180px}.jMethod a{display:block;text-decoration:none;color:inherit;border:1px solid #8886;padding:24px;border-radius:22px;background:linear-gradient(125deg,#ff800018,transparent)}.jMethod small{letter-spacing:.12em}.jMethod strong{display:block;font:normal 26px Georgia,serif;margin:14px 0}.jMethod a:hover,.jMethod a:focus-visible{border-color:#eb8126;background-color:#ff800014}
+.jMethod p{line-height:1.55;margin:0}.jQuote{max-width:770px;margin:48px auto;padding:0 18px;border-left:4px solid #f78220}.jQuote p{font:italic 25px/1.4 Georgia,serif}
+@media(max-width:680px){.jBoard{grid-auto-columns:86%}.jMethod{gap:8px}.jMethod a{padding:16px}.jMethod strong{font-size:22px;margin:6px 0}.jMethod p{font-size:15px}.jc button,.csApp button{min-height:44px;white-space:normal}.csApp nav{display:flex;flex-wrap:wrap}.csApp .csSave{flex-wrap:wrap}.jc .actions{flex-wrap:wrap}}
+@media print{body:has(.jPrint) *{visibility:hidden}.jPrint,.jPrint *{visibility:visible!important;color:#181818!important}.jPrint{position:absolute;inset:0;background:white}.jPrint button{display:none}}

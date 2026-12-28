@@ -35,7 +35,7 @@ Deno.serve(async req=>{
   if(!Number.isInteger(b.steps)||b.steps<0||b.steps>7||!Number.isInteger(b.seconds)||b.seconds<0||b.seconds>86400||!["instagram","directo","busqueda","referido"].includes(b.source))return reply(failed);
   const tag="view:"+await hash(id);
   if(!await store("read",tag)&&!await limit("views"+ip,40))return reply(slow);
-  await store("funnel",tag,{source:b.source,steps:b.steps,seconds:b.seconds,pdf:b.pdf===true,last:now,created:now},30*day);
+  await store("funnel",tag,{entry:uuid(b.entry)?b.entry:null,source:b.source,steps:b.steps,seconds:b.seconds,pdf:b.pdf===true,last:now,created:now},30*day);
   return reply({ok:true});
  }
  if(action==="recover"||action==="erase"){

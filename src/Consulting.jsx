@@ -1,3 +1,4 @@
+import {Board,History,ValueMap} from "./Journey";
 import React,{useState,useEffect,useRef} from "react";
 import {ArrowLeft,ArrowRight,ArrowUp,ArrowDown,Plus,LockKeyhole,Send,Trash2,Download,CalendarDays} from "lucide-react";
 import {supabase as db} from "./lib/supabaseClient";
@@ -5,7 +6,7 @@ import {blankStep,publicPlan,planError,roadmapPdf} from "../supabase/functions/_
 import {brief} from "../supabase/functions/_shared/intake.mjs";
 import "./consulting.css";
 const states=["Recibido","En estudio","Entrevista","Diagnóstico","Hoja de ruta","Seguimiento","Cerrado"];
-const sections=["Caso","Observaciones","Entrevista","Hoja de ruta","Revisar y enviar"];
+const sections=["Caso","Observaciones","Entrevista","Hoja de ruta","Revisar y enviar","Mapa de valor","Portal e historial","Cierre"];
 const date=v=>v?new Date(v).toLocaleString("es-CO",{dateStyle:"medium",timeStyle:"short",timeZone:"America/Bogota"}):"";
 const today=()=>new Date(Date.now()-18000000).toISOString().slice(0,10);
 const soon=v=>Date.parse(v)-Date.now()<15*86400000;
@@ -49,17 +50,17 @@ function Editor({file,back,refresh}){
  async function save(){
   wait(true);try{
    const next=await request("save",{ref:file.id,payload:w,revision:rev});
-   version(next);mark(false);tell("Guardado · versión "+next);fail("");
+   version(next);mark(false);await refresh(file.id);tell("Guardado · versión "+next);fail("");
   }catch(e){fail(e.message)}finally{wait(false)}
  }
  async function download(){
   wait(true);try{const {jsPDF}=await import("jspdf");roadmapPdf(jsPDF,plan,file.id).save("Hoja-de-ruta-"+file.id+".pdf")}catch{fail("No pude generar el PDF. Vuelve a intentar.")}finally{wait(false)}
  }
- async function send(){
+ async function send(repeat=false){
   if(dirty||busy||problem||!agree||!confirm("¿Enviar ahora el PDF y la hoja de ruta a "+c.email+"?"))return;
   wait(true);fail("");
   try{
-   const {data,error}=await db.functions.invoke("consulting-mail",{body:{ref:file.id,revision:rev,approve:true}});
+   const {data,error}=await db.functions.invoke("consulting-mail",{body:{ref:file.id,revision:rev,approve:true,resend:repeat?file.sent?.id:undefined}});
    if(error||!data?.ok)throw Error(data?.error||"No pude confirmar el envío. Revisa el último registro antes de reintentar.");
    tell(data.duplicate?"Esta hoja ya fue aceptada. No envié otra copia.":"El proveedor de correo aceptó la hoja de ruta para "+c.email+".");
    check(false);refresh(file.id)
@@ -76,13 +77,13 @@ function Editor({file,back,refresh}){
  return <div><button className="light" disabled={busy} onClick={()=>{if(!dirty||confirm("¿Volver sin guardar los cambios?"))back()}}><ArrowLeft size={16}/> Expedientes</button>
  <div className="csHead"><div><small>{file.id} · {file.source}</small><h2>{c.name}</h2><span>{c.email}</span></div><div><small>{soon(file.expires)?"Vencimiento próximo · Bogotá":"Vence en hora de Bogotá"}</small><strong>{date(file.expires)}</strong></div></div>
  <fieldset disabled={busy} className="csField">
- <div className="csPair"><label>Estado<select value={w.status} onChange={e=>change({status:e.target.value})}>{states.map(x=><option key={x}>{x}</option>)}</select></label>
+ <div className="csPair"><label>Estado<select value={w.status} onChange={e=>change({status:e.target.value})}>{states.map(x=><option disabled={x==="Cerrado"&&(!w.resultType||!w.lessons?.trim())} key={x}>{x}</option>)}</select></label>
  <label>Próximo seguimiento<input type="date" value={w.due} onChange={e=>change({due:e.target.value})}/></label></div>
  <nav ref={nav} aria-label="Secciones del expediente">{sections.map((label,i)=><button key={label} aria-pressed={tab===i} onClick={()=>jump(i)}>{label}</button>)}</nav>
  <div className="paper csSheet">
  {tab===0&&<><small>{[c.profile,c.stage,file.band].filter(Boolean).join(" · ")}</small><h3>Lo que quiere conseguir</h3><p>{c.goal}</p><h3>Su situación</h3><p>{c.story||"Sin descripción."}</p>
  {c.loss&&<><h3>Valor en juego</h3><p>{c.loss.join(" · ")}</p></>}
- {file.appointments?.map((a,i)=><p key={i}><CalendarDays size={16}/> {a.label} · {new Date(a.starts).toLocaleString("es-CO")}</p>)}
+ {file.appointments?.map((a,i)=><p key={i}><CalendarDays size={16}/> <a href={"/?view=slots&focus="+encodeURIComponent(a.slot||"")}>{a.label} ↗</a> · {new Date(a.starts).toLocaleString("es-CO")}</p>)}
  <p>Creado el {date(file.created)}. Consulta el correo original para el contexto completo.</p>
  <div className="actions"><button onClick={()=>jump(1)}>Estudiar caso <ArrowRight size={16}/></button>
  <button className="light" onClick={erase}><Trash2 size={16}/> Eliminar expediente</button></div></>}
@@ -90,6 +91,7 @@ function Editor({file,back,refresh}){
  {field("facts","Hechos y evidencia disponible")}{field("notes","Observaciones privadas e hipótesis")}{field("gaps","Información pendiente y riesgos",1200,3)}{field("next","Siguiente gestión interna",600,2)}
  <button onClick={()=>jump(2)}>Preparar entrevista →</button></>}
  {tab===2&&<><small><LockKeyhole size={16}/> ENTREVISTA PRIVADA · 30 MIN</small><h3>¿Qué necesitas aclarar?</h3>
+ <details><summary>Guiones por tipo de reto</summary>{Object.entries({Idea:"¿Cuándo viste esa necesidad por última vez? ¿Qué alternativa usa hoy esa persona?",Operación:"Recorramos el último pedido. ¿En qué punto hubo esperas o retrabajo?",Mercadeo:"¿Qué comparación hizo tu último comprador? ¿Qué le dio confianza?",Precio:"¿Qué pasó con el volumen y el margen después del último cambio de precio?"}).map(([k,v])=><p key={k}><button className="light" disabled={(w.questions||"").length+v.length+1>1800} onClick={()=>change({questions:[w.questions,v].filter(Boolean).join("\n")})}>{k} +</button> {v}</p>)}</details>
  {field("purpose","Objetivo de la entrevista",400,2)}
  <details><summary>Preguntas para adaptar</summary>{[suggestions.question,suggestions.people,suggestions.decision].map(q=><p key={q}>{q} <button className="light" disabled={(w.questions||"").length+q.length+1>1800} onClick={()=>change({questions:[w.questions,q].filter(Boolean).join("\n")})}>Añadir</button></p>)}</details>
  {field("questions","Guía de preguntas")}{field("record","Notas de la conversación y acuerdos",2200,5)}{field("assessment","Mi diagnóstico profesional",1600)}
@@ -115,7 +117,11 @@ function Editor({file,back,refresh}){
  {problem?<p role="alert">{problem}</p>:<><button className="light" onClick={download}><Download size={16}/> Descargar PDF</button>
  <label><input type="checkbox" checked={agree} disabled={dirty} onChange={e=>check(e.target.checked)}/> Revisé la hoja y confirmo que acordamos enviarla a <b>{c.email}</b>.</label>
  {dirty&&<p>Guarda los cambios antes de confirmar el envío.</p>}
- <button disabled={dirty||!agree} onClick={send}><Send size={16}/> Enviar hoja de ruta y PDF</button></>}</>}
+ <button disabled={dirty||!agree} onClick={()=>send()}><Send size={16}/> Enviar hoja de ruta y PDF</button>{file.sent&&<button className="light" disabled={dirty||!agree||JSON.stringify(plan)!==JSON.stringify(publicPlan(file.sent.plan||plan))} onClick={()=>send(true)}>Reenviar incluso si es idéntica</button>}</>}</>}
+ {tab===5&&<ValueMap {...{w,change}}/>}
+ {tab===6&&<History {...{file,rev,dirty,plan,refresh}} restore={plan=>{if(confirm("¿Sustituir el borrador actual?")){change({plan});jump(3)}}}/>}
+ {tab===7&&<><h3>Balance privado</h3><label>Resultado<select value={w.resultType||""} onChange={e=>change({resultType:e.target.value})}><option value="">Sin evaluar</option>{["Logrado","Parcial","Sin cambio","No medido"].map(x=><option key={x}>{x}</option>)}</select></label>{field("outcome","Resultado y evidencia",800)}{field("lessons","Aprendizaje y motivo del cierre",600)}
+ <button disabled={!w.resultType||!w.lessons?.trim()} onClick={()=>change({status:"Cerrado",due:""})}>Marcar cerrado y revisar antes de guardar</button></>}
  </div></fieldset>
  <div className="csSave"><span>{dirty?"Sin guardar":"Versión "+rev} · {(weight/1024).toFixed(1)} / 24 KB</span><button onClick={save} disabled={!dirty||busy||weight>24500}>{busy?"Procesando…":"Guardar cambios"}</button>
  {weight>24500&&<span>Reduce el texto para guardar.</span>}{error&&<span role="alert">{error}</span>}{note&&<span role="status">{note}</span>}</div></div>
@@ -128,13 +134,25 @@ export default function Consulting(){
    else{set(null);create(false);update(await request("list"))}
   }catch(e){fail(e.message)}finally{wait(false)}
  }
- useEffect(()=>{load()},[]);
+ const [board,toggle]=useState(true);
+ useEffect(()=>{load(new URLSearchParams(location.search).get("case"))},[]);
+ async function move(r,status){
+ if(busy)return;
+ wait(true);try{
+ const f=await request("read",{ref:r.id});
+ if((f.work?.status||states[0])!==r.status)throw Error("El estado cambió. Actualiza el tablero.");
+ const work=f.work||{plan:{title:"Hoja de ruta",message:"",goal:"",steps:[blankStep()],closing:""},due:""};
+ if(status==="Cerrado"&&(!work.resultType||!work.lessons)){set(f);fail("Completa el balance en Cierre.");return}
+ await request("save",{ref:r.id,payload:{...work,status},revision:f.rev});await load()
+ }catch(e){fail(e.message)}finally{wait(false)}
+ }
  const shown=rows.filter(r=>(!filter||(filter==="due"?nextDue(r):r.status===filter))&&plain([r.id,r.name,r.goal].join(" ")).includes(plain(q)));
  return <div className="csApp">{error&&<p role="alert">{error}</p>}
  {file?<Editor key={file.id} file={file} back={()=>load()} refresh={load}/>:adding?<NewFile close={()=>create(false)} created={load}/>:<>
  <div className="csHead"><div><small>CONSULTORÍA · ACCESO PRIVADO</small><h2>Expedientes</h2><span>{rows.length} casos · {rows.filter(nextDue).length} seguimientos pendientes</span></div><button onClick={()=>create(true)}><Plus size={17}/> Nuevo caso</button></div>
  <p>Los casos de Punto de partida aparecen aquí. Cada ficha dura 90 días desde su creación. Editarla no amplía ese plazo. Guarda el PDF final antes de la fecha indicada.</p>
  <div className="csPair"><label>Buscar<input type="search" placeholder="Cliente, referencia o meta" value={q} onChange={e=>search(e.target.value)}/></label><label>Estado<select value={filter} onChange={e=>select(e.target.value)}><option value="">Todos</option><option value="due">Seguimiento pendiente</option>{states.map(x=><option key={x}>{x}</option>)}</select></label></div>
- {busy?<p>Cargando…</p>:!shown.length?<div className="paper">{rows.length?"No se encontraron coincidencias.":"Aún no hay expedientes. Puedes iniciar uno manualmente o esperar el próximo caso."}</div>:shown.map(r=><button key={r.id} className="csRow" onClick={()=>load(r.id)}><span><small>{r.id} · {r.source}</small><strong>{r.name}</strong>{r.goal}</span><span>{r.status}<small>{r.due?"Seguimiento · "+r.due:"Sin fecha de seguimiento"}</small>{soon(r.expires)&&<b>Vence el {date(r.expires)}</b>}</span><ArrowRight size={20}/></button>)}
+ <button className="light" onClick={()=>toggle(!board)}>{board?"Ver lista":"Ver tablero"}</button>
+ {busy?<p>Cargando…</p>:!shown.length?<div className="paper">{rows.length?"No se encontraron coincidencias.":"Aún no hay expedientes. Puedes iniciar uno manualmente o esperar el próximo caso."}</div>:board?<Board rows={shown} states={states} open={load} move={move}/>:shown.map(r=><button key={r.id} className="csRow" onClick={()=>load(r.id)}><span><small>{r.id} · {r.source}</small><strong>{r.name}</strong>{r.goal}</span><span>{r.status}<small>{r.due?"Seguimiento · "+r.due:"Sin fecha de seguimiento"}</small>{soon(r.expires)&&<b>Vence el {date(r.expires)}</b>}</span><ArrowRight size={20}/></button>)}
  <button className="light" disabled={busy} onClick={()=>load()}>Actualizar</button></>}</div>
 }

@@ -13,7 +13,7 @@ function initial(){
  const d=saved?.answers?.kind?saved.answers:(Object.hasOwn(routes,kind)?{kind}:{});
  const first=pages.findIndex(group=>group.some(k=>invalid(d)[k]));
  const requested=hashes.indexOf(url.hash.slice(1));
- return {d,created:saved?.created||Date.now(),step:url.pathname===thanks?7:Math.min(first,requested<0?saved?.step||0:requested),link:saved?.link,view:saved?.view,seconds:saved?.seconds,source:saved?.source||(url.searchParams.get("utm_source")==="instagram"?"instagram":!document.referrer?"directo":/google|bing|duckduckgo/.test(document.referrer)?"busqueda":"referido")};
+ return {d,created:saved?.created||Date.now(),step:url.pathname===thanks?7:Math.min(first,requested<0?saved?.step||0:requested),link:saved?.link,view:saved?.view,seconds:saved?.seconds,entry:saved?.entry||url.searchParams.get("desde"),source:saved?.source||(url.searchParams.get("utm_source")==="instagram"?"instagram":!document.referrer?"directo":/google|bing|duckduckgo/.test(document.referrer)?"busqueda":"referido")};
 }
 async function call(body){
  const {data,error}=await supabase.functions.invoke("starting-point",{body});
@@ -67,7 +67,7 @@ export default function StartingPoint({Captcha,agenda}){
  function measure(steps,pdf=false){
   maxStep.current=Math.max(steps,maxStep.current);
   if(!analytics()||step===7)return;
-  call({action:"measure",id:view.current,source:init.source,steps:maxStep.current,seconds:Math.min(clock.current,86400),pdf}).catch(()=>{});
+  call({action:"measure",id:view.current,entry:init.entry,source:init.source,steps:maxStep.current,seconds:Math.min(clock.current,86400),pdf}).catch(()=>{});
  }
  useEffect(()=>{
   const t=setInterval(()=>{if(step!==7&&Date.now()-started.current>=day){remove();set({});started.current=Date.now();move(0,true);tell("El avance venció. Puedes comenzar de nuevo.")}},1000);
@@ -90,7 +90,7 @@ export default function StartingPoint({Captcha,agenda}){
   if(!seen.current&&step!==7&&!restore){seen.current=true;measure(step?Math.min(6,step+1):0)}
  },[]);
  useEffect(()=>{if(step===7||restore)return;
-  try{sessionStorage.setItem(key,JSON.stringify({step,answers:draft(d),created:started.current,link,...(analytics()?{view:view.current,source:init.source,seconds:clock.current}:{})}))}catch{volatile(true)}
+  try{sessionStorage.setItem(key,JSON.stringify({step,answers:draft(d),created:started.current,link,...(analytics()?{view:view.current,entry:init.entry,source:init.source,seconds:clock.current}:{})}))}catch{volatile(true)}
  },[step,d,link,restore]);
  useEffect(()=>{title.current?.focus({preventScroll:true});window.scrollTo({top:0,behavior:"instant"})},[step,restore]);
  useEffect(()=>{

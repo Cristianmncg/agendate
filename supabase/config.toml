@@ -51,5 +51,8 @@ verify_jwt = false
 [functions.retention-alert]
 verify_jwt = false
 
+[functions.journey-alert]
+verify_jwt = false
+
 [functions.consulting-mail]
 verify_jwt = true

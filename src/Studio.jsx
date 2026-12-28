@@ -109,9 +109,12 @@ export function BrandHome({brand,children}){
  return <div className="studio">
   <Cover profile={profile} photo={url(profile?.cover)||"/cristian.png"} brand={brand}/>
   {error&&<p role="alert">{error}</p>}
+  <section className="jMethod" aria-label="Cómo puedo ayudarte">{[["idea","Tengo una idea","Identifiquemos a quién le sirve y cómo probar el interés antes de invertir."],["proceso","Tengo un negocio","Revisemos dónde se van el tiempo, el margen o la confianza de tus clientes."],["explorar","Quiero aclarar un reto","Cuéntame la última vez que ocurrió y definamos qué vale la pena investigar."]].map(([key,title,detail],i)=><a key={key} href={"/punto-de-partida?reto="+key}><small>0{i+1} ↗</small><strong>{title}</strong><p>{detail}</p></a>)}</section>
+  <details><summary>Cómo trabajo contigo · de la primera pregunta al seguimiento</summary><p>Leo tu caso y te respondo en un máximo de tres días hábiles. En una primera conversación gratuita de 30 minutos, contrastamos lo que observas con un ejemplo real y elegimos qué comprobar primero.</p><p>Si seguimos trabajando juntos, trazamos una hoja con responsables, fechas e indicadores. Después revisamos qué cambió.</p></details>
+  {items?.filter(x=>x.kind==="quote"&&x.summary).slice(0,1).map(x=><blockquote className="jQuote" key={x.id}><p>“{x.summary}”</p>{x.title}</blockquote>)}
   <Ecosystem items={items||[]} events={events}/>
   <HomeEvents.Provider value={setEvents}>{children}</HomeEvents.Provider>
-  <aside className="gcClose"><h2>¿Hablamos de tu idea?</h2><a href="/trayectoria">Conoce mi trayectoria</a><a href="/agenda">Agendar reunión ↗</a></aside>
+  <aside className="gcClose"><h2>¿Qué te gustaría resolver?</h2><a href="/trayectoria">Conoce mi trayectoria</a><a href="/punto-de-partida">Contarme tu caso ↗</a></aside>
  </div>
 }
 export function Library({view,session,showToast,adminRole}){
@@ -134,7 +137,7 @@ export function Library({view,session,showToast,adminRole}){
  }
  const item=items.find(i=>i.id===id&&i.kind===kind);
  const track=kind==="course"&&item?.category?items.filter(x=>x.category===item.category).sort((a,b)=>a.published_at.localeCompare(b.published_at)):[];
- if(id)return <div className="studio"><a href={"?view="+view}>← {kinds[kind]}</a>{item?<>{track.length>1&&<details className="paper"><summary>Ruta de aprendizaje · {item.category} · Curso {track.findIndex(x=>x.id===id)+1} de {track.length}</summary><ol>{track.map(x=><li key={x.id}><a href={href(x)} aria-current={x.id===id?"page":undefined}>{x.title}</a></li>)}</ol></details>}<Reading key={item.id} item={item}/>{kind==="post"&&items.some(x=>x.id!==id&&x.category===item.category)&&<><h3>Más sobre este tema</h3><Tiles items={items.filter(x=>x.id!==id&&x.category===item.category).slice(0,3)}/></>}{kind==="post"&&<Conversation session={session} post={id} showToast={showToast}/>}</>:<p>Esta publicación no está disponible.</p>}</div>;
+ if(id)return <div className="studio"><a href={"?view="+view}>← {kinds[kind]}</a>{item?<>{track.length>1&&<details className="paper"><summary>Ruta de aprendizaje · {item.category} · Curso {track.findIndex(x=>x.id===id)+1} de {track.length}</summary><ol>{track.map(x=><li key={x.id}><a href={href(x)} aria-current={x.id===id?"page":undefined}>{x.title}</a></li>)}</ol></details>}<Reading key={item.id} item={item}/>{["post","resource"].includes(kind)&&<a className="paper tile" href={"/punto-de-partida?desde="+encodeURIComponent(item.id)}>Aplicar esto a mi caso →</a>}{kind==="post"&&items.some(x=>x.id!==id&&x.category===item.category)&&<><h3>Más sobre este tema</h3><Tiles items={items.filter(x=>x.id!==id&&x.category===item.category).slice(0,3)}/></>}{kind==="post"&&<Conversation session={session} post={id} showToast={showToast}/>}</>:<p>Esta publicación no está disponible.</p>}</div>;
  if(!items.length)return <div className="studio"><EmptyLibrary kind={kind} role={adminRole}/>{kind==="course"&&<EmptyCourses/>}</div>;
  const filtered=items.filter(i=>(!category||category===i.category)&&[i.title,i.summary,i.tags,i.body].join(" ").toLowerCase().includes(term.toLowerCase()));
  const current=kind==="course"&&items.find(x=>{const n=progress.filter(p=>p.item===x.id).length;return n&&n<(x.body||"").split(/\r?\n---\r?\n/).length});

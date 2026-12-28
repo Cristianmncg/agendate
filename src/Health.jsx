@@ -10,6 +10,20 @@ export function issues(r){
  (!r.registry_at||Date.parse(r.checked_at)-Date.parse(r.registry_at)>2*day)&&"Registro sin actualizar",
  r.expiry&&Date.parse(r.expiry)-Date.parse(r.checked_at)<30*day&&"Revisar renovación"].filter(Boolean)
 }
+function Operations(){
+ const [r,set]=useState(null),[err,fail]=useState(false);
+ useEffect(()=>{supabase.rpc("journey_health").then(({data,error})=>{set(data);fail(!!error)})},[]);
+ if(!r)return <p>{err?"No fue posible verificar los controles internos.":"Consultando controles internos…"}</p>;
+ const mb=x=>(x/1048576).toFixed(2)+" MB";
+ return <section className="paper"><h2>Seguridad y capacidad</h2>
+ <p>Base de datos · {mb(r.db)} en total. Caché de casos y formularios · {mb(r.cache)} incluidos en el total.</p>
+ <p>Segundo factor {r.required?"obligatorio":"opcional"} · {r.pending} cuentas del equipo sin configurar.</p>
+ {(!r.required||r.pending>0)&&<p role="alert">Revisa la protección de los accesos en Cuentas y permisos.</p>}
+ <p>Última actividad de autenticación registrada · {r.audit?stamp(r.audit):"Sin registros disponibles"}</p>
+ {r.changes>0&&<p role="alert">{r.changes} cambios o solicitudes de recuperación en las últimas 24 horas. Revisa si los reconoces.</p>}
+ <p>Tareas programadas fallidas en 24 h · {r.failures}</p>
+ {r.delivery&&<p role="status">Avisos de consultoría · {stamp(r.delivery.at)} · {r.delivery.ok?"Enviados: "+r.delivery.sent:"Revisar fallo de envío"}</p>}</section>
+}
 export default function Health(){
  const [rows,setRows]=useState([]),[state,setState]=useState("Leyendo controles…"),[version,setVersion]=useState(0);
  useEffect(()=>{
@@ -36,7 +50,7 @@ export default function Health(){
  const history=rows.filter((r,i)=>i===0||i===rows.length-1||issues(r).join()!==issues(rows[i+1]).join());
  return <section>
  <div className="between"><h1>Estado del sistema</h1><button onClick={()=>{setState("Consultando…");setVersion(v=>v+1)}}>Actualizar datos</button></div>
- <p role="status">{state}{last&&" Último control registrado el "+stamp(last.checked_at)+"."}</p>
+ <Operations key={version}/><p role="status">{state}{last&&" Último control registrado el "+stamp(last.checked_at)+"."}</p>
  {stale&&last&&<p role="alert">Datos anteriores. No se ha confirmado el estado actual.</p>}
  <div className="tiles">{checks.map(([name,ok,value,detail])=><article className="paper" key={name}>
  <small>{name}</small><h3>{value}</h3><strong style={{color:stale||!ok?"var(--soft)":"var(--ink)"}}>{stale?"◷ Sin actualizar":ok?"✓ Verificado":"⚠ Revisar"}</strong><p>{detail}</p></article>)}</div>
