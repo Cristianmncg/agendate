@@ -12,3 +12,11 @@
 .jMethod p{line-height:1.55;margin:0}.jQuote{max-width:770px;margin:48px auto;padding:0 18px;border-left:4px solid #f78220}.jQuote p{font:italic 25px/1.4 Georgia,serif}
 @media(max-width:680px){.jBoard{grid-auto-columns:86%}.jMethod{gap:8px}.jMethod a{padding:16px}.jMethod strong{font-size:22px;margin:6px 0}.jMethod p{font-size:15px}.jc button,.csApp button{min-height:44px;white-space:normal}.csApp nav{display:flex;flex-wrap:wrap}.csApp .csSave{flex-wrap:wrap}.jc .actions{flex-wrap:wrap}}
 @media print{body:has(.jPrint) *{visibility:hidden}.jPrint,.jPrint *{visibility:visible!important;color:#181818!important}.jPrint{position:absolute;inset:0;background:white}.jPrint button{display:none}}
+.vm,.vmInputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.vm{border-radius:22px;background:#fffcf6;padding:22px;align-items:center;margin:16px 0;color:#242722}
+.vm svg{display:block;width:100%;max-width:345px;margin:auto}
+.vm>div:first-child{text-align:center;font-size:13px}.vm b:first-of-type{color:#a34105}.vm b:last-of-type{color:#00685c}
+.vm>div+div>div{margin-bottom:9px}.vm .vmScale{display:grid;grid-template-columns:64px 1fr 18px;align-items:center;gap:8px;font-size:13px;line-height:1.35}
+.vmScale div{height:7px;background:#e9e7df;border-radius:6px;overflow:hidden}.vmScale i{display:block;height:100%}
+.csApp .jBoard .mapLink{display:block;color:#85400c;text-decoration:underline;padding:10px 0;font-weight:bold}
+@media(max-width:760px){.vm,.vmInputs{grid-template-columns:1fr}.vm{padding:16px}}

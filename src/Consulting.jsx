@@ -36,7 +36,7 @@ function NewFile({close,created}){
 function Editor({file,back,refresh}){
  const c=file.client;
  const [w,set]=useState(()=>file.work||{status:states[0],due:"",plan:{title:"Hoja de ruta",goal:"",message:"",steps:[blankStep()],closing:""}});
- const [tab,choose]=useState(0),[busy,wait]=useState(false),[dirty,mark]=useState(false),[error,fail]=useState(""),[note,tell]=useState(""),[rev,version]=useState(file.rev),[agree,check]=useState(false);
+ const [tab,choose]=useState(()=>new URLSearchParams(location.search).get("tab")==="mapa"?5:0),[busy,wait]=useState(false),[dirty,mark]=useState(false),[error,fail]=useState(""),[note,tell]=useState(""),[rev,version]=useState(file.rev),[agree,check]=useState(false);
  const p=w.plan,plan=publicPlan(p),problem=planError(plan);
  const weight=new TextEncoder().encode(JSON.stringify(w)).length;
  const nav=useRef(null);
@@ -75,7 +75,7 @@ function Editor({file,back,refresh}){
  function editStep(i,key,value){update({steps:p.steps.map((s,j)=>i===j?{...s,[key]:value}:s)})}
  const suggestions=c.kind?brief(c):{question:"¿Qué ocurrió la última vez?",people:"¿A quién afecta y de qué manera?",decision:"¿Qué necesitas decidir?"};
  return <div><button className="light" disabled={busy} onClick={()=>{if(!dirty||confirm("¿Volver sin guardar los cambios?"))back()}}><ArrowLeft size={16}/> Expedientes</button>
- <div className="csHead"><div><small>{file.id} · {file.source}</small><h2>{c.name}</h2><span>{c.email}</span></div><div><small>{soon(file.expires)?"Vencimiento próximo · Bogotá":"Vence en hora de Bogotá"}</small><strong>{date(file.expires)}</strong></div></div>
+ <div className="csHead"><div><small>{file.id} · {file.source}</small><h2>{c.name}</h2><span>{c.email}</span> <button className="light" onClick={()=>jump(5)}>Ver gráficas y mapa</button></div><div><small>{soon(file.expires)?"Vencimiento próximo · Bogotá":"Vence en hora de Bogotá"}</small><strong>{date(file.expires)}</strong></div></div>
  <fieldset disabled={busy} className="csField">
  <div className="csPair"><label>Estado<select value={w.status} onChange={e=>change({status:e.target.value})}>{states.map(x=><option disabled={x==="Cerrado"&&(!w.resultType||!w.lessons?.trim())} key={x}>{x}</option>)}</select></label>
  <label>Próximo seguimiento<input type="date" value={w.due} onChange={e=>change({due:e.target.value})}/></label></div>

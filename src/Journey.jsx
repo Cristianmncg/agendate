@@ -65,12 +65,12 @@ export function Board({rows,states,open,move}){
  const list=rows.filter(r=>r.status===stage);
  return <section key={stage} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const r=rows.find(x=>x.id===e.dataTransfer.getData("text/plain"));if(r&&r.status!==stage)move(r,stage)}}><h3>{stage} · {list.length}</h3>
  {list.map(r=><article key={r.id} draggable onDragStart={e=>e.dataTransfer.setData("text/plain",r.id)}>
- <button className="light" onClick={()=>open(r.id)}>{r.name} ↗</button><p>{r.goal}</p>
+ <button className="light" onClick={()=>open(r.id)}>{r.name} ↗</button><p>{r.goal}</p><a className="mapLink" href={url(r.id)+"&tab=mapa"}>Ver mapa de valor ↗</a>
  {(()=>{const flags=reminders(extra?.find(x=>x.id===r.id)||r);return <small className={flags.some(f=>/vencido|plazo/.test(f))?"jLate":flags.length?"jSoon":"jOk"}>{flags.join(" · ")||r.due||"Sin pendientes"}</small>})()}
  <select aria-label={"Mover a otra etapa a "+r.name} value={stage} onChange={e=>move(r,e.target.value)}>{states.map(x=><option key={x}>{x}</option>)}</select></article>)}</section>
  })}</div></>
 }
-const dims=["Creación","Comunicación","Entrega","Captura","Pérdidas controladas","Sostenibilidad"];
+import {dims,priority,reading,valuePdf} from "./valueMap.mjs";
 const questions=["¿Qué necesidad resolvemos?","¿Cómo reconoce el cliente la diferencia?","¿Dónde se incumple la promesa?","¿Qué queda después de cubrir los costos?","¿Qué desperdicio podemos evitar?","¿Qué hace posible repetir el resultado?"];
 const xy=(i,n)=>[100+80*n/5*Math.sin(i*Math.PI/3),100-80*n/5*Math.cos(i*Math.PI/3)];
 const poly=arr=>arr.map((n,i)=>xy(i,n).join(",")).join(" ");
@@ -78,22 +78,26 @@ export function ValueMap({w,change}){
  const items=w.opps||[],metrics=w.scores||[[],[]];
  const ready=metrics.map(a=>dims.every((_,i)=>Number(a[i])>0));
  async function report(){
- const {jsPDF}=await import("jspdf"),doc=new jsPDF();
- doc.setFontSize(23).text("Mapa de valor",18,26).setFontSize(12).text("Cristian Cortes     /     Evaluación profesional sobre 5",18,37);
- dims.forEach((d,i)=>doc.text(d+"   "+(metrics[0][i]||"—")+"   /   "+(metrics[1][i]||"—"),18,55+i*9));
- ready.forEach((ok,k)=>{if(ok)metrics[k].forEach((v,i)=>{const [a,b]=xy(i,v),[c,d]=xy((i+1)%6,metrics[k][(i+1)%6]);doc.setDrawColor(k?"#116F69":"#CA5814").setLineWidth(.7).line(110+a*.4,33+b*.4,110+c*.4,33+d*.4)})});
- doc.text("Inicial (naranja) / Revisión (verde)",112,118);
- let y=136;
- for(const item of items){const lines=doc.splitTextToSize(priority(item)+" · "+item.text,170);doc.text(lines,18,y);y+=lines.length*6+5}
- doc.save("Mapa-de-valor.pdf")
+ const {jsPDF}=await import("jspdf");
+ valuePdf(jsPDF,w).save("Mapa-de-valor.pdf")
  }
- return <><h3>Mapa de valor</h3><p>1 · requiere atención — 5 · consolidado. Deja en blanco lo que aún no puedas evaluar. Se comparan dos lecturas profesionales.</p>
- <div className="csPair"><div>{dims.map((d,i)=><div key={d}><strong>{d}</strong><p>{questions[i]}</p><div className="actions">{["Inicial","Revisión"].map((l,j)=><label key={j}>{l}<select value={metrics[j][i]||""} onChange={e=>change({scores:metrics.map((a,k)=>k===j?dims.map((_,h)=>h===i?e.target.value:a[h]||""):a)})}><option value="">—</option>{[1,2,3,4,5].map(n=><option key={n}>{n}</option>)}</select></label>)}</div></div>)}</div>
- <div><svg viewBox="0 0 200 200" role="img" aria-label="Comparación de las seis dimensiones en el orden del formulario" width="100%">{[1,2,3,4,5].map(n=><polygon key={n} points={poly(dims.map(()=>n))} stroke="currentColor" opacity=".22" fill="none"/>)}{ready.map((ok,k)=>ok&&<polygon key={k} points={poly(metrics[k])} stroke={k?"#169D92":"#EE7827"} fill={k?"#169D9220":"#EE782720"} strokeWidth="2"/>)}{dims.map((d,i)=><text key={d} x={xy(i,5.7)[0]} y={xy(i,5.7)[1]+3} fill="currentColor" textAnchor="middle" fontSize="9">{i+1}</text>)}</svg><p>Naranja · Inicial / Verde · Revisión. Completa las seis dimensiones para trazar cada línea.</p></div></div>
+ return <><h3>Mapa de valor</h3><label>Nombre del caso en el PDF<input maxLength={80} value={w.mapTitle||""} placeholder="Nombre del proyecto" onChange={e=>change({mapTitle:e.target.value})}/></label>
+ <section className="vm"><div>
+ <small>GESTIÓN DEL VALOR · ESCALA DE 1 A 5</small>
+ <svg viewBox="0 0 200 200" role="img" aria-label="Radar de las seis dimensiones numeradas en la comparación">
+ {[1,2,3,4,5].map(n=><polygon key={n} points={poly(dims.map(()=>n))} stroke="#C7C9BD" strokeWidth=".6" fill="none"/>)}
+ {dims.map((d,i)=><g key={d}><line x1="100" y1="100" x2={xy(i,5)[0]} y2={xy(i,5)[1]} stroke="#C7C9BD" strokeWidth=".6"/><text x={xy(i,5.7)[0]} y={xy(i,5.7)[1]+3} fill="#262924" textAnchor="middle" fontSize="9">0{i+1}</text></g>)}
+ {[1,0].map(k=><g key={k} fill={k?"#006C62":"#AD4100"}>{ready[k]&&<polygon points={poly(metrics[k])} fill={k?"#007F7015":"none"} stroke={k?"#006C62":"#AD4100"} strokeDasharray={k?"none":"4 3"} strokeWidth="2"/>}{metrics[k].map((v,i)=>+v>0&&<circle key={i} cx={xy(i,v)[0]} cy={xy(i,v)[1]} r={k?3.5:2}/>)}</g>)}
+ </svg><b>Inicio · naranja discontinuo</b><br/><b>Revisión · verde continuo</b>
+ </div><div>{dims.map((d,i)=><div key={d}><strong>0{i+1} · {d}</strong>{[0,1].map(k=><div key={k} className="vmScale"><span>{k?"Revisión":"Inicial"}</span><div><i style={{width:(Number(metrics[k][i])||0)*20+"%",background:k?"#086B61":"#B94E0C"}}/></div><span>{metrics[k][i]||"—"}</span></div>)}</div>)}</div></section>
+ <p>Del centro hacia afuera, 1 requiere atención y 5 indica una práctica consolidada. En pérdidas, más puntos indican mejor control. Los puntos aparecen al valorar cada dimensión. La línea se cierra con las seis.</p>
+ {ready.some(Boolean)&&<div className="csStep"><strong>{reading(metrics)}</strong><p>{w.mapConclusion}</p>{w.mapDecision&&<p>Próxima decisión · {w.mapDecision}</p>}</div>}
+ <h3>Tu interpretación para el PDF</h3><p>Solo se incluyen el título, estos textos, las puntuaciones y las oportunidades. Las notas del expediente siguen siendo privadas.</p>
+ {[["mapIntro","Contexto y período de la comparación",180],["mapConclusion","Conclusión · ¿qué cambió y qué evidencia falta?",440],["mapDecision","Próxima decisión · ¿qué revisarás y cuándo?",260]].map(([k,t,n])=><label key={k}>{t}<textarea rows={3} maxLength={n} value={w[k]||""} onChange={e=>change({[k]:e.target.value})}/></label>)}
+ <h3>Evaluar las seis dimensiones</h3><div className="vmInputs">{dims.map((d,i)=><div className="csStep" key={d}><strong>0{i+1} · {d}</strong><p>{questions[i]}</p><div className="actions">{["Inicial","Revisión"].map((l,j)=><label key={j}>{l}<select value={metrics[j][i]||""} onChange={e=>change({scores:metrics.map((a,k)=>k===j?dims.map((_,h)=>h===i?e.target.value:a[h]||""):a)})}><option value="">—</option>{[1,2,3,4,5].map(n=><option key={n}>{n}</option>)}</select></label>)}</div></div>)}</div>
  <h3>Impacto y esfuerzo</h3>{items.map((v,i)=><div key={i} className="csStep"><label>Oportunidad {i+1}<input maxLength={80} value={v.text} onChange={e=>change({opps:items.map((a,k)=>i===k?{...a,text:e.target.value}:a)})}/></label>{["impact","effort"].map(k=><label key={k}>{k==="impact"?"Impacto":"Esfuerzo"}<select value={v[k]} onChange={e=>change({opps:items.map((a,h)=>i===h?{...a,[k]:e.target.value}:a)})}><option>Alto</option><option>Bajo</option></select></label>)}<b>{priority(v)}</b> <button className="light" onClick={()=>change({opps:items.filter((_,j)=>j!==i)})}>Quitar</button></div>)}
  <div className="actions"><button disabled={items.length>=5} onClick={()=>change({opps:[...items,{text:"",impact:"Alto",effort:"Bajo"}]})}>Añadir oportunidad</button><button className="light" disabled={!ready.some(Boolean)} onClick={report}>Descargar mapa PDF</button></div></>
 }
-function priority(v){return v.impact==="Alto"?(v.effort==="Bajo"?"Priorizar":"Planificar"):(v.effort==="Bajo"?"Si hay tiempo":"Posponer")}
 export function History({file,rev,dirty,plan,restore,refresh}){
  const [msg,tell]=useState(""),[busy,set]=useState(false);
  async function share(op){
