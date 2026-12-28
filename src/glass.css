@@ -225,3 +225,5 @@ body:has(.glassOverview){background:#19191c}
 @media(max-width:580px){.gcIntake .choices{grid-template-columns:1fr}.gcIntake .actions button{flex:auto}.gcIntake textarea{font-size:16px}}
 
 .gcIntake :is(input,select,textarea,button){scroll-margin-block:110px}
+
+.gcIntake .caseHero{background:#29231f;color:white;border-radius:22px;padding:clamp(18px,4vw,34px)}.gcIntake .caseHero :is(h2,p){color:white}.gcIntake .caseHero small{color:#ffaf69}.caseList{padding-left:24px}.caseList li{padding:8px 0 8px 10px;border-bottom:1px solid #93836e55}.caseList li::marker{color:#cb570b;font-weight:bold}.caseList p{margin:5px 0}
