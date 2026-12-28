@@ -1,3 +1,4 @@
+import FirstConversation from "./FirstConversation";
 import {HomeEvents,Ecosystem,Gallery,PhotoPreview,validPhoto} from "./Gallery";
 import {CourseCard,Progress,EmptyCourses} from "./Editorial";
 import {analytics} from "./Privacy";
@@ -109,12 +110,11 @@ export function BrandHome({brand,children}){
  return <div className="studio">
   <Cover profile={profile} photo={url(profile?.cover)||"/cristian.png"} brand={brand}/>
   {error&&<p role="alert">{error}</p>}
-  <section className="jMethod" aria-label="Cómo puedo ayudarte">{[["idea","Tengo una idea","Identifiquemos a quién le sirve y cómo probar el interés antes de invertir."],["proceso","Tengo un negocio","Revisemos dónde se van el tiempo, el margen o la confianza de tus clientes."],["explorar","Quiero aclarar un reto","Cuéntame la última vez que ocurrió y definamos qué vale la pena investigar."]].map(([key,title,detail],i)=><a key={key} href={"/punto-de-partida?reto="+key}><small>0{i+1} ↗</small><strong>{title}</strong><p>{detail}</p></a>)}</section>
-  <details><summary>Cómo trabajo contigo · de la primera pregunta al seguimiento</summary><p>Leo tu caso y te respondo en un máximo de tres días hábiles. En una primera conversación gratuita de 30 minutos, contrastamos lo que observas con un ejemplo real y elegimos qué comprobar primero.</p><p>Si seguimos trabajando juntos, trazamos una hoja con responsables, fechas e indicadores. Después revisamos qué cambió.</p></details>
+  <FirstConversation/>
   {items?.filter(x=>x.kind==="quote"&&x.summary).slice(0,1).map(x=><blockquote className="jQuote" key={x.id}><p>“{x.summary}”</p>{x.title}</blockquote>)}
   <Ecosystem items={items||[]} events={events}/>
   <HomeEvents.Provider value={setEvents}>{children}</HomeEvents.Provider>
-  <aside className="gcClose"><h2>¿Qué te gustaría resolver?</h2><a href="/trayectoria">Conoce mi trayectoria</a><a href="/punto-de-partida">Contarme tu caso ↗</a></aside>
+  <aside className="gcClose"><h2>¿Prefieres empezar por escrito?</h2><a href="/trayectoria">Conoce mi trayectoria</a><a href="/punto-de-partida">Contarme tu caso en Punto de partida ↗</a></aside>
  </div>
 }
 export function Library({view,session,showToast,adminRole}){

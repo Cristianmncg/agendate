@@ -1,0 +1,18 @@
+.edition.publicShell .gcCover .lead .gcTakeaway{font-weight:600;margin-top:12px}
+.edition.publicShell .gcCover .lead h1:has(em){font-size:clamp(42px,4.9vw,76px);line-height:1.01;letter-spacing:-.057em}
+.firstTalk{scroll-margin-top:100px;margin:clamp(36px,5vw,70px) auto;max-width:1140px}
+.firstTalk h2{letter-spacing:-.045em;font-size:clamp(30px,4vw,50px)}
+.firstTalk .talkGrid{display:grid;grid-template-columns:2fr 3fr;gap:clamp(18px,4vw,56px);align-items:center}
+.firstTalk .talkGrid button{display:flex;justify-content:space-between;gap:18px;text-align:left;border:0;border-bottom:1px solid #a88e7666;width:100%;padding:20px 14px;background:transparent;color:inherit;line-height:1.35;font-size:17px;font-weight:500;border-radius:0;white-space:normal;min-height:48px;box-shadow:none}
+.firstTalk .talkGrid button[aria-pressed=true]{background:#282620;color:#fff9ec;border-radius:14px;border-color:transparent}
+.firstTalk .talkGrid button[aria-pressed=true] span:last-child{color:#ffa451}
+.firstTalk :is(button,a):focus-visible{outline:3px solid #cd6519;outline-offset:3px}
+.firstTalk .talkGrid article{background:linear-gradient(120deg,#fff8ec,#f8e6d4);padding:clamp(22px,3vw,44px);border-radius:26px;box-shadow:0 12px 34px #5029050c}
+.firstTalk .talkGrid article :is(p,h3,a){color:#282620}
+.firstTalk .talkGrid article small{color:#87451d;font-size:11px;letter-spacing:.09em}
+.firstTalk h3{font:normal clamp(26px,2.6vw,38px)/1.1 Georgia,serif;margin:14px 0}
+.firstTalk p{line-height:1.55;max-width:62ch;margin:10px 0}
+.firstTalk article a{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:5px;font-weight:650}
+.talkInvite{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:18px;padding-top:22px;margin-top:32px;border-top:1px solid #a88e7666}
+.firstTalk .talkInvite a{background:#ff902e;color:#20170f;font-weight:650;border-radius:40px;padding:15px 24px;text-decoration:none}
+@media(max-width:760px){.firstTalk .talkGrid{grid-template-columns:1fr}.firstTalk .talkGrid button{font-size:15px;padding:12px}.edition.publicShell .gcCover .lead h1:has(em){font-size:clamp(34px,9vw,54px)}.edition.publicShell .gcCover .lead .ctas a:first-child{white-space:normal;text-align:center}.talkInvite{margin-top:20px;padding-top:6px}}
