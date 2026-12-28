@@ -15,10 +15,9 @@ export default function Cover({profile,photo,brand}){
  const instagram=brand.instagram||"gestionaconcristian";
  return <div className="gcCover">
  <div className="lead"><div><div id="liveSpot" aria-live="polite"/><span className="eyebrow">{profile?.category||"Cristian Cortes"}</span>
- <h1>{profile?.title&&profile.title!=="Gestiona con Cristian"?profile.title:<>¿Sientes que haces mucho <em>y avanzas poco?</em></>}</h1>
- <p>{profile?.summary||"Antes de invertir más tiempo o dinero en tu idea o negocio, miremos juntos qué valoran tus clientes y cuánto te cuesta ofrecérselo."}</p>
- <p className="gcTakeaway">En una primera charla gratuita de 30 minutos, te llevas una prioridad clara y una forma de comprobar si vas por buen camino.</p>
- <div className="ctas"><a href="#primera-conversacion">Ver cómo sería la conversación ↓</a></div></div>
+ <h1>{profile?.title&&profile.title!=="Gestiona con Cristian"?profile.title:<>¿Dónde está el valor<br/><em>de lo que haces?</em></>}</h1>
+ <p>{profile?.summary||"Te ayudo a descubrir qué hace diferente tu idea o negocio y dónde vale la pena poner tu esfuerzo."}</p>
+ <div className="ctas"><a href="/punto-de-partida">Punto de partida ↗</a></div></div>
  <div className="photo"><span aria-hidden="true" className="gcOrbit"/><img src={photo} alt="Cristian" fetchPriority="high"/><a href={"https://www.instagram.com/"+instagram+"/"} target="_blank" rel="noopener noreferrer">@{instagram} ↗</a></div></div>
  </div>
 }

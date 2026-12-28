@@ -227,3 +227,17 @@ body:has(.glassOverview){background:#19191c}
 .gcIntake :is(input,select,textarea,button){scroll-margin-block:110px}
 
 .gcIntake .caseHero{background:#29231f;color:white;border-radius:22px;padding:clamp(18px,4vw,34px)}.gcIntake .caseHero :is(h2,p){color:white}.gcIntake .caseHero small{color:#ffaf69}.caseList{padding-left:24px}.caseList li{padding:8px 0 8px 10px;border-bottom:1px solid #93836e55}.caseList li::marker{color:#cb570b;font-weight:bold}.caseList p{margin:5px 0}
+.gcClose{scroll-margin-top:96px}
+.gcClose p{margin:8px 0 0;max-width:48ch;line-height:1.5}
+.gcClose a{display:inline-flex;align-items:center;min-height:44px}
+@media(max-width:740px){
+ .edition.publicShell .gcCover .lead{grid-template-columns:minmax(0,1fr);gap:24px;padding:22px clamp(16px,5vw,24px) 16px;text-align:center;border-radius:26px}
+ .edition.publicShell .gcCover .lead h1{margin:14px auto 12px;line-height:1.06;font-size:clamp(25px,8.3vw,43px)}
+ .edition.publicShell .gcCover .lead p{font-size:16px;line-height:1.42;margin:0 auto;max-width:33ch;text-wrap:pretty}
+ .edition.publicShell .gcCover .lead .ctas{justify-content:center;margin-top:17px}
+ .edition.publicShell .gcCover .lead .ctas a:first-child{display:inline-flex;align-items:center;min-height:46px;padding:12px 23px;font-size:15px}
+ .edition.publicShell .gcCover .photo{width:min(76%,225px,30svh)}
+ .edition.publicShell .gcCover .photo a{right:50%;transform:translateX(50%);bottom:4%;padding:10px 13px;white-space:nowrap;font-size:12px}
+ .studio .gcEco{margin:26px 0}
+ .gcClose{gap:6px}
+}
