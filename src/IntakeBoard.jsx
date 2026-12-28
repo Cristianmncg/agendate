@@ -1,5 +1,14 @@
 import React,{useEffect,useState} from "react";
 import {supabase} from "./lib/supabaseClient";
+import {routes} from "../supabase/functions/_shared/intake.mjs";
+function Campaign(){
+ const [kind,select]=useState(""),[note,tell]=useState("");
+ const u=new URL("/punto-de-partida",location.origin);
+ u.search=new URLSearchParams({utm_source:"instagram",utm_medium:kind?"post":"bio",utm_campaign:kind||"valor",...(kind?{reto:kind}:{})}).toString();
+ return <details><summary>Enlaces para Instagram</summary><label>Destino<select value={kind} onChange={e=>{select(e.target.value);tell("")}}><option value="">Bio · sin preselección</option>{Object.entries(routes).map(([k,[name]])=><option key={k} value={k}>{name}</option>)}</select></label>
+ <label>Enlace público<input readOnly value={u.href} onFocus={e=>e.target.select()}/></label><button onClick={async()=>{try{await navigator.clipboard.writeText(u.href);tell("Enlace copiado.")}catch{tell("Selecciona el enlace y cópialo manualmente.")}}}>Copiar enlace</button><p role="status">{note}</p>
+ </details>
+}
 const day=86400000;
 const pct=(a,b)=>b?Math.round(100*a/b)+" %":"—";
 const time=t=>new Date(t).toLocaleString("es-CO",{dateStyle:"medium",timeStyle:"short",timeZone:"America/Bogota"});
@@ -36,7 +45,7 @@ export default function IntakeBoard(){
  const began=views.filter(x=>x.steps>=1);
  const pending=cases.filter(x=>!x.responded);
  return <section className="paper ipBoard"><div className="between"><h2>Punto de partida</h2><button disabled={busy} onClick={()=>load()}>Actualizar</button></div>
- {error&&<p role="alert">{error}</p>}
+ <Campaign/>{error&&<p role="alert">{error}</p>}
  {data&&<><p>{pending.length} por responder · {pending.filter(x=>x.follow).length} con seguimiento · últimos 90 días</p>
  <details><summary>Casos por referencia · hora de Bogotá</summary>
  <p>Consulta el correo privado para leer el caso. Marca cada acción cuando ocurra. La fecha registrada es la actual.</p>
