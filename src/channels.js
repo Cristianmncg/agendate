@@ -14,6 +14,7 @@ export function trackChannel(){
  if(!analytics())return;
  const v=new URLSearchParams(location.search).get("utm_source");
  if(["instagram","facebook","linkedin","whatsapp","boletin","impreso"].includes(v)){
- try{sessionStorage.setItem("gc-channel",v);stage("arrive")}catch{}
+ const variant=new URLSearchParams(location.search).get("utm_content");
+ try{sessionStorage.setItem("gc-channel",v+(["a","b"].includes(variant)?"-"+variant:""));stage("arrive")}catch{}
  }
 }

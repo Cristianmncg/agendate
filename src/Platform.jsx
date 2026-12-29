@@ -1,3 +1,4 @@
+import {CashHistory} from "./ValueSuite";
 import {CampaignKit,LayoutChoice,DraftMail} from "./Operations";
 const Consulting=React.lazy(()=>import("./Consulting.jsx"));
 import IntakeBoard from "./IntakeBoard";
@@ -151,13 +152,23 @@ function Participation({team=false,showToast,isViewer,TicketCard}){
  if(error)return showToast("No se pudo recuperar el boleto.","error");
  display(data)
  }
- const scores=rows.filter(r=>r.rating);
+ const [activity,pick]=useState(""),[filter,select]=useState("");
+ const keyOf=r=>r.activity+" · "+r.held;
+ const group=rows.filter(r=>!activity||keyOf(r)===activity);
+ const scores=group.filter(r=>r.rating),present=group.filter(r=>r.attended);
+ const filters=[["","Inscripciones",()=>true],["present","Ingresos",r=>r.attended],["pending","Sin ingreso",r=>!r.attended],["award","Por certificar",r=>r.attended&&!r.certificate],["survey","Sin encuesta",r=>r.attended&&!r.rating]];
+ const shown=group.filter(filters.find(x=>x[0]===filter)[2]);
  return <section><h2>{team?"Certificados y encuestas":"Mis eventos y certificados"}</h2>
+ {team&&<div className="paper valueSuite"><label>Evento y fecha<select value={activity} onChange={e=>pick(e.target.value)}><option value="">Todos los eventos</option>{[...new Set(rows.map(keyOf))].map(k=><option key={k}>{k}</option>)}</select></label>
+ <p aria-live="polite">{present.length} de {group.length} ingresos registrados · Actualización cada 20 segundos</p>
+ <progress aria-label="Asistencia" value={present.length} max={group.length||1}/>
+ <div className="actions">{filters.map(([id,label,test])=><button key={id} aria-pressed={filter===id} className={filter===id?"":"light"} onClick={()=>select(id)}>{label} · {group.filter(test).length}</button>)}</div>
+ {!shown.length&&!!rows.length&&<p>Sin registros para este filtro.</p>}</div>}
  {team&&<p>{scores.length?"Valoración media · "+(scores.reduce((n,x)=>n+x.rating,0)/scores.length).toFixed(1)+" / 5 ("+scores.length+")":"Sin valoraciones todavía."} Los certificados requieren un ingreso verificado.</p>}
- {rows.length>4&&<input value={term} placeholder="Buscar participante o evento" onChange={e=>search(e.target.value)}/>}
+ {rows.length>4&&<input aria-label="Buscar participante o evento" value={term} placeholder="Buscar participante o evento" onChange={e=>search(e.target.value)}/>}
  {ticket&&<div className="paper"><button className="light" onClick={()=>display(null)}>Cerrar boleto</button><TicketCard ticketData={ticket}/></div>}
  {err||(!rows.length&&<p>No hay inscripciones registradas.</p>)}
- {rows.filter(r=>(r.participant+" "+r.activity).toLowerCase().includes(term.toLowerCase())).map(r=><article className="paper" key={r.reg}><small>{r.held} · {r.attended?"Ingreso validado":"Sin ingreso registrado"}</small><h3>{r.activity}</h3>{r.participant}
+ {shown.filter(r=>(r.participant+" "+r.activity).toLowerCase().includes(term.toLowerCase())).map(r=><article className="paper" key={r.reg}><small>{r.held} · {r.attended?"Ingreso validado":"Sin ingreso registrado"}</small><h3>{r.activity}</h3>{r.participant}
  <div className="actions">{!team&&<button onClick={()=>see(r.reg)}>Mi boleto QR</button>}
  {r.certificate&&<><button onClick={()=>makeDiploma(r.certificate)}><Download size={16}/>Certificado PDF</button><a href={verified(r.certificate)}>Verificar</a></>}
  {team&&!isViewer&&r.attended&&<button className={r.certificate?"danger":""} onClick={()=>{
@@ -216,7 +227,7 @@ function MemberArea(props){
  <a href="?view=book">Reservar una reunión →</a><h3>Lista de espera</h3>{!queue.length&&<a href="?view=events">Ver próximos eventos →</a>}{queue.map(q=><p key={q.id}>{q.events?.title} {q.offer_until&&<a href={"?event="+q.event_id}>Inscribirme · prioridad hasta {date(q.offer_until)}</a>} <button className="light" onClick={()=>action(db.from("event_wait").delete().eq("id",q.id),showToast,check)}>Salir de la lista</button></p>)}</>}
  {section==="Entradas"&&<>{diplomas.map(x=><p key={x.id}><a href={verified(x.id)}>Certificado · {x.portfolio?.title||"Curso"}</a></p>)}<Participation {...props}/></>}
  {section==="Reservas"&&<Slots {...props}/>}
- {section==="Guardados"&&<>{shared.map(x=><p key={x.item}>{x.portfolio?.title||"Archivo"} · <button className="light" onClick={()=>action(db.from("shared_downloads").delete().eq("item",x.item).eq("member",session.user.id),showToast,refreshShared)}>Retirar del seguimiento</button></p>)}{!saved.length&&<p>Guarda artículos, recursos o cursos desde su página.</p>}{saved.filter(s=>s.portfolio).map(s=><a className="paper tile" key={s.item} href={link(({post:"blog",resource:"resources",course:"courses",project:"projects",quote:"reviews"})[s.portfolio.kind])+"&item="+s.item}>{s.portfolio.title} ↗</a>)}</>}
+ {section==="Guardados"&&<><CashHistory/>{shared.map(x=><p key={x.item}>{x.portfolio?.title||"Archivo"} · <button className="light" onClick={()=>action(db.from("shared_downloads").delete().eq("item",x.item).eq("member",session.user.id),showToast,refreshShared)}>Retirar del seguimiento</button></p>)}{!saved.length&&<p>Guarda artículos, recursos o cursos desde su página.</p>}{saved.filter(s=>s.portfolio).map(s=><a className="paper tile" key={s.item} href={link(({post:"blog",resource:"resources",course:"courses",project:"projects",quote:"reviews"})[s.portfolio.kind])+"&item="+s.item}>{s.portfolio.title} ↗</a>)}</>}
  {section==="Conversaciones"&&<>{!messages.length&&<a href="?view=community">Participar en la comunidad</a>}{messages.map((r,i)=><div key={i} className="paper"><small>{r.approved?"Publicado":"No publicado"}</small><p>{r.message}</p>{r.reply&&<blockquote>{r.reply}</blockquote>}</div>)}</>}
  {section==="Privacidad"&&<MemberPrivacy showToast={showToast}/>}{section==="Perfil"&&<><form className="paper" key={profile.member} onSubmit={e=>{e.preventDefault();const d=values(e);action(db.from("member_settings").upsert({member:session.user.id,display_name:d.display_name,notices:!!d.notices}),showToast,refresh)}}>
  <h3>{session.user.email}</h3><label>Nombre para mostrar<input name="display_name" maxLength={80} defaultValue={profile.display_name}/></label><label><input type="checkbox" name="notices" defaultChecked={profile.notices!==false}/> Recibir avisos internos de reservas, mensajes, certificados y cupos</label><button>Guardar perfil</button></form><Security showToast={showToast}/></>}

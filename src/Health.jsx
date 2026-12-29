@@ -11,12 +11,24 @@ export function issues(r){
  r.expiry&&Date.parse(r.expiry)-Date.parse(r.checked_at)<30*day&&"Revisar renovación"].filter(Boolean)
 }
 function Operations(){
+ const [limit,change]=useState(()=>{try{return localStorage.getItem("gc-db-warning")||""}catch{return ""}});
+ const [msg,say]=useState("");
  const [r,set]=useState(null),[err,fail]=useState(false);
  useEffect(()=>{supabase.rpc("journey_health").then(({data,error})=>{set(data);fail(!!error)})},[]);
  if(!r)return <p>{err?"No fue posible verificar los controles internos.":"Consultando controles internos…"}</p>;
- const mb=x=>(x/1048576).toFixed(2)+" MB";
+ const mb=x=>(x/1048576).toFixed(2)+" MiB";
  return <section className="paper"><h2>Seguridad y capacidad</h2>
  <p>Base de datos · {mb(r.db)} en total. Caché de casos y formularios · {mb(r.cache)} incluidos en el total.</p>
+ <label>Umbral de aviso en MiB para este navegador
+ <input type="number" min="1" step="1" placeholder="Sin definir" value={limit} onChange={e=>{
+ const v=e.target.value;
+ if(v&&(!Number.isSafeInteger(+v)||+v<1))return;
+ change(v);
+ try{localStorage.setItem("gc-db-warning",v);say(v?"Umbral guardado.":"Aviso desactivado.")}catch{say("Solo se aplicará en esta vista.")}
+ }}/></label>
+ <small role="status">{msg} Este aviso aparece al abrir el panel. Usa el tamaño de PostgreSQL, sin incluir archivos ni tráfico.</small>
+ {+limit>0&&<><progress aria-label="Uso del umbral de la base" max={+limit} value={Math.min(+limit,r.db/1048576)}/>
+ {r.db>=limit*1048576&&<p role="alert">Alcanzaste el umbral de revisión. Comprueba el consumo del proyecto y los plazos de conservación antes de eliminar información.</p>}</>}
  <p>Segundo factor {r.required?"obligatorio":"opcional"} · {r.pending} cuentas del equipo sin configurar.</p>
  {(!r.required||r.pending>0)&&<p role="alert">Revisa la protección de los accesos en Cuentas y permisos.</p>}
  <p>Última actividad de autenticación registrada · {r.audit?stamp(r.audit):"Sin registros disponibles"}</p>

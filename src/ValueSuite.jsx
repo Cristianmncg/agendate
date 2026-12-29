@@ -1,3 +1,4 @@
+import {useChoices,ChoiceStatus} from "./Choices";
 import React,{useState,useEffect} from "react";
 import {topics,simulate,compare} from "./decisionModels.mjs";
 import {Export} from "./Decisions.jsx";
@@ -10,17 +11,17 @@ export function usePreference(key,initial){
  return [value,save];
 }
 export function Observatory({items,Tiles}){
- const [follow,save]=usePreference("gc-interests-v1",[]);
+ const [follow,save,pref]=useChoices("research",v=>typeof v==="string");
  const [filter,choose]=useState("");
  const cases=items.filter(i=>i.kind==="post"&&/^(observatorio|radiografía de negocios)/i.test(i.category||""));
  return <section className="studio valueSuite">
  <header className="valueHero"><small>GESTIONA CON CRISTIAN · ANÁLISIS</small><h1>Observatorio del valor</h1><p>Una decisión, sus consecuencias y una forma de ponerla a prueba.</p></header>
  {cases.length>0&&<><h2>Investigaciones y casos publicados</h2><Tiles items={cases}/></>}
- <h2>Decisiones en práctica</h2><p>Ejemplos ficticios. Guarda los temas que quieras seguir en este navegador.</p>
+ <h2>Decisiones en práctica</h2><p>Ejemplos ficticios. Sigue los temas que te interesan. <ChoiceStatus state={pref}/></p>
  <div className="actions">{["","Mis temas",...topics.map(t=>t[0])].map(t=><button key={t} className={filter===t?"":"light"} aria-pressed={filter===t} onClick={()=>choose(t)}>{t||"Todos"}</button>)}</div>
  {filter==="Mis temas"&&!follow.length&&<p>Selecciona «Todos» y sigue tu primer tema.</p>}
  {topics.filter(([k])=>!filter||filter===k||filter==="Mis temas"&&follow.includes(k)).map(([k,title,body,test,kind])=><article className="paper" key={k}>
- <div className="between"><small>{k}</small><button className="light" aria-pressed={follow.includes(k)} onClick={()=>save(follow.includes(k)?follow.filter(v=>v!==k):[...follow,k])}>{follow.includes(k)?"Dejar de seguir":"Seguir tema"}</button></div>
+ <div className="between"><small>{k}</small><button className="light" disabled={pref.busy} aria-pressed={follow.includes(k)} onClick={()=>save(follow.includes(k)?follow.filter(v=>v!==k):[...follow,k])}>{follow.includes(k)?"Dejar de seguir":"Seguir tema"}</button></div>
  <h3>{title}</h3><p>{body}</p><details><summary>Prueba de la semana</summary><p>{test}</p></details>
  <div className="actions"><a href={k==="Precios"?"/laboratorio#caja":"/comunidad"}>{k==="Precios"?"Simular mis precios":"Conversar en comunidad"} →</a><a href={"/punto-de-partida?reto="+kind}>Revisar mi caso</a></div></article>)}
  <Share view="observatory" title="Observatorio del valor"/></section>
@@ -36,6 +37,7 @@ export function Cash(){
  <p>Ejemplo editable en pesos colombianos. Cada mes se vende hasta la capacidad disponible, se paga al contado y se cobra el saldo pendiente del mes anterior. Sin cartera inicial, impuestos ni financiación.</p>
  <div className="tiles">{labels.map((l,i)=><label key={l}>{l}<input type="number" min="0" max={i===6?100:undefined} value={inputs[i]} onChange={e=>set(inputs.map((v,j)=>i===j?e.target.value:v))}/></label>)}</div>
  {!r?<p role="alert">Completa los importes sin negativos. Usa unidades enteras, precio positivo y un porcentaje de 0 a 100.</p>:<>
+ <CashHistory inputs={inputs} restore={set}/>
  <h3>{money(r.margin)} de resultado mensual</h3>
  <p>Atiendes {r.sold} unidades. {x[2]-r.sold} quedan por fuera de la capacidad. Frente a la alternativa obtienes {money(Math.abs(r.gap))} {r.gap>=0?"más":"menos"} por mes.</p>
  {r.flows.map((v,i)=><div className="flowLine" key={i}>Mes {i+1}<div><i style={{width:Math.abs(v)/Math.max(1,...r.flows.map(Math.abs))*100+"%",background:v<0?"#bb4822":"#26877c"}}/></div>{money(v)}</div>)}
@@ -52,11 +54,26 @@ export function DecisionPair(){
  {["Valor para el cliente · 40 %","Viabilidad · 30 %","Rapidez de aprendizaje · 20 %","Facilidad de revertir · 10 %"].map((s,i)=><div key={s}>{s}<div className="actions">{v.map((r,j)=><label key={j}>Opción {j?"B":"A"}<input type="range" min="1" max="5" value={r[i]} onChange={e=>set(v.map((row,z)=>j===z?row.map((n,y)=>i===y?+e.target.value:n):row))}/>{r[i]}</label>)}</div></div>)}
  <p>A · {a} / 5  ·  B · {b} / 5. {a===b?"Empate. ¿Qué dato cambiaría la decisión?":"Explora primero la opción "+(a>b?"A":"B")+" y contrasta sus supuestos."}</p></details>
 }
-export function GoalReview({w}){
- const [goals,set]=useState(dims.map(()=>4));
- return <details className="paper"><summary>Brechas y objetivos de la sesión</summary><p>Compara la revisión con una meta por dimensión. Ajusta y descarga las metas antes de salir. No se guardan en el expediente.</p>
+export function GoalReview({w,change}){
+ const goals=w.goals||dims.map(()=>4),set=next=>change({goals:next});
+ return <details className="paper"><summary>Brechas y objetivos del caso</summary><p>Compara la revisión con una meta por dimensión. Usa Guardar para conservar las metas en el expediente privado.</p>
  {dims.map((d,i)=><label key={i}>{d} · Inicio {w.scores?.[0]?.[i]||"—"} · Actual {w.scores?.[1]?.[i]||"—"} · Meta {goals[i]}<input type="range" min="1" max="5" value={goals[i]} onChange={e=>set(goals.map((n,j)=>i===j?+e.target.value:n))}/></label>)}
  <button type="button" onClick={async()=>{const {jsPDF}=await import("jspdf");const doc=new jsPDF();doc.setFontSize(19);doc.text("Gestiona con Cristian",18,24);doc.text("Evolución del valor",18,36);doc.setFontSize(11);doc.text(new Date().toLocaleDateString("es-CO")+"   /   "+(w.mapTitle||""),18,47);dims.forEach((d,i)=>{const start=w.scores?.[0]?.[i],end=w.scores?.[1]?.[i];doc.text(d,18,65+i*21);doc.text("Inicial "+(start||"—")+"     Actual "+(end||"—")+"     Meta "+goals[i],18,72+i*21)});doc.text(doc.splitTextToSize(w.mapDecision||"",165),18,204);doc.save("evolucion.pdf")}}>Descargar evolución en PDF</button></details>
 }
 
 
+
+export function CashHistory({inputs,restore}){
+ const [rows,save,state]=useChoices("cash",v=>Array.isArray(v)&&v.length===9&&v.every(Number.isFinite)&&!!simulate(v.slice(1)));
+ if(!state.member)return state.error?<p>{state.error}</p>:inputs?<p>Inicia sesión para guardar escenarios privados en Mi espacio.</p>:null;
+ const base=inputs?simulate(inputs.map(Number)):rows.length?simulate(rows[0].slice(1)):null;
+ return <details className="paper valueSuite"><summary>Mis escenarios de caja · {rows.length}/10</summary>
+ <ChoiceStatus state={state}/>
+ <p>Conserva hasta diez simulaciones en tu cuenta. Compara el resultado mensual con {inputs?"la simulación actual":"el escenario más reciente"}.</p>
+ {inputs&&<button disabled={state.busy||rows.length>=10} onClick={()=>save([[Date.now(),...inputs.map(Number)],...rows])}>Guardar escenario</button>}
+ {rows.map((row,i)=>{const r=simulate(row.slice(1));return <article key={i}><h3>{new Date(row[0]).toLocaleString("es-CO")}</h3>
+ <p>Precio {money(row[1])} · {r.sold} unidades · Resultado {money(r.margin)} · Diferencia {money(r.margin-base.margin)}</p>
+ <p>Caja al sexto mes {money(r.flows[5])}</p>
+ <div className="actions">{restore?<button onClick={()=>restore(row.slice(1).map(String))}>Cargar valores</button>:<a href="/laboratorio#caja">Ir al simulador</a>}
+ <button className="light" disabled={state.busy} onClick={()=>confirm("¿Eliminar este escenario de tu cuenta?")&&save(rows.filter((_,j)=>i!==j))}>Eliminar</button></div></article>})}</details>
+}

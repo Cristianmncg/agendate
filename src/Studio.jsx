@@ -1,3 +1,4 @@
+import {useChoices,ChoiceStatus} from "./Choices";
 import {Poll} from "./Operations";
 import {Observatory,usePreference} from "./ValueSuite";
 import {HomeEvents,Gallery,PhotoPreview,validPhoto} from "./Gallery";
@@ -177,7 +178,7 @@ function Message({row,children,respond}){
  {row.reply&&<blockquote><b>Respuesta del equipo</b><p style={{whiteSpace:"pre-wrap"}}>{row.reply}</p></blockquote>}{children||<div className="actions">{respond&&<button onClick={()=>respond(row)}>Responder</button>}<Mark target={row.id} kind="like" label="Me gusta"/><Mark target={row.id} kind="report" label="Reportar"/></div>}</article>
 }
 function Conversation({session,post=null,showToast}){
- const [follow,saveFollow]=usePreference("gc-conversation-topics",[]);
+ const [follow,saveFollow,pref]=useChoices("topics",v=>typeof v==="string");
  const [mine,filterMine]=useState(false);
  const [parent,reply]=useState(null),formRef=useRef(null);
  const [rows,set]=useState([]),[busy,wait]=useState(false),[info,notify]=useState("");
@@ -202,8 +203,8 @@ function Thread({rows,respond}){
  const children=id=>rows.filter(x=>x.parent_id===id);
  const visible=rows.filter(r=>(!mine||follow.includes(r.category))&&!r.parent_id&&(!topic||r.category===topic)&&(!answered||r.reply||children(r.id).length)&&(matches(r)||children(r.id).some(matches)));
  return <>{!post&&<div className="actions">{!!follow.length&&<button className="light" aria-pressed={mine} onClick={()=>{chooseTopic("");filterMine(!mine)}}>{mine?"Mostrar todos":"Mis temas · "+follow.length}</button>}
- {topic&&<button onClick={()=>saveFollow(follow.includes(topic)?follow.filter(t=>t!==topic):[...follow,topic])}>{follow.includes(topic)?"Dejar de seguir":"Seguir"} · {topic}</button>}
- {topic&&<small>Preferencia guardada en este navegador.</small>}</div>}<div className="gcTopics">{["",...new Set(rows.filter(r=>!r.parent_id).map(r=>r.category).filter(Boolean))].map(t=><button key={t} aria-pressed={topic===t} onClick={()=>{filterMine(false);chooseTopic(t)}}>{t||"Todas"}</button>)}</div><div className="actions"><input type="search" aria-label="Buscar en la conversación" placeholder="Buscar preguntas y respuestas" value={q} onChange={e=>search(e.target.value)}/><button className={answered?"":"light"} aria-pressed={answered} onClick={()=>toggle(!answered)}>Con respuesta</button></div>
+ {topic&&<button disabled={pref.busy} onClick={()=>saveFollow(follow.includes(topic)?follow.filter(t=>t!==topic):[...follow,topic])}>{follow.includes(topic)?"Dejar de seguir":"Seguir"} · {topic}</button>}
+ {topic&&<ChoiceStatus state={pref}/>}</div>}<div className="gcTopics">{["",...new Set(rows.filter(r=>!r.parent_id).map(r=>r.category).filter(Boolean))].map(t=><button key={t} aria-pressed={topic===t} onClick={()=>{filterMine(false);chooseTopic(t)}}>{t||"Todas"}</button>)}</div><div className="actions"><input type="search" aria-label="Buscar en la conversación" placeholder="Buscar preguntas y respuestas" value={q} onChange={e=>search(e.target.value)}/><button className={answered?"":"light"} aria-pressed={answered} onClick={()=>toggle(!answered)}>Con respuesta</button></div>
  {visible.map(r=><section key={r.id}><Message row={r} respond={respond}/><div style={{marginLeft:"6%",borderLeft:"2px solid #ff7624",paddingLeft:8}}>{children(r.id).reverse().map(c=><Message key={c.id} row={c} respond={respond}/>)}</div></section>)}{!visible.length&&<p>Todavía no hay conversaciones en esta vista.</p>}</>
 }
 function Moderation({comments,showToast}){

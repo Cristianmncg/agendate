@@ -119,7 +119,7 @@ function Editor({file,back,refresh}){
  <label><input type="checkbox" checked={agree} disabled={dirty} onChange={e=>check(e.target.checked)}/> Revisé la hoja y confirmo que acordamos enviarla a <b>{c.email}</b>.</label>
  {dirty&&<p>Guarda los cambios antes de confirmar el envío.</p>}
  <button disabled={dirty||!agree} onClick={()=>send()}><Send size={16}/> Enviar hoja de ruta y PDF</button>{file.sent&&<button className="light" disabled={dirty||!agree||JSON.stringify(plan)!==JSON.stringify(publicPlan(file.sent.plan||plan))} onClick={()=>send(true)}>Reenviar incluso si es idéntica</button>}</>}</>}
- {tab===5&&<><ValueMap {...{w,change}}/><GoalReview w={w}/><DecisionPair/></>}
+ {tab===5&&<><ValueMap {...{w,change}}/><GoalReview w={w} change={change}/><DecisionPair/></>}
  {tab===6&&<History {...{file,rev,dirty,plan,refresh}} restore={plan=>{if(confirm("¿Sustituir el borrador actual?")){change({plan});jump(3)}}}/>}
  {tab===7&&<><h3>Balance privado</h3><label>Resultado<select value={w.resultType||""} onChange={e=>change({resultType:e.target.value})}><option value="">Sin evaluar</option>{["Logrado","Parcial","Sin cambio","No medido"].map(x=><option key={x}>{x}</option>)}</select></label>{field("outcome","Resultado y evidencia",800)}{field("lessons","Aprendizaje y motivo del cierre",600)}
  <button disabled={!w.resultType||!w.lessons?.trim()} onClick={()=>change({status:"Cerrado",due:""})}>Marcar cerrado y revisar antes de guardar</button></>}
