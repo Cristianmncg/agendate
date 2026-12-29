@@ -12,11 +12,12 @@ export function issues(r){
 }
 function Backups(){
  const [config,set]=useState(null),[logs,show]=useState([]),[msg,say]=useState("Consultando historial…");
- useEffect(()=>{Promise.all([supabase.from("backup_control").select("*").single(),supabase.from("backup_log").select("run,status,kind,checked").order("checked",{ascending:false}).limit(20)]).then(([a,b])=>{
+ useEffect(()=>{Promise.all([supabase.from("backup_control").select("*").single(),supabase.from("backup_log").select("run,status,kind,checked,folder").order("checked",{ascending:false}).limit(20)]).then(([a,b])=>{
  if(a.error||b.error)return say("No se pudo consultar el historial externo.");
  set(a.data);show(b.data);say("");
  })},[]);
- const workflow="https://github.com/Cristianmncg/agendate/actions";
+ const file=logs.find(l=>l.status==="success"&&l.folder)?.folder;
+ const drive=file?"https://drive.google.com/open?id="+encodeURIComponent(file):"https://drive.google.com/";
  async function save(e){
  e.preventDefault();const f=new FormData(e.currentTarget);
  say("Guardando…");
@@ -24,16 +25,21 @@ function Backups(){
  say(error?"No se guardó. Comprueba el segundo factor y los límites.":"Preferencias guardadas para las próximas ejecuciones.");
  }
  return <section className="paper"><small>GOOGLE DRIVE · COPIAS CIFRADAS</small><h2>Continuidad y respaldos</h2>
- {config&&<><p>{!logs.length?"Pendiente de autorización y primera ejecución en GitHub.":logs[0].status==="success"?"Último respaldo verificado · "+stamp(logs[0].checked):"Falló el último respaldo. Revisa GitHub Actions."}</p>
- <div className="actions"><a href={workflow+"/workflows/portable.yml"} target="_blank" rel="noreferrer">Ejecutar o revisar en GitHub ↗</a>
+ {config&&<><p>{!logs.length?"Pendiente de autorización y primera copia desde Supabase.":logs[0].status==="success"?"Último respaldo verificado · "+stamp(logs[0].checked):"Falló el último respaldo. Revisa la conexión de Drive y los registros de Supabase."}</p>
+ <div className="actions"><button type="button" onClick={async e=>{
+ const button=e.currentTarget;button.disabled=true;
+ const {error}=await supabase.rpc("request_private_backup");
+ say(error?"No se solicitó la copia. Verifica el segundo factor y espera diez minutos entre copias.":"Solicitud recibida. Pulsa Actualizar datos en un minuto para comprobar el resultado.");
+ button.disabled=false;
+ }}>Solicitar copia ahora</button><a href={drive} target="_blank" rel="noreferrer">Ver última copia en Drive ↗</a>
  <a href="https://github.com/Cristianmncg/agendate/tree/main/scripts/portable" target="_blank" rel="noreferrer">Guía de recuperación ↗</a></div>
  <details><summary>Programación y conservación</summary><form onSubmit={save}>
- <p>Requiere autorización inicial de GitHub y Drive. Cambiar estos ajustes requiere segundo factor. Hora prevista de revisión · 3 a. m. de Colombia.</p>
+ <p>Supabase cifra la copia antes de enviarla a Drive. Cambiar estos ajustes requiere segundo factor. Hora prevista de revisión · 3 a. m. de Colombia.</p>
  <label><input type="checkbox" name="enabled" defaultChecked={config.enabled}/> Permitir copias programadas</label>
  <label>Frecuencia<select name="cadence" defaultValue={config.cadence}><option value="daily">Cada día</option><option value="weekly">Cada domingo</option><option value="monthly">Primer día del mes</option></select></label>
  {[["daily","Diarias",31],["weekly","Semanales",12],["monthly","Mensuales",12]].map(([k,l,max])=><label key={k}>{l} a conservar<input name={k} type="number" min="1" max={max} required defaultValue={config[k]}/></label>)}
  <p>Las copias del día 1 cuentan como mensuales y las de otros domingos como semanales. Las manuales se conservan aparte. Los excedentes pasan a la papelera de Drive tras una copia programada verificada.</p><button>Guardar programación</button></form></details>
- {logs.map(l=><p key={l.run}><a href={workflow+"/runs/"+l.run}>{stamp(l.checked)} · {l.kind==="schedule"?"Programada":"Manual"} · {l.status==="success"?"Verificada":"Fallida"}</a></p>)}</>}
+ {logs.map(l=><p key={l.run}><a href={l.folder?"https://drive.google.com/open?id="+encodeURIComponent(l.folder):undefined}>{stamp(l.checked)} · {l.kind==="schedule"?"Programada":"Manual"} · {l.status==="success"?"Verificada":"Fallida"}</a></p>)}</>}
  <p role="status">{msg}</p></section>
 }
 function Operations(){
