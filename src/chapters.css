@@ -1,0 +1,33 @@
+.publicShell .pageIntro .subPages{display:flex;align-items:stretch;gap:5px;background:#89704b10;border:1px solid #98806238;border-radius:22px;width:fit-content;max-width:100%;padding:5px;margin:16px 0 0;flex-wrap:wrap}
+.publicShell .pageIntro .subPages a{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 18px;min-height:44px;text-align:center;border-radius:17px;font-weight:600;color:var(--ink);text-decoration:none;box-shadow:none;line-height:1.25}
+.publicShell .pageIntro .subPages a:hover{background:#eb8b3222}
+.publicShell .pageIntro .subPages a[aria-current]{color:#fff!important;background:#242424;box-shadow:0 3px 9px #291a1021}
+.publicShell .pageIntro .subPages a[aria-current] svg{color:#ffae55}
+.publicShell .chapterRest{margin:0 auto 30px;border-radius:26px;border:1px solid #98806242;background:linear-gradient(115deg,#ff941711,transparent 52%),var(--mist,transparent);color:var(--cocoa,inherit);padding:clamp(18px,3vw,38px);box-shadow:0 12px 38px #41312308}
+.chapterRow{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:24px}
+.chapterMark{width:68px;aspect-ratio:1;display:grid;place-items:center;background:#ffdfb9;color:#743409;border-radius:23px;transform:rotate(-6deg);box-shadow:inset 0 0 0 1px #ffba6677}
+.publicShell .chapterRest h2{font-size:clamp(1.3rem,2vw,1.8rem);line-height:1.18;letter-spacing:-.04em;margin:0 0 7px;color:inherit}
+.publicShell .chapterRest p{font-size:1rem;line-height:1.5;max-width:54ch;margin:0;color:inherit}
+.chapterLinks{display:grid;justify-items:center}
+.publicShell .chapterLinks :is(button,a){display:inline-flex;justify-content:center;align-items:center;gap:9px;font-size:.9rem;font-weight:600;min-height:46px;text-decoration:none;color:inherit}
+.publicShell .chapterLinks button{border:none;border-radius:32px;background:#1c3945;color:white!important;padding:12px 21px;cursor:pointer}
+.chapterLinks a:hover{text-decoration:underline!important}
+.chapterLinks button:hover{filter:brightness(1.3)}
+#event-alerts{padding-top:22px;border-top:1px solid #99856555;margin:20px auto 0;max-width:580px}
+#event-alerts label{line-height:1.6;margin-bottom:6px}
+#event-alerts input[type=checkbox]{width:17px;height:17px;vertical-align:middle;accent-color:#974300}
+#event-alerts :is(input[type=email],button){min-height:46px;min-width:0}
+#event-alerts>div>div:last-child{margin-top:10px}
+.publicShell :is(.subPages,.chapterRest) :focus-visible{outline:3px solid var(--bronze,#ab5518);outline-offset:2px}
+@media(max-width:760px){
+ .publicShell .pageIntro .subPages{width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px}
+ .publicShell .pageIntro .subPages a{flex-direction:column;padding:9px 1px;font-size:.78rem;gap:5px;white-space:normal;overflow-wrap:anywhere}
+ .subPages a svg:nth-of-type(2){display:none}
+ .chapterRow{grid-template-columns:1fr;gap:14px}
+ .chapterMark{width:49px;border-radius:15px}
+ .chapterLinks button,#event-alerts button{width:100%}
+ #event-alerts>div>div:last-child{overflow:auto;justify-content:flex-start!important}
+}
+
+.publicShell .pageIntro .subPages,.publicShell .pageIntro .subPages a,.chapterLinks button{box-sizing:border-box}
+.publicShell .chapterLinks a:only-child{background:#1c3945;color:white!important;border-radius:30px;padding:0 18px}

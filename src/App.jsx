@@ -1,3 +1,4 @@
+import {ChapterRest} from "./PageIntro";
 import {GalleryTheme,HomeEvents,Gallery,PhotoPreview,validPhoto} from "./Gallery";
 import {EventStamp} from "./Editorial";
 import {analytics} from "./Privacy";
@@ -1913,9 +1914,7 @@ function EventsPublicView({ showToast, focusEventId, archive }) {
   }
   if (events.length === 0) {
     return (
-      <Card>
-        <EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title={archive?"Aún no hay eventos publicados en el histórico":"No hay eventos por ahora"} text="Vuelve a revisar más adelante." /><div className="gcEmptyEvents"><a href={archive?"/eventos":"/historico"}>{archive?"Ver próximos eventos":"Explorar el histórico"} →</a>{!archive&&<NewsletterSignup showToast={showToast}/>}</div>
-      </Card>
+      <ChapterRest kind={archive?"archive":"events"}>{!archive&&<NewsletterSignup showToast={showToast}/>}</ChapterRest>
     );
   }
 
@@ -2193,13 +2192,7 @@ function FormView({ topics, loadingTopics, showToast }) {
     }
   };
 
-  if (!loadingTopics && topics.length === 0) {
-    return (
-      <Card>
-        <EmptyState icon={<Calendar size={28} color={COLORS.slate} />} title="No hay asuntos abiertos" text="Por ahora no hay ninguna ronda de disponibilidad activa. Vuelve a intentarlo más tarde." />
-      </Card>
-    );
-  }
+  if (!loadingTopics && topics.length === 0 && topicId===null) return <ChapterRest kind="form"/>;
 
   if(loadingTopics)return <p role="status">Buscando tu invitación…</p>;
   if(topicId===null)return <TopicList topics={topics}/>;

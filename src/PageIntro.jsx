@@ -1,3 +1,5 @@
+import "./chapters.css";
+import {History,MailOpen,Bell,ArrowRight} from "lucide-react";
 import Illustration from "./Illustration";
 import React from "react";
 import {ArrowUpRight,Bookmark,CalendarDays,FolderOpen,GraduationCap,BookOpen,MessageCircle,BriefcaseBusiness,Quote,Ticket,Compass,UserRound,Clock,ShieldCheck} from "lucide-react";
@@ -33,7 +35,10 @@ export function PageIntro({view,panel,role}){
  {!detail&&<div className="introPanel"><div><div className="trail"><a href="/">Inicio</a> / {section}</div>
  <h1>{title} <em>{italic}</em></h1><p>{description}</p></div>
  <Illustration view={view}/></div>}
- {group&&!detail&&<nav className="subPages" aria-label={"Secciones de "+section}>{group.map(([key,label,tab])=><a key={key} href={"?view="+key+(tab?"&tab="+tab:"")} aria-current={key===view?"page":undefined}>{tab==="guardados"&&<Bookmark size={15}/>}{label}{tab&&<ArrowUpRight size={14}/>}</a>)}</nav>}
+ {group&&!detail&&<nav className="subPages" aria-label={"Secciones de "+section}>{group.map(([key,label,tab])=>{
+ const Badge=tab==="guardados"?Bookmark:tab?Ticket:key==="archive"?History:key==="events"?CalendarDays:key==="form"?MailOpen:pages[key][4];
+ return <a key={key} href={"?view="+key+(tab?"&tab="+tab:"")} aria-current={key===view?"page":undefined}><Badge size={17} aria-hidden="true"/>{label}{tab&&<ArrowUpRight size={13} aria-hidden="true"/>}</a>
+ })}</nav>}
  </div>
 }
 const empty={
@@ -54,4 +59,21 @@ export function TileMeta({item}){
  if(item.kind==="post")return <span><Clock size={15}/> {Math.max(1,Math.ceil((item.body||"").split(/\s+/).length/210))} min de lectura</span>;
  if(item.kind==="resource")return <span><FolderOpen size={15}/> {item.file_name?.split(".").pop().toUpperCase()||"Enlace"}</span>
  return null;
+}
+
+export function ChapterRest({kind,children}){
+ const [open,toggle]=React.useState(false);
+ const [Icon,title,copy,url,label]={
+ events:[CalendarDays,"Nuevas fechas por anunciar","Puedes recibir un correo cuando publique el próximo encuentro.","/historico","Ver eventos anteriores"],
+ archive:[History,"El histórico aún está vacío","Aquí encontrarás los encuentros que comparta después de cada evento.","/eventos","Consultar próximos eventos"],
+ form:[MailOpen,"Sin invitaciones abiertas","Si recibiste una invitación, abre el enlace del mensaje para consultar su estado. También puedes reservar una reunión individual.","/agenda","Reservar una reunión"]
+ }[kind];
+ return <section className="chapterRest">
+ <div className="chapterRow"><div className="chapterMark"><Icon size={30} strokeWidth={1.6}/></div>
+ <div><h2>{title}</h2><p>{copy}</p></div>
+ <div className="chapterLinks">
+ {children&&<button aria-expanded={open} aria-controls="event-alerts" onClick={()=>toggle(!open)}><Bell size={17}/>{open?"Cerrar formulario":"Avisarme por correo"}</button>}
+ <a href={url}>{label} <ArrowRight size={16}/></a></div></div>
+ {children&&<div id="event-alerts" hidden={!open}>{open&&children}</div>}
+ </section>
 }
