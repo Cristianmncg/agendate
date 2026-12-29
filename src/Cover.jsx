@@ -1,14 +1,12 @@
 import {analytics} from "./Privacy";
-import {BookOpen,FolderOpen,Calculator,Users} from "lucide-react";
-const shortcuts=[
- ["/blog","Blog",BookOpen],
- ["/recursos","Recursos",FolderOpen],
- ["/laboratorio","Laboratorio",Calculator],
- ["/comunidad","Comunidad",Users]
-];
+import {ArrowUpRight,CalendarDays,Layers,ArrowRight,Compass,Calculator,BookOpen,Users,FolderOpen} from "lucide-react";
+import Spotlight from "./Spotlight";
+import Challenge from "./Challenge";
+import "./vista.css";
+const links=[["eventos","Eventos",CalendarDays],["proyectos","Proyectos",Layers],["blog","Blog",BookOpen],["recursos","Recursos",FolderOpen],["laboratorio","Laboratorio",Calculator],["comunidad","Comunidad",Users]];
 import React,{useEffect} from "react";
 import {supabase} from "./lib/supabaseClient";
-export default function Cover({profile,photo,brand}){
+export default function Cover({profile,photo,brand,items=[],events=[]}){
  useEffect(()=>{
  try{
  if(!analytics())return;
@@ -20,14 +18,21 @@ export default function Cover({profile,photo,brand}){
  }catch{}
  },[]);
  const instagram=brand.instagram||"gestionaconcristian";
- return <div className="gcCover">
- <nav className="coverExplore" aria-label="Explorar contenidos">
- {shortcuts.map(([href,label,Icon])=><a key={href} href={href}><Icon size={18} strokeWidth={1.7} aria-hidden="true"/>{label}</a>)}
- </nav>
- <div className="lead"><div><div id="liveSpot" aria-live="polite"/><span className="eyebrow">{profile?.category||"Cristian Cortes"}</span>
+ const [kind,choose]=React.useState("");
+ return <section className="vista">
+ <div className="vistaIntro">
+ <div id="liveSpot" aria-live="polite"/>
+ <a className="vistaBy" href="/trayectoria"><img src={photo} alt=""/>{profile?.category||"Cristian Cortes"} <ArrowUpRight size={15}/></a>
  <h1>{profile?.title&&profile.title!=="Gestiona con Cristian"?profile.title:<>¿Qué decisiones<br/><em>generan más valor?</em></>}</h1>
- <p>{profile?.summary||"Ideas y herramientas para elegir qué empezar, qué mejorar y qué dejar de hacer."}</p>
- <div className="ctas"><a href="/punto-de-partida">Punto de partida ↗</a></div></div>
- <div className="photo"><span aria-hidden="true" className="gcOrbit"/><img src={photo} alt="Cristian" fetchPriority="high"/><a href={"https://www.instagram.com/"+instagram+"/"} target="_blank" rel="noopener noreferrer">@{instagram} ↗</a></div></div>
+ <p>{profile?.summary||"Te ayudo a decidir qué empezar, qué mejorar y qué dejar de hacer en tu negocio o proyecto."}</p>
+ <a className="vistaSocial" href={"https://www.instagram.com/"+instagram+"/"} target="_blank" rel="noopener noreferrer">@{instagram} ↗</a>
  </div>
+ <div className="vistaStart">
+ <div><Compass aria-hidden="true"/><span><small>Punto de partida</small><label htmlFor="vistaKind">¿Qué quieres trabajar?</label></span></div>
+ <Challenge kind={kind} choose={choose}/>
+ <a href={"/punto-de-partida"+(kind?"?reto="+kind+"&desde=home#paso-2":"")}>{kind?"Continuar":"Contar mi caso"} <ArrowRight size={18}/></a>
+ </div>
+ <Spotlight events={events} items={items}/>
+ <nav className="vistaRail" aria-label="Explorar contenidos">{links.map(([path,title,Icon])=><a key={path} href={"/"+path}><Icon size={18}/>{title}</a>)}</nav>
+ </section>
 }

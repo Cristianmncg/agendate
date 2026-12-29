@@ -1,0 +1,209 @@
+.studio .vista{isolation:isolate;position:relative;overflow:hidden;border-radius:30px;color:#211d18;background:#f6ead7;padding:clamp(12px,2vw,26px);box-shadow:0 16px 48px #33200f22;border:1px solid #fff9}
+.vista:before,.vista:after{content:"";position:absolute;inset:0;z-index:-1}
+.vista:before{background:url(/studio.jpg) center/cover;transform:scaleX(-1)}
+.vista:after{background:linear-gradient(100deg,#fff6e9 2%,#fff1deec 30%,#fff0db00 69%),linear-gradient(transparent 60%,#dcbea980)}
+.studio .vista a{color:inherit;text-decoration:none}
+.vistaIntro{padding:2% 4% 4%}
+.vista .vistaBy{display:inline-flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.16em;font-weight:700;text-transform:uppercase}
+.vistaBy img{width:42px;height:42px;border-radius:50%;object-fit:cover;object-position:top;background:#ff8818}
+.studio .vista h1{font:400 clamp(44px,5.55vw,80px)/.98 Georgia,serif;letter-spacing:-.062em;margin:22px 0 16px;max-width:16ch;color:#181715;overflow-wrap:anywhere}
+.studio .vista em{color:#914311;font-weight:400}
+.studio .vistaIntro p{max-width:min(43ch,47%);font-size:17px;line-height:1.42;color:#25201b;margin:0 0 10px}
+.vistaSocial{font-size:13px;font-weight:600}
+.vistaStart,.vistaDeck>*{background:#fffaf2ef;backdrop-filter:blur(18px);border:1px solid #fffc;box-shadow:0 7px 24px #22180726}
+.vistaStart,.vistaStart>div,.vistaStart a,.vistaDeck nav div,.vistaDeck nav a{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.vistaStart{max-width:880px;margin:0 auto 20px;padding:10px 12px 10px 28px;border-radius:60px}
+.vista small{display:block;text-transform:uppercase;letter-spacing:.14em;font-size:10px;font-weight:700}
+.vistaStart small{color:#914311}
+.studio .vistaStart label{display:block;font-size:16px;color:inherit;font-weight:600;margin:3px 0 0}
+.studio .vistaStart select{width:33%;background:transparent;color:#241f19;border:0;border-left:1px solid #39200544;border-radius:0;font-size:16px;padding:10px;min-height:46px}
+.studio .vistaStart a{background:#153744;color:white;font-weight:600;border-radius:40px;padding:15px 22px;font-size:15px}
+.vistaDeck{display:grid;grid-template-columns:1.1fr 1.38fr 1fr;gap:14px}
+.vistaDeck>*{position:relative;overflow:hidden;min-width:0;border-radius:24px;padding:12px;transition:transform .2s}
+.vistaDeck img{width:100%;object-fit:cover;border-radius:16px;height:98px}
+.vistaEvent small{position:absolute;top:20px;left:21px;background:#fffcf5;padding:7px 11px;border-radius:40px}
+.vistaEvent svg{position:absolute;right:14px;bottom:19px}
+.vistaEvent span{font-size:12px;margin-left:6px}
+.vistaDeck strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:6px 27px 3px 6px;line-height:1.2;font-size:18px}
+.vistaDeck nav{display:grid;align-content:center;padding:14px}
+.vistaDeck nav div{gap:2px;padding:8px 0 20px;border-bottom:1px solid #41250729}
+.vistaDeck nav a{min-height:46px;font-weight:600;font-size:14px;padding:14px 5px 0}
+.vistaDeck nav div a{flex-direction:column;font-size:clamp(11px,1vw,14px);padding:6px 0}
+.studio .vistaStory{display:flex;flex-direction:column;justify-content:flex-end;background:#222;color:white;padding:20px;isolation:isolate}
+.vistaStory img,.vistaStory:before{position:absolute;inset:0;height:100%;z-index:-2}
+.vistaStory:before{content:"";background:linear-gradient(#0001,#080808ef);z-index:-1}
+.vistaStory strong{margin:9px 0 0;-webkit-line-clamp:3;font-size:21px}
+.vista a:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:3px}
+@media(prefers-reduced-motion:no-preference){.vistaDeck>a:hover{transform:translateY(-4px)}}
+@media(max-width:900px){
+ .vistaDeck{grid-template-columns:1fr 1fr}
+ .vistaDeck nav{grid-row:2;grid-column:1/-1}
+ .vistaStart{padding-left:16px}
+ .vistaStart>div>svg{display:none}
+}
+@media(max-width:740px){
+ .vista:before{background-position:15% top;background-size:auto 520px;background-repeat:no-repeat}
+ .vista:after{background:linear-gradient(#fff5e8f7,#fff2dedd 210px,transparent 375px,#dec8b2 520px)}
+ .vistaIntro{padding:8px 4px 64px}
+ .studio .vista h1{font-size:clamp(29px,9.1vw,55px);margin:14px 0}
+ .studio .vistaIntro p{font-size:15px;max-width:36ch}
+ .vistaSocial{display:none}
+ .vistaStart{display:grid;gap:9px;border-radius:23px;padding:15px;margin-bottom:12px}
+ .studio .vistaStart select{width:100%;border:1px solid #42362755;border-radius:12px}
+ .vistaStart>div>svg{display:block}
+ .vistaStart>div,.vistaStart a{justify-content:center}
+ .vistaDeck{gap:10px}
+ .vistaDeck strong,.vistaStory strong{font-size:16px}
+}
+@media(max-width:560px){
+ .vistaDeck{grid-template-columns:1fr}
+ .vistaDeck nav{grid-row:3;padding:9px}
+ .vistaDeck nav div{padding:4px 0 8px}
+ .vistaStory{min-height:146px}
+}
+.edition.publicShell .studio .vista :is(h1,h1 em){font-family:Georgia,"Times New Roman",serif!important}
+.edition.publicShell .studio .vista a:is(.vistaStory,.vistaStart a),.edition.publicShell .vista .vistaStory :is(small,strong){color:#fff!important}
+.edition.publicShell .vista .vistaStart a{color:#fff!important;white-space:nowrap;flex-shrink:0}
+.edition.publicShell .studio .vista .vistaStart select{min-width:0;max-width:none;width:100%!important;color:#211d18!important;background-color:#fffaf2!important}
+.vistaStart{grid-template-columns:minmax(0,1fr)}
+@media(min-width:741px){
+ .vistaStart{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:22px}
+ .vista:after{background:linear-gradient(100deg,#fff6e9 2%,#fff1deed 40%,#fff0db00 68%),linear-gradient(transparent 60%,#dcbea980)}
+}
+@media(min-width:1120px) and (max-width:1350px){
+ .edition.publicShell:has(.vista) .siteNav .topline{flex-wrap:nowrap;gap:6px}
+ .edition.publicShell:has(.vista) .siteNav .topline :is(button,a){font-size:12px;padding-inline:6px}
+}
+@media(max-width:740px){
+ body:has(.gcConsent) .vistaIntro{padding-bottom:12px}
+ body:has(.gcConsent) .vistaBy{display:none}
+ body:has(.gcConsent) .vista h1{margin-top:0}
+ .vistaStart>div{gap:6px}
+ .vistaStart label{font-size:15px}
+ .vistaDeck nav div{flex-wrap:wrap}
+}
+.edition.publicShell .vistaStart button.gcPick{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ background:#f4ebe0;color:#39291f;border:1px solid #ad795940;
+ border-radius:26px;padding:0 16px;min-height:48px;min-width:0;
+ font:500 15px/1.25 inherit;box-shadow:none;cursor:pointer
+}
+.gcPick span{flex:1;text-align:left;font-size:15px}
+.gcPick svg{color:#94461a}
+.gcPick[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.edition.publicShell .vistaStart button.gcPick:is(:focus-visible,:hover,[aria-expanded=true]){
+ outline:2px solid #ad5929;outline-offset:2px;background:#fff8ee
+}
+.vistaStart .gcChoices:not(:popover-open){display:none}
+.vistaStart .gcChoices:popover-open{
+ display:block;position:fixed;inset:auto;margin:0;box-sizing:border-box;
+ max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;
+ padding:8px;border:1px solid #fff;border-radius:24px;color:#28201b;
+ background:#fffaf3fa;backdrop-filter:blur(18px);box-shadow:0 16px 52px #301a1038,0 2px 6px #301a101a
+}
+.edition.publicShell .vistaStart .gcChoices label{
+ display:flex;align-items:center;position:relative;gap:12px;padding:10px;
+ margin:0;border-radius:16px;color:#27221e;cursor:pointer;text-align:left
+}
+.gcChoices label:hover{background:#f6eee3}
+.gcChoices label:has(:checked){background:#ffe5cc;color:#7e350e!important}
+.gcChoices label:has(:focus-visible){outline:2px solid #9d4719;outline-offset:-2px}
+.gcChoices input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.gcChoices i{display:grid;place-items:center;flex:none;background:#f6e5d2;color:#94461a;border-radius:13px;width:38px;height:38px}
+.gcChoices label:has(:checked) i{background:#a04814;color:white}
+.gcChoices span{flex:1}
+.gcChoices b,.gcChoices sub{display:block;line-height:1.35;font-size:15px}
+.gcChoices sub{position:static;font-size:12px;color:#625448;font-weight:400;margin-top:2px}
+.vistaStart .gcChoices:popover-open{overflow-x:hidden}
+.vistaStart .gcChoices label{box-sizing:border-box}
+.vistaStart .gcChoices label input[type=radio]{inset:0;margin:0;padding:0;max-width:1px;min-height:0}
+.studio .vista{display:grid;grid-template-columns:minmax(0,1fr) 34%;align-items:center;row-gap:24px}
+.vista .vistaStart,.vista .vistaRail{grid-column:1/-1;width:100%;margin:0 auto}
+.vista .vistaIntro{grid-area:1/1;padding:5%}
+.studio .vistaIntro p{max-width:41ch}
+@media(min-width:1050px){.studio .vista{width:min(94vw,1500px);left:50%;transform:translateX(-50%);padding:clamp(24px,2.4vw,42px)}}
+@media(max-width:960px){
+ .studio .vista{grid-template-columns:minmax(0,1fr);row-gap:16px}}
+ .vista .vistaRail{display:grid;grid-template-columns:repeat(6,1fr);max-width:960px;background:#161921b8;border:1px solid #fff5;border-radius:28px;padding:5px;backdrop-filter:blur(20px)}
+.edition.publicShell .vistaRail a{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;font-size:14px;color:white!important;border-radius:22px}
+.vistaRail a:hover{background:#fff2}
+@media(max-width:960px){
+ .studio .vista{grid-template-columns:minmax(0,1fr)}
+ .vista .spot{grid-area:3/1;width:78%;margin:6px auto}
+ .vista .vistaRail{grid-template-columns:repeat(3,1fr)}
+ .edition.publicShell .vistaRail a{font-size:12px;flex-direction:column;gap:4px;min-height:56px}
+ .edition.publicShell .spot a.feature{min-height:310px;padding-inline:15px}
+ .transport{left:5px;right:5px;gap:0}
+ .transport span{font-size:10px}
+}
+
+.vista .spot{position:relative;grid-area:1/2;width:100%;max-width:575px;justify-self:center;isolation:isolate;margin:20px 0}
+.aura{position:absolute;inset:-10%;filter:blur(48px) saturate(1.65);opacity:.55;z-index:-1;pointer-events:none}
+.spot .scene{width:100%;height:100%;object-fit:cover;display:block}
+.fan{position:relative;perspective:950px;height:clamp(325px,28vw,430px);touch-action:pan-y pinch-zoom;cursor:grab;user-select:none}
+.fan:active{cursor:grabbing}
+.pane{position:absolute;inset:0 20%;border:1px solid #fff9;border-radius:26px;overflow:hidden;box-shadow:0 15px 34px #100b094d;background:#28211e;pointer-events:none}
+.pane[data-pos="0"]{z-index:3}
+.pane[data-pos="-1"]{transform:translateX(-23%) rotateY(-32deg) scale(.86);z-index:2}
+.pane[data-pos="1"]{transform:translateX(23%) rotateY(32deg) scale(.86);z-index:2}
+.pane[data-pos="-2"]{transform:translateX(-46%) rotateY(-38deg) scale(.72)}
+.pane[data-pos="2"]{transform:translateX(46%) rotateY(38deg) scale(.72)}
+.paneCopy{position:absolute;bottom:0;width:100%;padding:18px;background:linear-gradient(#17161bbf,#141215ed);backdrop-filter:blur(18px);color:#fff}
+.paneCopy span{display:block;font-size:.75rem;letter-spacing:.06em;color:#ffc78f;margin-bottom:7px}
+.paneCopy strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:clamp(1.05rem,1.55vw,1.5rem);line-height:1.18;letter-spacing:-.025em}
+.studio .vista .paneCopy em{color:white;font:500 .875rem monospace;display:block;margin-top:8px}
+.pane:not([data-pos="0"]){filter:brightness(.78)}
+.pane:not([data-pos="0"]) .paneCopy{opacity:0}
+.edition.publicShell .spot button,.spot .dock{background:#19171cce;border:1px solid #fff7;backdrop-filter:blur(18px);border-radius:40px;color:white!important}
+.edition.publicShell .spot button{width:44px;height:44px;display:grid;place-items:center;padding:0;cursor:pointer}
+.zoomCard,.spotDetail button{position:absolute;top:12px;right:12px}
+.spot .zoomCard{right:calc(20% + 12px)}
+.spot .dock{display:flex;width:max-content;max-width:100%;align-items:center;margin:14px auto 0;padding:3px;gap:4px}
+.edition.publicShell .spot .dock button{border:0;background:transparent;backdrop-filter:none}
+.edition.publicShell .spot button:hover{background:#954713}
+.spot .dock svg{width:18px}
+.edition.publicShell .spot .dock a{color:white!important;font-size:.8125rem;display:grid;min-height:44px;place-items:center;padding:0 6px}
+.spot :focus-visible{outline:3px solid #ffab5b;outline-offset:2px;box-shadow:0 0 0 6px #17161b}
+.ticks{display:flex;gap:4px;width:54%;margin:10px auto 0}
+.ticks i{background:#28212599;height:4px;flex:1;border-radius:6px;overflow:hidden}
+.ticks i:has(b){flex:3;background:#492b1f}
+.ticks b{display:block;background:#ffac55;height:100%;transform-origin:left;animation:fillSpot 8s linear forwards}
+@keyframes fillSpot{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.spot[data-stop=true] .ticks b,.spot:has(:focus-visible) .ticks b{animation-play-state:paused}
+.spoken{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.spotDetail{width:min(92vw,620px);max-height:88dvh;overflow:auto;padding:0;border:1px solid #fff9;border-radius:26px;background:#fff8ee;color:#201917;margin:auto}
+.spotDetail::backdrop{background:#17151ac9;backdrop-filter:blur(12px)}
+.spot .spotDetail img{height:min(40dvh,360px);object-fit:contain;background:#1f1b19}
+.spotDetail>div{padding:24px}
+.studio .vista .spotDetail :is(h2,p){color:#201917;margin:12px 0;overflow-wrap:anywhere}
+.studio .vista .spotDetail a{display:inline-flex;color:white!important;background:#183844;border-radius:24px;padding:14px 20px}
+@media(hover:hover){
+ .spot:hover .ticks b{animation-play-state:paused}
+ .spot:not(:hover):not(:focus-within) .zoomCard{opacity:0}
+}
+@media(prefers-reduced-motion:no-preference){
+ .pane,.fan[data-drag=false]{transition:transform .38s cubic-bezier(.2,.7,.2,1),filter .28s}
+ .paneCopy,.zoomCard{transition:opacity .2s}
+ .aura{animation:spotLight .38s ease-out}
+ @keyframes spotLight{from{opacity:0}}
+}
+@media(max-width:960px){
+ .vista .spot{grid-area:3/1;margin:8px auto}
+ .fan{height:305px}
+ .pane{inset-inline:16%;border-radius:21px}
+ .paneCopy{padding:13px}
+ .spot .zoomCard{right:calc(16% + 10px)}
+}
+
+.spot .pane .scene{border-radius:inherit}
+.spot .pane{clip-path:inset(0 round 26px)}
+.spot .paneCopy{border-radius:0 0 25px 25px}
+@media(min-width:961px){
+ .vista .spot{width:98%}
+ .pane[data-pos="-1"]{transform:translateX(-28%) rotateY(-25deg) scale(.87)}
+ .pane[data-pos="1"]{transform:translateX(28%) rotateY(25deg) scale(.87)}
+ .pane[data-pos="-2"]{transform:translateX(-54%) rotateY(-31deg) scale(.74)}
+ .pane[data-pos="2"]{transform:translateX(54%) rotateY(31deg) scale(.74)}
+}
+.studio .vista:not(:has(.spot)) .vistaIntro{grid-column:1/-1}
+.studio .vista:not(:has(.spot)) .vistaIntro p{max-width:40ch}

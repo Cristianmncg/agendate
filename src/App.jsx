@@ -579,7 +579,7 @@ export default function App() {
   const adminRole = access?.uid === uid ? access?.role : null;
   const isViewer = adminRole?.endsWith("viewer");
   const panel = resolvePanel(view,adminRole);
-  const adminProps = {adminRole,session, isViewer, showToast};
+  const adminProps = {eventDateTimeUTC,adminRole,session, isViewer, showToast};
 
   const loadTopics = useCallback(async () => {
     setLoadingTopics(true);
@@ -1826,7 +1826,7 @@ function EventsHomeView({showToast}){
   const running=events.filter(e=>state(e)==="now");
   const upcoming=events.filter(e=>state(e)==="future").sort((a,b)=>eventDateTimeUTC(a).start-eventDateTimeUTC(b).start);
   const past=events.filter(e=>e.in_history&&state(e)==="past").sort((a,b)=>eventDateTimeUTC(b).end-eventDateTimeUTC(a).end).slice(0,4);
- useEffect(()=>{shareEvents?.([...running,...upcoming,...past])},[shareEvents,events,now]);
+ useEffect(()=>{shareEvents?.([...running.map(e=>({...e,badge:"En curso"})),...upcoming.map(e=>({...e,badge:"Próximo evento",starts:eventDateTimeUTC(e).start.getTime()})),...past.map(e=>({...e,badge:"Histórico"}))])},[shareEvents,events,now]);
  return <>
       {running.length>0&&document.getElementById("liveSpot")&&createPortal(<a className="liveSpot" href={running.length===1?"/eventos?event="+running[0].id:"/eventos"}><span/> {running.length>1?running.length+" eventos en curso":"En curso · "+running[0].title} ↗</a>,document.getElementById("liveSpot"))}
  <details className="gcEventNotice"><summary>Recibir avisos de próximos eventos</summary><NewsletterSignup showToast={showToast}/></details>

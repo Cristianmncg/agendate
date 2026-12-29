@@ -7,7 +7,7 @@ export const GalleryTheme=React.createContext({});
 export const HomeEvents=React.createContext(null);
 const sections={event:["Eventos","eventos"],project:["Proyectos","proyectos"],milestone:["Trayectoria","trayectoria"],post:["Blog","blog"],resource:["Recursos","recursos"],course:["Aula","aula"],quote:["Opiniones","opiniones"],guide:["Herramientas y comunidad",""]};
 const kindOf=x=>x.event_date?"event":x.kind;
-const entry=x=>{
+export const entry=x=>{
  const kind=kindOf(x),event=kind==="event";
  const [type,path]=sections[kind]||["Explorar",""];
  const href=kind==="guide"?"/"+x.id:"/"+path+(event?"?event=":"?item=")+encodeURIComponent(x.id);

@@ -1,4 +1,4 @@
-import {HomeEvents,Ecosystem,Gallery,PhotoPreview,validPhoto} from "./Gallery";
+import {HomeEvents,Gallery,PhotoPreview,validPhoto} from "./Gallery";
 import {CourseCard,Progress,EmptyCourses} from "./Editorial";
 import {analytics} from "./Privacy";
 import {Lab,Weekly} from "./Lab";
@@ -107,9 +107,8 @@ export function BrandHome({brand,children}){
  const [items,,error]=useItems();
  const profile=items?.find(x=>x.kind==="profile");
  return <div className="studio">
-  <Cover profile={profile} photo={url(profile?.cover)||"/cristian.png"} brand={brand}/>
+  <Cover items={items||[]} events={events} profile={profile} photo={url(profile?.cover)||"/cristian.png"} brand={brand}/>
   {error&&<p role="alert">{error}</p>}
-  <Ecosystem items={items||[]} events={events}/>
   <HomeEvents.Provider value={setEvents}>{children}</HomeEvents.Provider>
   <aside className="gcClose" id="primera-conversacion"><div><h2>¿Lo pensamos juntos?</h2><p>En 30 minutos revisamos tu reto y elegimos qué probar primero.</p></div><a href="/agenda">Agendar sin costo ↗</a></aside>
  </div>

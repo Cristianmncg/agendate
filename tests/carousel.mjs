@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {arrange,defaults,safeLink,imgur} from "../src/carousel.mjs";
+const source=["a","b","c"].map(key=>({key,href:"/"+key}));
+const rows=[{key:"c",selected:true,image:"https://i.imgur.com/test.jpg"},{key:"b",hidden:true},{key:"custom:1",selected:true,title:"Nuevo",href:"https://example.org"}];
+const list=(mode,cards=rows,pin)=>arrange(source,{...defaults,mode,cards,pin}).map(x=>x.key);
+assert.deepEqual(list("auto"),["a","c"]);
+assert.deepEqual(list("manual"),["c","custom:1"]);
+assert.deepEqual(list("mixed"),["c","custom:1","a"]);
+assert.deepEqual(list("mixed",rows,"a"),["a","c","custom:1"]);
+assert.deepEqual(list("manual",[]),[]);
+assert.deepEqual(list("mixed",[{key:"a",until:"2020-01-01"},{key:"b",from:"2099-01-01"}]),["c"]);
+assert.deepEqual(list("manual",[{key:"missing",selected:true}]),[]);
+assert.equal(arrange(source,{...defaults,cards:rows})[0].image,rows[0].image);
+for(const bad of ["//external.test","javascript:alert(1)","http://example.org","/\\example.org","https://user@example.org"])assert.equal(safeLink(bad),false);
+assert.equal(imgur("https://i.imgur.com.fake.org/test.jpg"),false);
+console.log("Carrusel: modos, orden, vigencia, enlaces y visibilidad correctos");

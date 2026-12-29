@@ -1,0 +1,14 @@
+.curate fieldset{padding:0;border:0;min-width:0}
+.curateTools,.curateActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.curateTools label{flex:1;min-width:160px}
+.curateGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,43%);gap:20px}
+.curateGrid>aside{position:sticky;top:78px;align-self:start;min-width:0}
+.curateGrid .paper{margin:10px 0;overflow-wrap:anywhere}
+.curateActions span{cursor:grab;font-size:24px}
+.curate .curateActions button{padding:8px 12px;min-width:42px}
+.curate input[type=checkbox]{width:auto}
+.studio .curate .simulation{width:100%;max-width:540px;display:block;transform:none;left:auto;margin:12px auto;padding:14px;container-type:inline-size}
+.studio .curate .simulation[data-mobile=true]{max-width:345px}
+.curate .simulation .spot{width:100%;margin:10px auto}
+@container(max-width:350px){.simulation .fan{height:305px}.simulation .pane{inset-inline:16%}.simulation .paneCopy{padding:12px}}
+@media(max-width:940px){.curateGrid{display:flex;flex-direction:column-reverse}.curateGrid>aside{position:static;width:100%}}

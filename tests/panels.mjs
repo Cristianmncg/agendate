@@ -120,3 +120,5 @@ for(const [kind,event_date] of [["event","2027-01-01"],["project"],["milestone"]
  const html=renderToStaticMarkup(React.createElement(api.GalleryTheme.Provider,{value:{[kind+"_background"]:"https://i.imgur.com/example.jpg"}},React.createElement(api.Gallery,{items:[{kind,event_date,id:1,title:"Test"}]})));
  assert.match(html,/i\.imgur\.com\/example.jpg/);
 }
+assert.equal(api.resolvePanel("carousel","owner"),"carousel");
+for(const role of ["agenda","events","blog","viewer","none"])assert.equal(api.resolvePanel("carousel",role),null);
