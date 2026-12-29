@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {compare,simulate} from "../src/decisionModels.mjs";
+import * as X from "xlsx";
+const test=simulate([30000,18000,150,140,1200000,500000,35,400000]);
+assert.equal(test.sold,140);
+assert.equal(test.margin,480000);
+assert.equal(test.flows[0],-490000);
+assert.equal(test.flows[5],1910000);
+assert.equal(test.gap,80000);
+assert.equal(test.scenarios[1].needed,134);
+assert.equal(simulate([0,1,1,1,1,1,1,1]),null);
+assert.deepEqual(compare([5,5,5,5],[1,1,1,1]),[5,1]);
+const wb=X.utils.book_new();
+X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([["Nombre","Ventas"],["Prueba",123]]),"Hoja");
+const read=X.read(X.write(wb,{bookType:"xlsx",type:"array"}),{type:"array"});
+assert.equal(read.Sheets.Hoja.B2.v,123);
+console.log("Caja, decisiones y XLSX correctos");

@@ -1,3 +1,4 @@
+import {Program,ProgramEdit} from "./Operations";
 import RecoverTicket from "./RecoverTicket";
 import {ChapterRest} from "./PageIntro";
 import {GalleryTheme,HomeEvents,Gallery,PhotoPreview,validPhoto} from "./Gallery";
@@ -1518,7 +1519,7 @@ function SocialLinksRow({ event }) {
 
 function EventExtras({event}){
  return <div><Signature event={event}/><Timing event={event} time={Date.now()} period={eventDateTimeUTC(event)}/>
- {!!event.fields_config?.gallery?.length&&<details><summary>Galería del evento</summary><div className="gcGallery">{event.fields_config.gallery.map((url,i)=><a href={url} target="_blank" rel="noreferrer" key={i}><img src={url} loading="lazy" alt={"Foto "+(i+1)} referrerPolicy="no-referrer"/></a>)}</div></details>}</div>
+ <Program event={event}/>{!!event.fields_config?.gallery?.length&&<details><summary>Galería del evento</summary><div className="gcGallery">{event.fields_config.gallery.map((url,i)=><a href={url} target="_blank" rel="noreferrer" key={i}><img src={url} loading="lazy" alt={"Foto "+(i+1)} referrerPolicy="no-referrer"/></a>)}</div></details>}</div>
 }
 function EventCard({ event, occupancy, showToast, isFocused, onRecheckCapacity, onRegistered }) {
   const [open, setOpen] = useState(!!isFocused);
@@ -2841,6 +2842,7 @@ function EventFormModal({ initial, onSave, onClose }) {
   const [slug,slugSet]=useState(initial?.fields_config?.slug||"");
   const [gallery,photos]=useState((initial?.fields_config?.gallery||[]).join("\n"));
   const [question,ask]=useState(initial?.fields_config?.question||"");
+  const [programDetails,setProgram]=useState(initial?.fields_config?.programDetails||{});
   const [participation,participate]=useState({type:"",owner:"",roles:[],stream:"",broadcast:false,...initial?.fields_config?.participation});
   const [color,tint]=useState(initial?.fields_config?.color||"#ff791b");
   const initialFc = initial?.fields_config || { phone: "optional", age: "hidden", document_id: "hidden", notes: "hidden" };
@@ -2916,7 +2918,7 @@ function EventFormModal({ initial, onSave, onClose }) {
       duration_hours: Math.max(0.5, Number(durationHours) || 1),
       capacity: capacity === "" ? null : Math.max(1, Number(capacity)),
       status,
-      fields_config: { phone: phoneMode, age: ageMode, document_id: documentMode, notes: question&&notesMode==="hidden"?"optional":notesMode, slug,question,color,invitation,instructions,participation:{...participation,owner:["host","partner"].includes(participation.type)?participation.owner.trim():"",roles:participation.type==="partner"?participation.roles:[]},gallery:gallery.split(/\r?\n/).map(x=>x.trim()).filter(x=>/^https:\/\//i.test(x)).slice(0,12) },
+      fields_config: { phone: phoneMode, age: ageMode, document_id: documentMode, notes: question&&notesMode==="hidden"?"optional":notesMode, slug,question,color,invitation,instructions,programDetails,participation:{...participation,owner:["host","partner"].includes(participation.type)?participation.owner.trim():"",roles:participation.type==="partner"?participation.roles:[]},gallery:gallery.split(/\r?\n/).map(x=>x.trim()).filter(x=>/^https:\/\//i.test(x)).slice(0,12) },
     });
     setSaving(false);
   };
@@ -2924,7 +2926,7 @@ function EventFormModal({ initial, onSave, onClose }) {
   return (
     <ModalOverlay onClose={onClose}>
       <div className="studio"><label>Enlace personalizado · ?event={slug||"identificador automático"}<input value={slug} maxLength={65} placeholder="encuentro-de-gestion" onChange={e=>slugSet(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,"-"))}/></label>
-      <ParticipationFields value={participation} onChange={participate}/>
+      <ProgramEdit value={programDetails} update={setProgram}/><ParticipationFields value={participation} onChange={participate}/>
       <label>Color del evento<input type="color" value={color} onChange={e=>tint(e.target.value)}/></label>
       <label>Galería · hasta 12 imágenes HTTPS, una por línea<textarea rows={2} value={gallery} onChange={e=>photos(e.target.value)}/></label>
       <label>Mensaje de invitación<textarea maxLength={500} value={invitation} onChange={e=>setInvitation(e.target.value)}/></label>

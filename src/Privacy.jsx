@@ -8,12 +8,12 @@ export function Cookies(){
  const [value,set]=useState(choice),[open,show]=useState(false);
  function choose(yes){
   const next=yes?"yes":"no";
-  try{localStorage.setItem(key,next);if(!yes){localStorage.removeItem("gc-month");for(const k of Object.keys(sessionStorage))if(k.startsWith("agendate_viewed_event_"))sessionStorage.removeItem(k)}}catch{}
+  try{localStorage.setItem(key,next);if(!yes){localStorage.removeItem("gc-month");for(const k of Object.keys(sessionStorage))if(k.startsWith("agendate_viewed_event_")||k.startsWith("gc-channel"))sessionStorage.removeItem(k)}}catch{}
   set(next);show(false);if(yes)window.dispatchEvent(new Event("gc-analytics"));
  }
  return <><button className="gcCookieLink" onClick={()=>show(true)}>Configurar cookies</button>
  {(!value||open)&&<aside className="gcConsent" aria-label="Preferencias de privacidad">
- <strong>Tu privacidad</strong><p>Usamos almacenamiento para iniciar sesión, recordar tus ajustes y guardar el progreso. Con tu permiso contamos visitas, lecturas, descargas, origen y avance de Punto de partida. Puedes cambiar tu decisión en el pie de página. <a href="/?view=privacy#cookies">Más información</a></p>
+ <strong>Tu privacidad</strong><p>Usamos almacenamiento para iniciar sesión, recordar tus ajustes y guardar el progreso. Con tu permiso contamos visitas, lecturas, descargas, origen de campañas y avance de Punto de partida. Puedes cambiar tu decisión en el pie de página. <a href="/?view=privacy#cookies">Más información</a></p>
  {value&&<p>Analítica opcional · {value==="yes"?"activada":"desactivada"}</p>}
  <div><button onClick={()=>choose(false)}>Solo necesarias</button><button onClick={()=>choose(true)}>Aceptar analítica</button></div>
  </aside>}</>

@@ -1,3 +1,4 @@
+import {Cash,DecisionPair} from "./ValueSuite";
 import {Finance} from "./Finance.jsx";
 import React,{useState} from "react";
 import {Contribution} from "./Contribution";
@@ -69,7 +70,7 @@ export function Lab({items,Tiles}){
  {reading&&<p><a href={"/blog?item="+reading.id}>Lectura inicial · {reading.title} ↗</a></p>}
  <a href="/punto-de-partida">Preparar mi entrevista en Punto de partida →</a></div>
  <Challenge key={route} route={route}/></div>
- <Finance/><h2>Prueba tus números</h2><p>Simula un cambio de precio, volumen o costo por pedido. Compara cuánto queda para cubrir los gastos fijos.</p>
+ <a href="/observatorio">Observatorio del valor →</a><Finance/><Cash/><DecisionPair/><h2>Prueba tus números</h2><p>Simula un cambio de precio, volumen o costo por pedido. Compara cuánto queda para cubrir los gastos fijos.</p>
  <Contribution/>
  <a href="/recursos">Ver las guías y recursos →</a>
  <h2>Biblioteca de conceptos</h2>

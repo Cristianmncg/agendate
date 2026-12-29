@@ -1,6 +1,7 @@
-import Consulting from "./Consulting";
+import {CampaignKit,LayoutChoice,DraftMail} from "./Operations";
+const Consulting=React.lazy(()=>import("./Consulting.jsx"));
 import IntakeBoard from "./IntakeBoard";
-import Retention from "./Retention";
+const Retention=React.lazy(()=>import("./Retention.jsx"));
 import {Desk} from "./Editorial";
 import {Cookies,Privacy,PrivacyAdmin,MemberPrivacy,Unsubscribe} from "./Privacy";
 import {ProfileSheet} from "./Experience";
@@ -47,7 +48,7 @@ export function useBrand(){
  return brand
 }
 export function Footer({brand}){
- return <footer className="gcFoot"><strong>Gestiona con Cristian</strong>
+ return <footer className="gcFoot"><strong>Gestiona con Cristian</strong><a href="/observatorio">Observatorio del valor</a>
  <a href="?view=projects">Proyectos</a><a href="?view=reviews">Opiniones</a><a href="?view=book">Reservar</a>
  {brand.whatsapp&&<a href={"https://wa.me/"+brand.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>}
  {brand.contact&&<a href={"mailto:"+brand.contact}>Contacto</a>}<a href="?view=privacy">Privacidad</a><Cookies/><a href="/?view=member&tab=privacidad">Gestionar avisos</a><a href="?view=dashboard">Gestión</a></footer>
@@ -86,9 +87,9 @@ function Overview({adminRole:role,session}){
  },[role],15000);
  const [events]=useRows(()=>team(role,"events")?db.from("live_event_metrics").select("*").order("event_date",{ascending:false}).limit(6):Promise.resolve({data:[]}),[role],15000);
  return <div className="glassOverview"><div className="between"><div><small>GESTIÓN · VISTA GENERAL</small><h1>Mi oficina</h1></div><small>Actualización cada 15 s</small></div>
- {role==="owner"&&<Briefing/>}<div className="pulseGrid"><Daily session={session} role={role}/><section><h2>Indicadores del equipo</h2>{err&&<p>{err}</p>}{loading?"Consultando…":<div className="tiles">{summary.map(r=><a key={r.label} className="tile paper" href={link(r.to)}><small>{r.label} ↗</small><strong className="metric">{r.n??"—"}</strong></a>)}</div>}
- </section></div><Desk role={role}/>{role==="owner"&&<IntakeBoard/>}<div className="glassReports">{role==="owner"&&<><Trends/><Pipeline/></>}
- {events.length>0&&<div className="paper"><h3>Ocupación por evento</h3>{events.map(e=><div key={e.id} className="between">{e.title}<span>{e.registered} / {e.capacity||"sin límite"}{e.capacity&&<progress value={e.registered} max={e.capacity}/>}</span></div>)}</div>}</div></div>
+ <LayoutChoice>{role==="owner"&&<Briefing/>}<div className="pulseGrid"><Daily session={session} role={role}/><section><h2>Indicadores del equipo</h2>{err&&<p>{err}</p>}{loading?"Consultando…":<div className="tiles">{summary.map(r=><a key={r.label} className="tile paper" href={link(r.to)}><small>{r.label} ↗</small><strong className="metric">{r.n??"—"}</strong></a>)}</div>}
+ </section></div><Desk role={role}/>{role==="owner"&&<IntakeBoard/>}{role==="owner"&&<div className="glassReports"><Trends/><Pipeline/></div>}
+ {events.length>0&&<div className="paper"><h3>Ocupación por evento</h3>{events.map(e=><div key={e.id} className="between">{e.title}<span>{e.registered} / {e.capacity||"sin límite"}{e.capacity&&<progress value={e.registered} max={e.capacity}/>}</span></div>)}</div>}</LayoutChoice></div>
 }
 function Pipeline(){
  const [contacts]=useRows(()=>db.rpc("contact_list"));
@@ -266,7 +267,7 @@ function Contacts({showToast}){
  <label>Seguimiento<input name="followup" type="date" defaultValue={p.followup||""}/></label>
  <label>Notas privadas · evita datos sensibles<textarea name="notes" maxLength={2000} defaultValue={p.notes||""}/></label><button>Guardar ficha</button></form></ProfileSheet>)}</>
 }
-function Campaigns({showToast}){
+function Campaigns({showToast,session}){
  const [rows,load]=useRows(()=>db.from("mail_drafts").select("*").order("created_at",{ascending:false}));
  const [total]=useRows(async()=>{const r=await db.from("newsletter_subscribers").select("id",{count:"exact",head:true}).not("confirmed_at","is",null);return {data:[r.count]}});
  const [busy,wait]=useState(false);
@@ -277,8 +278,7 @@ function Campaigns({showToast}){
  showToast("Envíos aceptados: "+data.accepted);load()
  }
  return <><h2>Campañas</h2><p>{total[0]??"—"} suscripciones · hasta 100 por envío. Se incluye un enlace para darse de baja.</p>
- <form className="paper" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;action(db.from("mail_drafts").insert(values(e)),showToast,()=>{form.reset();load()})}}>
- <label>Asunto<input name="subject" required maxLength={150}/></label><label>Mensaje<textarea name="body" required rows={7} maxLength={12000}/></label><button>Guardar borrador</button></form>
+ <CampaignKit/><DraftMail uid={session?.user?.id} send={(e,reset)=>{e.preventDefault();action(db.from("mail_drafts").insert(values(e)),showToast,()=>{reset();load()})}}/>
  {rows.map(r=><div className="paper" key={r.id}><small>{r.sent_at?"Enviada · "+date(r.sent_at):"Borrador"}</small><h3>{r.subject}</h3><p style={{whiteSpace:"pre-wrap"}}>{r.body}</p>
  {!r.sent_at&&<div className="actions"><button disabled={busy||!total[0]} onClick={()=>send(r)}>{r.started_at?"Continuar envío":"Enviar hasta 100"}</button><span>{r.accepted||0} aceptados</span><button className="danger" disabled={busy} onClick={()=>confirm("¿Descartar el borrador?")&&action(db.from("mail_drafts").delete().eq("id",r.id),showToast,load)}>Descartar</button></div>}</div>)}</>
 }
@@ -289,10 +289,10 @@ function Activity({showToast}){
  <div className="actions">{days.map(day=><button key={day} className="light" onClick={async()=>{const {data,error}=await db.rpc("content_backup",{snapshot_date:day});if(error)return showToast(error.message,"error");saveFile(data,"gestiona-"+day+".json")}}><Download size={16}/>{day}</button>)}</div>
  <h2>Actividad administrativa</h2><div className="paper">{!log.length&&"Sin cambios recientes."}{log.map(r=><p key={r.id}><small>{date(r.created_at)} · {r.actor?.slice(0,8)}</small> · {labels[r.entity]||r.entity} · {({INSERT:"Creación",UPDATE:"Modificación",DELETE:"Eliminación",SEND:"Envío"})[r.action]}</p>)}</div></>
 }
-import CarouselEditor from "./CarouselEditor";
+const CarouselEditor=React.lazy(()=>import("./CarouselEditor.jsx"));
 const pages={carousel:CarouselEditor,consulting:Consulting,retention:Retention,rights:PrivacyAdmin,media:Media,planner:Planner,contacts:Contacts,health:Health,dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
 export function Platform(props){
- const Page=pages[props.panel];return <div className="studio platform"><Page {...props} team={props.panel==="awards"}/></div>
+ const Page=pages[props.panel];return <div className="studio platform"><React.Suspense fallback={<p role="status">Abriendo panel…</p>}><Page {...props} team={props.panel==="awards"}/></React.Suspense></div>
 }
 export const platformAdmin=["carousel","consulting","retention","rights","media","planner","contacts","health","dashboard","slots","settings","activity","awards","campaigns"];
 export const platformPublic=["member","book","certificate","unsubscribe","privacy"];

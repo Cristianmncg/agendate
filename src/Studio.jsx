@@ -1,3 +1,5 @@
+import {Poll} from "./Operations";
+import {Observatory,usePreference} from "./ValueSuite";
 import {HomeEvents,Gallery,PhotoPreview,validPhoto} from "./Gallery";
 import {CourseCard,Progress,EmptyCourses} from "./Editorial";
 import {analytics} from "./Privacy";
@@ -29,7 +31,7 @@ const url=x=>/^https:\/\//i.test(x||"") ? x : "";
 const routes={milestone:"career",course:"courses",post:"blog",project:"projects",quote:"reviews",resource:"resources"};
 const href=x=>address(routes[x.kind],x.id);
 const visibleFields="id,post_id,author,message,reply,approved,created_at,featured,solved,category,parent_id";
-export const publicPages=["lab","career","courses","blog","projects","reviews","resources","community"];
+export const publicPages=["observatory","lab","career","courses","blog","projects","reviews","resources","community"];
 export const studioPages=["milestone","course","articles","comments","profile","project","quote","resource","moderation"];
 
 function useItems(kind,admin=false){
@@ -87,6 +89,7 @@ function Reading({item,preview=false}){
   {!preview&&<div className="actions"><Favorite item={item.id}/><Mark target={item.id} kind="helpful" label="Me resultó útil"/></div>}
   {item.kind==="course"?<Lessons item={item} preview={preview}/>:<Markdown>{item.body}</Markdown>}
   {item.id==="c9a80402-d024-4828-8569-f08278434206"&&<Contribution/>}
+  {item.kind==="post"&&!preview&&<div className="valueNext"><b>Actúa sobre lo que acabas de leer</b><a href="/observatorio">Ver casos prácticos</a><a href="/laboratorio#caja">Simular una decisión</a><a href="/punto-de-partida">Revisar mi caso</a></div>}
   {item.tags && <small>{item.tags}</small>}
   <div className="actions">{url(item.link)&&<a className="pill" href={item.link} target="_blank" rel="noopener noreferrer">{item.link.endsWith("/mapa-del-valor.pdf")?"Descargar ficha PDF ↗":"Visitar enlace ↗"}</a>}
   {item.file_path && !preview && <DownloadFile item={item}/>}
@@ -116,13 +119,14 @@ export function BrandHome({brand,children}){
 export function Library({view,session,showToast,adminRole}){
  const kind=Object.keys(routes).find(k=>routes[k]===view);
  const id=new URLSearchParams(location.search).get("item");
- const [items,,error]=useItems(view==="career"?undefined:kind);
+ const [items,,error]=useItems(view==="observatory"?"post":view==="career"?undefined:kind);
  const [progress,setProgress]=useState([]);
  useEffect(()=>{if(session&&kind==="course")db.from("saved_content").select("item,lesson").gte("lesson",0).then(({data})=>setProgress(data||[]))},[kind,session?.user.id]);
  const [cards,switchCards]=useState(true);
  const [term,search]=useState(""),[category,choose]=useState(""),[order,sort]=useState("featured");
- if(view==="community")return <div className="studio"><Weekly/><Conversation session={session} showToast={showToast}/></div>;
+ if(view==="community")return <div className="studio"><Weekly/><Poll/><Conversation session={session} showToast={showToast}/></div>;
  if(!items)return <Skeleton/>;if(error)return <p role="alert">{error} <button onClick={()=>location.reload()}>Reintentar</button></p>;
+ if(view==="observatory")return <Observatory items={items} Tiles={Tiles}/>;
  if(view==="lab")return <Lab items={items} Tiles={Tiles}/>;
  if(view==="career"&&!id){
   const bio=items.find(i=>i.kind==="profile"),steps=items.filter(i=>i.kind==="milestone"),projects=items.filter(i=>i.kind==="project");
@@ -173,6 +177,8 @@ function Message({row,children,respond}){
  {row.reply&&<blockquote><b>Respuesta del equipo</b><p style={{whiteSpace:"pre-wrap"}}>{row.reply}</p></blockquote>}{children||<div className="actions">{respond&&<button onClick={()=>respond(row)}>Responder</button>}<Mark target={row.id} kind="like" label="Me gusta"/><Mark target={row.id} kind="report" label="Reportar"/></div>}</article>
 }
 function Conversation({session,post=null,showToast}){
+ const [follow,saveFollow]=usePreference("gc-conversation-topics",[]);
+ const [mine,filterMine]=useState(false);
  const [parent,reply]=useState(null),formRef=useRef(null);
  const [rows,set]=useState([]),[busy,wait]=useState(false),[info,notify]=useState("");
  useEffect(()=>{
@@ -194,8 +200,10 @@ function Thread({rows,respond}){
  const [q,search]=useState(""),[answered,toggle]=useState(false),[topic,chooseTopic]=useState("");
  const matches=r=>[r.message,r.author,r.reply,r.category].join(" ").toLowerCase().includes(q.toLowerCase());
  const children=id=>rows.filter(x=>x.parent_id===id);
- const visible=rows.filter(r=>!r.parent_id&&(!topic||r.category===topic)&&(!answered||r.reply||children(r.id).length)&&(matches(r)||children(r.id).some(matches)));
- return <><div className="gcTopics">{["",...new Set(rows.filter(r=>!r.parent_id).map(r=>r.category).filter(Boolean))].map(t=><button key={t} aria-pressed={topic===t} onClick={()=>chooseTopic(t)}>{t||"Todas"}</button>)}</div><div className="actions"><input type="search" aria-label="Buscar en la conversación" placeholder="Buscar preguntas y respuestas" value={q} onChange={e=>search(e.target.value)}/><button className={answered?"":"light"} aria-pressed={answered} onClick={()=>toggle(!answered)}>Con respuesta</button></div>
+ const visible=rows.filter(r=>(!mine||follow.includes(r.category))&&!r.parent_id&&(!topic||r.category===topic)&&(!answered||r.reply||children(r.id).length)&&(matches(r)||children(r.id).some(matches)));
+ return <>{!post&&<div className="actions">{!!follow.length&&<button className="light" aria-pressed={mine} onClick={()=>{chooseTopic("");filterMine(!mine)}}>{mine?"Mostrar todos":"Mis temas · "+follow.length}</button>}
+ {topic&&<button onClick={()=>saveFollow(follow.includes(topic)?follow.filter(t=>t!==topic):[...follow,topic])}>{follow.includes(topic)?"Dejar de seguir":"Seguir"} · {topic}</button>}
+ {topic&&<small>Preferencia guardada en este navegador.</small>}</div>}<div className="gcTopics">{["",...new Set(rows.filter(r=>!r.parent_id).map(r=>r.category).filter(Boolean))].map(t=><button key={t} aria-pressed={topic===t} onClick={()=>{filterMine(false);chooseTopic(t)}}>{t||"Todas"}</button>)}</div><div className="actions"><input type="search" aria-label="Buscar en la conversación" placeholder="Buscar preguntas y respuestas" value={q} onChange={e=>search(e.target.value)}/><button className={answered?"":"light"} aria-pressed={answered} onClick={()=>toggle(!answered)}>Con respuesta</button></div>
  {visible.map(r=><section key={r.id}><Message row={r} respond={respond}/><div style={{marginLeft:"6%",borderLeft:"2px solid #ff7624",paddingLeft:8}}>{children(r.id).reverse().map(c=><Message key={c.id} row={c} respond={respond}/>)}</div></section>)}{!visible.length&&<p>Todavía no hay conversaciones en esta vista.</p>}</>
 }
 function Moderation({comments,showToast}){
@@ -277,7 +285,7 @@ function Editor({uid,initial,close,showToast}){
  <label>{quote?"Testimonio autorizado":profile?"Introducción breve de portada":"Resumen"}<textarea rows={3} value={x.summary||""} onChange={e=>update("summary",e.target.value)}/></label>
  {x.kind==="project"&&<label><input type="checkbox" checked={!!x.case_study} onChange={e=>update("case_study",e.target.checked)}/> Mostrar como caso de éxito</label>}
  {quote&&<label>Proyecto publicado relacionado<select value={x.project_ref||""} onChange={e=>update("project_ref",e.target.value||null)}><option value="">Sin vincular</option>{projects?.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>}
- {!profile&&<div className="tiles">{field("category",quote?"Cargo o empresa":x.kind==="project"?"Estado del proyecto":x.kind==="milestone"?"Fecha o periodo · institución":"Categoría")}{field("tags","Etiquetas separadas por comas")}</div>}
+ {x.kind==="post"&&<p>Usa la categoría «Observatorio» para incluir este artículo en el Observatorio del valor.</p>}{!profile&&<div className="tiles">{field("category",quote?"Cargo o empresa":x.kind==="project"?"Estado del proyecto":x.kind==="milestone"?"Fecha o periodo · institución":"Categoría")}{field("tags","Etiquetas separadas por comas")}</div>}
  <div className="tiles">{field("cover","Portada · Imgur o URL https","url")}{field("link","Enlace externo · URL https","url")}</div><PhotoPreview value={x.cover}/>
  {x.kind==="post"&&<details><summary>Vista previa para redes</summary><article className="paper"><Picture item={x}/><small>GESTIONA CON CRISTIAN</small><h3>{x.title}</h3><p>{x.summary}</p></article></details>}
  {x.kind==="resource"&&<label>Archivo · PDF, Office, imagen o texto · máx. 20 MB {file?.name||x.file_name}<input type="file" accept=".pdf,.docx,.pptx,.xlsx,.jpg,.jpeg,.webp,.png,.txt" onChange={e=>pick(e.target.files[0])}/></label>}

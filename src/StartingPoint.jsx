@@ -1,3 +1,4 @@
+import {stage} from "./channels";
 import React,{useState,useEffect,useRef} from "react";
 import {supabase} from "./lib/supabaseClient";
 import {analytics,Cookies} from "./Privacy";
@@ -62,6 +63,7 @@ function Verification({d,change,Captcha,resume,step,link,done,errors,measure,vie
 export default function StartingPoint({Captcha,agenda}){
  const [init]=useState(initial),[step,setStep]=useState(init.step),[d,set]=useState(init.d),[link,saveLink]=useState(init.link);
  const [errors,report]=useState({}),[notice,tell]=useState(""),[busy,wait]=useState(false),[resume,toggle]=useState(false),[result,finish]=useState(null),[booking,book]=useState(false),[memory,volatile]=useState(false);
+ useEffect(()=>{if(step===7&&result)stage("done");else if(step>0&&step<7)stage("start")},[step,!!result]);
  const [restore,offer]=useState(()=>location.hash.match(/^#retomar=([a-f0-9-]{36})$/)?.[1]);
  const title=useRef(null),view=useRef(init.view||crypto.randomUUID()),clock=useRef(init.seconds||0),started=useRef(init.created),retry=useRef(null),maxStep=useRef(0),seen=useRef(false);
  function measure(steps,pdf=false){

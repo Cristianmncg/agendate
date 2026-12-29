@@ -1,0 +1,29 @@
+.valueSuite{scroll-margin-top:100px}
+.valueHero{padding:clamp(22px,5vw,68px);border-radius:28px;color:#fff9ed;background:linear-gradient(100deg,#101d26fa,#141b21c9 55%,#25170633),url(/studio.jpg) center/cover}
+.edition.publicShell .valueHero :is(h1,p,small){color:#fff9ed!important;max-width:38ch}
+.edition.publicShell .valueHero h1{font:400 clamp(2.4rem,6vw,5.5rem)/1 Georgia,serif!important;letter-spacing:-.055em;max-width:16ch}
+.valueSuite .paper{margin:20px auto}
+.valueSuite p{line-height:1.65;max-width:77ch}
+.flowLine{display:grid;grid-template-columns:auto minmax(32px,1fr) auto;align-items:center;gap:14px;font-variant-numeric:tabular-nums;margin:12px 0}
+.flowLine div{background:#9d91742c;border-radius:12px}
+.flowLine i{height:11px;display:block;border-radius:12px}
+.valueNext{display:flex;gap:16px;flex-wrap:wrap;padding:20px;background:#f6952117;border-radius:18px;margin-block:18px}
+.valueNext b{width:100%}
+.programRow{margin:12px auto;padding:12px;border-block:1px solid #93846b45;overflow-wrap:anywhere}
+.programRow summary,.valueSuite summary{cursor:pointer;font-weight:650;padding:12px 0}
+.publicShell :is(button,a,input,textarea,select,summary):focus-visible{outline:3px solid #bf5a12;outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+.publicShell main:not([data-view="home"]){animation:revealPage .24s ease-out}
+@keyframes revealPage{from{opacity:.6;translate:0 4px}}
+.publicShell :is(button,a){transition:background-color .15s,color .15s,box-shadow .15s}
+}
+[data-theme=dark] .publicShell .valueSuite :is(input,select){background:#272522;color:#fff8ed;border-color:#796f66}
+@media(max-width:600px){.valueSuite .tiles{grid-template-columns:1fr}.valueSuite input{min-height:46px;font-size:16px}.valueSuite .actions{flex-wrap:wrap}}
+.publicShell .valueSuite .valueHero :is(h1,p,small){color:#fff9ed!important;max-width:38ch}
+.publicShell .valueSuite .valueHero h1{font:400 clamp(2.4rem,6vw,5.5rem)/1 Georgia,serif!important;letter-spacing:-.055em;max-width:16ch}
+.publicShell .valueSuite .valueHero{background:linear-gradient(100deg,#101d26fa,#141b21de 55%,#2517068c),url(/studio.jpg) center/cover}
+.pollLine{display:grid;grid-template-columns:minmax(130px,1fr) minmax(40px,1fr) auto;align-items:center;gap:12px;margin:10px 0}
+.pollLine progress{width:100%;accent-color:#be591d}
+.publicShell .valueNext a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.publicShell .valueSuite :is(input,button){max-width:100%;box-sizing:border-box}
+.publicShell .valueSuite .actions button[aria-pressed=true]{border:2px solid #da7938}
