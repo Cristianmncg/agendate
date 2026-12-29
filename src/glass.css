@@ -246,3 +246,11 @@ body:has(.glassOverview){background:#19191c}
  .edition.publicShell .siteNav .topline .brand{gap:0;min-height:44px;min-width:40px}
  .edition.publicShell .siteNav .topline .account{gap:2px}
 }
+
+.gcCover .coverExplore{display:flex;justify-content:center;gap:clamp(8px,3vw,44px);margin:0 auto 12px}
+.gcCover .coverExplore a{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:4px 8px;border-radius:14px;color:inherit;font-size:14px;font-weight:600;text-decoration:none}
+.gcCover .coverExplore a:is(:hover,:focus-visible){background:#f58b2326;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:740px){
+ .gcCover .coverExplore{display:grid;grid-template-columns:.7fr 1fr 1.2fr 1.2fr;gap:0;margin-bottom:8px}
+ .gcCover .coverExplore a{flex-direction:column;gap:4px;padding:4px 0;font-size:clamp(11px,3.2vw,13px);min-height:52px}
+}
