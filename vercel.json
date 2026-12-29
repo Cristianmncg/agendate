@@ -1,4 +1,6 @@
 {
+  "buildCommand": "npm run build",
+  "trailingSlash": false,
   "crons": [
     {
       "path": "/api/health",
@@ -67,13 +69,77 @@
       "destination": "/api/share?section=eventos"
     },
     {
-      "source": "/((?!api/|assets/|.*[.]).*)",
-      "destination": "/index.html"
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
+      "source": "/punto-de-partida",
+      "destination": "/punto-de-partida.html"
+    },
+    {
+      "source": "/agenda",
+      "destination": "/agenda.html"
+    },
+    {
+      "source": "/eventos",
+      "destination": "/eventos.html"
+    },
+    {
+      "source": "/historico",
+      "destination": "/historico.html"
+    },
+    {
+      "source": "/blog",
+      "destination": "/blog.html"
+    },
+    {
+      "source": "/recursos",
+      "destination": "/recursos.html"
+    },
+    {
+      "source": "/laboratorio",
+      "destination": "/laboratorio.html"
+    },
+    {
+      "source": "/observatorio",
+      "destination": "/observatorio.html"
+    },
+    {
+      "source": "/comunidad",
+      "destination": "/comunidad.html"
+    },
+    {
+      "source": "/trayectoria",
+      "destination": "/trayectoria.html"
+    },
+    {
+      "source": "/proyectos",
+      "destination": "/proyectos.html"
+    },
+    {
+      "source": "/opiniones",
+      "destination": "/opiniones.html"
+    },
+    {
+      "source": "/aula",
+      "destination": "/aula.html"
+    },
+    {
+      "source": "/invitaciones",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/recuperar-boleto",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/punto-de-partida/gracias",
+      "destination": "/app.html"
     }
   ],
   "functions": {
     "api/share.js": {
-      "includeFiles": "dist/index.html"
+      "includeFiles": "dist/app.html"
     }
   },
   "headers": [
@@ -112,6 +178,51 @@
         {
           "key": "Content-Security-Policy",
           "value": "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com; upgrade-insecure-requests"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "query",
+          "key": "view"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "query",
+          "key": "topic"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "query",
+          "key": "slot"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
         }
       ]
     }

@@ -1,3 +1,4 @@
+import {pages,pageTitle} from "./seo.mjs";
 import {Experience} from "./Experience";
 import {PanelLeft,Compass,Plus} from "lucide-react";
 import {Finder,paths,address} from "./Explore";
@@ -64,7 +65,7 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  const [query,filter]=useState("");
  const [open,toggle]=useState(false),[dark,theme]=useState(()=>localStorage.getItem("gc-theme")==="dark");
  useEffect(()=>{document.documentElement.dataset.theme=dark?"dark":"light";localStorage.setItem("gc-theme",dark?"dark":"light")},[dark]);
- useEffect(()=>{toggle(false);filter("");if(!new URLSearchParams(location.search).has("item")&&!new URLSearchParams(location.search).has("event"))document.title=(titles[view]||groups.flatMap(g=>Object.entries(g[2])).find(([k])=>k===view)?.[1]||"Inicio")+" · Gestiona con Cristian"},[view]);
+ useEffect(()=>{toggle(false);filter("");if(!new URLSearchParams(location.search).has("item")&&!new URLSearchParams(location.search).has("event"))document.title=Object.hasOwn(pages,location.pathname.slice(1))&&!location.search.includes("view=")?pageTitle(location.pathname.slice(1)):(titles[view]||groups.flatMap(g=>Object.entries(g[2])).find(([k])=>k===view)?.[1]||"Inicio")+" · Gestiona con Cristian"},[view]);
  const link=(key,label,Icon,current=false)=><a key={key} href={key==="home"?"/":address(key)} aria-current={current?"page":undefined}
  onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();toggle(false);navigate(key)}}}>{Icon&&<Icon size={16}/>}{label}</a>;
  const Brand=<button className="brand" onClick={()=>navigate("home")}><span className="brand-icon">Gc</span><span>Gestiona con Cristian</span></button>;
