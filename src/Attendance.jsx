@@ -3,23 +3,33 @@ import {supabase} from "./lib/supabaseClient";
 
 export function RSVP(){
  const [ticket,suggestion]=location.hash.slice(1).split("/");
+ const [closed,close]=useState(false);
  const [info,set]=useState(null),[busy,wait]=useState(false),[error,fail]=useState(""),[saved,done]=useState(false);
  async function answer(choice){
-  wait(true);fail("");
-  const {data,error}=await supabase.rpc("reply_attendance",{ticket,choice});
-  if(error)fail("No se pudo confirmar. Comprueba tu conexión y usa el último enlace recibido antes de la hora de inicio.");
-  else {set(data);done(choice!==null)}
-  wait(false);
+  if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(ticket)){
+   close(true);fail("El enlace está incompleto. Abre el botón del correo original.");return;
+  }
+  wait(true);fail("");done(false);
+  try{
+   const {data,error}=await supabase.rpc("reply_attendance",{ticket,choice});
+   if(error)throw error;
+   set(data);done(choice!==null)
+  }catch(e){
+   if(/caducado|actividad modificada/i.test(e.message)){
+    set(null);close(true);fail("El plazo para responder termina al comenzar la actividad. Si cambió la fecha o se canceló la invitación, el enlace anterior también deja de funcionar.");
+   }else fail("No pudimos verificar el estado de tu respuesta. Vuelve a consultar antes de responder.");
+  }finally{wait(false)}
  }
- useEffect(()=>{if(ticket)answer(null);else fail("Falta el enlace de la invitación.")},[]);
- return <main className="studio" style={{maxWidth:600,margin:"10vh auto",padding:20,fontFamily:"Inter,sans-serif"}}>
- <section className="paper"><small>GESTIONA CON CRISTIAN</small>
+ useEffect(()=>{answer(null)},[]);
+ return <main className="studio" style={{width:"min(100%, 620px)",margin:"8vh auto",padding:16,fontFamily:"Inter,sans-serif",boxSizing:"border-box"}}>
+ <section className="paper" style={{borderTop:"4px solid #de781e",padding:"clamp(20px,5vw,40px)"}}><small>GESTIONA CON CRISTIAN · ASISTENCIA</small>
+ {closed&&<h1 style={{fontSize:"clamp(25px,5vw,36px)",lineHeight:1.1}}>Este enlace ya no está disponible</h1>}
  {info?<><h2>{info.title}</h2><p>{new Date(info.start).toLocaleString("es-CO",{dateStyle:"long",timeStyle:"short"})} · tu hora local</p>
  <h3 role="status">{info.answer===null?"¿Podrás asistir?":info.answer?"Confirmaste que asistirás":"Indicaste que no asistirás"}</h3>
  <p>{saved?"Respuesta guardada. Puedes cambiarla antes del inicio.":"Selecciona una opción para guardar tu respuesta."}</p>
- <div className="actions">{[true,false].map(yes=><button key={String(yes)} disabled={busy} className={(info.answer??(suggestion!=="no"))===yes?"":"light"} onClick={()=>answer(yes)}>{yes?"Asistiré":"No asistiré"}</button>)}</div>
+ <div className="actions">{[true,false].map(yes=><button key={String(yes)} disabled={busy||!!error} className={(info.answer??(suggestion!=="no"))===yes?"":"light"} onClick={()=>answer(yes)}>{yes?"Asistiré":"No asistiré"}</button>)}</div>
  <a href="?view=member&tab=reservas">Gestionar o reprogramar mis reservas →</a><p>Tu respuesta no cancela tu reserva ni sustituye el ingreso por QR.</p></>:busy&&<p>Consultando invitación…</p>}
- {error&&<p role="alert">{error}</p>}<a href="/">Volver a Gestiona con Cristian</a></section></main>
+ {error&&<><p role="alert">{error}</p>{closed?<><p>Este intento no registró una respuesta. Si recibiste otra invitación, abre el correo más reciente.</p><div className="actions"><a href="/eventos">Ver eventos</a><a href="/?view=member&tab=reservas">Mis reservas</a></div><hr/></>:<button onClick={()=>answer(null)}>Volver a consultar</button>}</>}<a href="/">Volver a Gestiona con Cristian</a></section></main>
 }
 
 export function ReminderPanel({item,kind,isViewer,showToast}){
