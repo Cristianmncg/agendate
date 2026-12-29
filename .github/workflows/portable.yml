@@ -1,0 +1,73 @@
+name: Respaldo privado de Gestiona
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 8 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: gc-private-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.GC_BACKUP_READY == 'yes')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --prefix scripts/portable
+      - name: Leer programación del HK
+        id: config
+        env:
+          PGHOST: ${{ secrets.GC_PGHOST }}
+          PGUSER: ${{ secrets.GC_PGUSER }}
+          PGPASSWORD: ${{ secrets.GC_PGPASSWORD }}
+        run: |
+          set -euo pipefail
+          config=$(docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGSSLMODE=require postgres:17 psql -XAt -d postgres -c "select row_to_json(c) from public.backup_control c where id=1")
+          echo "limits=$(jq -ce '{daily,weekly,monthly}' <<< "$config")" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || jq -e '.enabled and (.cadence=="daily" or (.cadence=="weekly" and (now|strftime("%w"))=="0") or (.cadence=="monthly" and (now|strftime("%d"))=="01"))' <<< "$config" >/dev/null; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Exportar y comprobar el catálogo
+        if: steps.config.outputs.run == 'yes'
+        env:
+          PGHOST: ${{ secrets.GC_PGHOST }}
+          PGUSER: ${{ secrets.GC_PGUSER }}
+          PGPASSWORD: ${{ secrets.GC_PGPASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${PGHOST:?Falta host}" "${PGUSER:?Falta usuario}" "${PGPASSWORD:?Falta la clave de base de datos}"
+          docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGSSLMODE=require -e PGPORT=5432 postgres:17 pg_dump -Fc --no-owner --dbname postgres -n public -n gc_private -n storage -n auth > "$RUNNER_TEMP/gc.dump"
+          docker run --rm -i postgres:17 pg_restore --list < "$RUNNER_TEMP/gc.dump" > "$RUNNER_TEMP/catalog"
+          for table in 'public events' 'auth users' 'storage objects' 'gc_private content_snapshots'; do
+            grep -q "TABLE DATA $table " "$RUNNER_TEMP/catalog"
+          done
+          docker run --rm -i postgres:17 pg_restore -f /dev/null < "$RUNNER_TEMP/gc.dump"
+      - name: Cifrar, verificar en Drive y aplicar rotación
+        if: steps.config.outputs.run == 'yes'
+        env:
+          GC_LIMITS: ${{ steps.config.outputs.limits }}
+          GC_DRIVE_ID: ${{ secrets.GC_DRIVE_ID }}
+          GC_DRIVE_SECRET: ${{ secrets.GC_DRIVE_SECRET }}
+          GC_DRIVE_REFRESH: ${{ secrets.GC_DRIVE_REFRESH }}
+          GC_DRIVE_FOLDER: ${{ secrets.GC_DRIVE_FOLDER }}
+        run: node scripts/portable/send.mjs "$RUNNER_TEMP/gc.dump"
+      - name: Registrar resultado sin contenido privado
+        if: always() && steps.config.outputs.run == 'yes'
+        env:
+          PGHOST: ${{ secrets.GC_PGHOST }}
+          PGUSER: ${{ secrets.GC_PGUSER }}
+          PGPASSWORD: ${{ secrets.GC_PGPASSWORD }}
+          RESULT: ${{ job.status }}
+        run: |
+          [[ "$RESULT" == success ]] || RESULT=failure
+          docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGSSLMODE=require postgres:17 psql -X -v ON_ERROR_STOP=1 -d postgres -c "insert into public.backup_log(run,status,kind) values ($GITHUB_RUN_ID,'$RESULT','$GITHUB_EVENT_NAME') on conflict(run) do update set checked=now(),status=excluded.status"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/gc.dump" "$RUNNER_TEMP/catalog"

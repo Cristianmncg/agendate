@@ -10,6 +10,32 @@ export function issues(r){
  (!r.registry_at||Date.parse(r.checked_at)-Date.parse(r.registry_at)>2*day)&&"Registro sin actualizar",
  r.expiry&&Date.parse(r.expiry)-Date.parse(r.checked_at)<30*day&&"Revisar renovación"].filter(Boolean)
 }
+function Backups(){
+ const [config,set]=useState(null),[logs,show]=useState([]),[msg,say]=useState("Consultando historial…");
+ useEffect(()=>{Promise.all([supabase.from("backup_control").select("*").single(),supabase.from("backup_log").select("run,status,kind,checked").order("checked",{ascending:false}).limit(20)]).then(([a,b])=>{
+ if(a.error||b.error)return say("No se pudo consultar el historial externo.");
+ set(a.data);show(b.data);say("");
+ })},[]);
+ const workflow="https://github.com/Cristianmncg/agendate/actions";
+ async function save(e){
+ e.preventDefault();const f=new FormData(e.currentTarget);
+ say("Guardando…");
+ const {error}=await supabase.from("backup_control").update({enabled:f.has("enabled"),cadence:f.get("cadence"),daily:+f.get("daily"),weekly:+f.get("weekly"),monthly:+f.get("monthly")}).eq("id",1).select("id").single();
+ say(error?"No se guardó. Comprueba el segundo factor y los límites.":"Preferencias guardadas para las próximas ejecuciones.");
+ }
+ return <section className="paper"><small>GOOGLE DRIVE · COPIAS CIFRADAS</small><h2>Continuidad y respaldos</h2>
+ {config&&<><p>{!logs.length?"Pendiente de autorización y primera ejecución en GitHub.":logs[0].status==="success"?"Último respaldo verificado · "+stamp(logs[0].checked):"Falló el último respaldo. Revisa GitHub Actions."}</p>
+ <div className="actions"><a href={workflow+"/workflows/portable.yml"} target="_blank" rel="noreferrer">Ejecutar o revisar en GitHub ↗</a>
+ <a href="https://github.com/Cristianmncg/agendate/tree/main/scripts/portable" target="_blank" rel="noreferrer">Guía de recuperación ↗</a></div>
+ <details><summary>Programación y conservación</summary><form onSubmit={save}>
+ <p>Requiere autorización inicial de GitHub y Drive. Cambiar estos ajustes requiere segundo factor. Hora prevista de revisión · 3 a. m. de Colombia.</p>
+ <label><input type="checkbox" name="enabled" defaultChecked={config.enabled}/> Permitir copias programadas</label>
+ <label>Frecuencia<select name="cadence" defaultValue={config.cadence}><option value="daily">Cada día</option><option value="weekly">Cada domingo</option><option value="monthly">Primer día del mes</option></select></label>
+ {[["daily","Diarias",31],["weekly","Semanales",12],["monthly","Mensuales",12]].map(([k,l,max])=><label key={k}>{l} a conservar<input name={k} type="number" min="1" max={max} required defaultValue={config[k]}/></label>)}
+ <p>Las copias del día 1 cuentan como mensuales y las de otros domingos como semanales. Las manuales se conservan aparte. Los excedentes pasan a la papelera de Drive tras una copia programada verificada.</p><button>Guardar programación</button></form></details>
+ {logs.map(l=><p key={l.run}><a href={workflow+"/runs/"+l.run}>{stamp(l.checked)} · {l.kind==="schedule"?"Programada":"Manual"} · {l.status==="success"?"Verificada":"Fallida"}</a></p>)}</>}
+ <p role="status">{msg}</p></section>
+}
 function Operations(){
  const [limit,change]=useState(()=>{try{return localStorage.getItem("gc-db-warning")||""}catch{return ""}});
  const [msg,say]=useState("");
@@ -62,7 +88,7 @@ export default function Health(){
  const history=rows.filter((r,i)=>i===0||i===rows.length-1||issues(r).join()!==issues(rows[i+1]).join());
  return <section>
  <div className="between"><h1>Estado del sistema</h1><button onClick={()=>{setState("Consultando…");setVersion(v=>v+1)}}>Actualizar datos</button></div>
- <Operations key={version}/><p role="status">{state}{last&&" Último control registrado el "+stamp(last.checked_at)+"."}</p>
+ <Backups key={"backups"+version}/><Operations key={version}/><p role="status">{state}{last&&" Último control registrado el "+stamp(last.checked_at)+"."}</p>
  {stale&&last&&<p role="alert">Datos anteriores. No se ha confirmado el estado actual.</p>}
  <div className="tiles">{checks.map(([name,ok,value,detail])=><article className="paper" key={name}>
  <small>{name}</small><h3>{value}</h3><strong style={{color:stale||!ok?"var(--soft)":"var(--ink)"}}>{stale?"◷ Sin actualizar":ok?"✓ Verificado":"⚠ Revisar"}</strong><p>{detail}</p></article>)}</div>
