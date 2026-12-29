@@ -71,9 +71,9 @@ export function Favorite({item,lesson=-1,changed}){
 }
 export function Waiting({event,showToast}){
  const [sent,set]=useState(false);
- return <div className="studio"><button disabled={sent} onClick={async()=>{
+ return <div className="studio"><p>Cuando se libere un cupo, se asignará por orden de llegada. Revisa Mi espacio y completa tu inscripción con el mismo correo en las dos horas de prioridad.</p><button disabled={sent} onClick={async()=>{
  const {data}=await db.auth.getUser();if(!data.user){location.href=link("member");return}
- action(db.rpc("join_event_queue",{target:event.id}),showToast,()=>set(true),"Te avisaremos en Mi espacio si se libera un cupo.")
+ action(db.rpc("join_event_queue",{target:event.id}),showToast,()=>set(true),"Consulta Mi espacio. Cuando sea tu turno tendrás dos horas de prioridad para inscribirte.")
  }}>{sent?"En lista de espera":"Unirme a la lista de espera"}</button></div>
 }
 function Overview({adminRole:role,session}){
@@ -219,18 +219,18 @@ function MemberArea(props){
  const [saved,load]=useRows(()=>db.from("saved_content").select("item,lesson,portfolio(title,kind)").eq("lesson",-1));
  const [messages]=useRows(()=>db.rpc("my_messages"),[],20000);
  const [notices,update]=useRows(()=>db.from("member_notices").select("*").order("created_at",{ascending:false}).limit(50),[],15000);
- const [queue,check]=useRows(()=>db.from("event_wait").select("id,event_id,events(title),notified_at,offer_until").eq("member",session.user.id));
+ const [queue,check]=useRows(()=>db.from("event_wait").select("id,event_id,events(title),notified_at,offer_until").eq("member",session.user.id),[session.user.id],30000);
  const unread=notices.filter(x=>!x.seen).length;
  return <><small>MI ESPACIO</small><h1>{profile.display_name||"Mi cuenta"}</h1>
- <div className="actions">{["Inicio","Consultoría","Entradas","Reservas","Guardados","Conversaciones","Perfil","Privacidad"].map(k=><button key={k} className={section===k?"":"light"} onClick={()=>set(k)}>{k}{k==="Inicio"&&unread?" ("+unread+")":""}</button>)}</div>
+ <div className="actions gcMemberTabs">{["Inicio","Consultoría","Entradas","Reservas","Guardados","Conversaciones","Perfil","Privacidad"].map(k=><button key={k} aria-pressed={section===k} className={section===k?"":"light"} onClick={()=>set(k)}>{k}{k==="Inicio"&&unread?" ("+unread+")":""}</button>)}</div>
  {section==="Consultoría"&&<Portal/>}{section==="Inicio"&&<><Notices pending={pending} notices={notices} date={date} rate={()=>set("Entradas")} mark={n=>action(db.from("member_notices").update({seen:true}).eq("id",n.id),showToast,update)}/>
- <a href="?view=book">Reservar una reunión →</a><h3>Lista de espera</h3>{!queue.length&&<a href="?view=events">Ver próximos eventos →</a>}{queue.map(q=><p key={q.id}>{q.events?.title} {q.offer_until&&<a href={"?event="+q.event_id}>Inscribirme · prioridad hasta {date(q.offer_until)}</a>} <button className="light" onClick={()=>action(db.from("event_wait").delete().eq("id",q.id),showToast,check)}>Salir de la lista</button></p>)}</>}
+ <a href="?view=book">Reservar una reunión →</a><h3>Lista de espera</h3>{!queue.length&&<a href="?view=events">Ver próximos eventos →</a>}{queue.map(q=><article key={q.id} className="gcQueue"><div><strong>{q.events?.title}</strong>{!q.offer_until?<p>En espera · Te avisaremos por orden de llegada si tienes los avisos activos.</p>:Date.parse(q.offer_until)>Date.now()?<p>Tu prioridad termina el {date(q.offer_until)}. Quedan {Math.ceil((Date.parse(q.offer_until)-Date.now())/60000)} min. Usa el correo de tu cuenta.</p>:<p>Plazo finalizado</p>}</div><div className="actions">{Date.parse(q.offer_until)>Date.now()&&<a href={"?event="+q.event_id}>Completar inscripción →</a>}<button className="light" onClick={()=>confirm("¿Salir de la lista y ceder tu turno?")&&action(db.from("event_wait").delete().eq("id",q.id),showToast,check)}>Salir de la lista</button></div></article>)}</>}
  {section==="Entradas"&&<>{diplomas.map(x=><p key={x.id}><a href={verified(x.id)}>Certificado · {x.portfolio?.title||"Curso"}</a></p>)}<Participation {...props}/></>}
  {section==="Reservas"&&<Slots {...props}/>}
  {section==="Guardados"&&<><CashHistory/>{shared.map(x=><p key={x.item}>{x.portfolio?.title||"Archivo"} · <button className="light" onClick={()=>action(db.from("shared_downloads").delete().eq("item",x.item).eq("member",session.user.id),showToast,refreshShared)}>Retirar del seguimiento</button></p>)}{!saved.length&&<p>Guarda artículos, recursos o cursos desde su página.</p>}{saved.filter(s=>s.portfolio).map(s=><a className="paper tile" key={s.item} href={link(({post:"blog",resource:"resources",course:"courses",project:"projects",quote:"reviews"})[s.portfolio.kind])+"&item="+s.item}>{s.portfolio.title} ↗</a>)}</>}
  {section==="Conversaciones"&&<>{!messages.length&&<a href="?view=community">Participar en la comunidad</a>}{messages.map((r,i)=><div key={i} className="paper"><small>{r.approved?"Publicado":"No publicado"}</small><p>{r.message}</p>{r.reply&&<blockquote>{r.reply}</blockquote>}</div>)}</>}
- {section==="Privacidad"&&<MemberPrivacy showToast={showToast}/>}{section==="Perfil"&&<><form className="paper" key={profile.member} onSubmit={e=>{e.preventDefault();const d=values(e);action(db.from("member_settings").upsert({member:session.user.id,display_name:d.display_name,notices:!!d.notices}),showToast,refresh)}}>
- <h3>{session.user.email}</h3><label>Nombre para mostrar<input name="display_name" maxLength={80} defaultValue={profile.display_name}/></label><label><input type="checkbox" name="notices" defaultChecked={profile.notices!==false}/> Recibir avisos internos de reservas, mensajes, certificados y cupos</label><button>Guardar perfil</button></form><Security showToast={showToast}/></>}
+ {section==="Privacidad"&&<MemberPrivacy showToast={showToast}/>}{section==="Perfil"&&<><form className="paper" key={profile.member} onSubmit={e=>{e.preventDefault();const d=values(e);action(db.from("member_settings").upsert({member:session.user.id,display_name:d.display_name,notices:!!d.notices,weekly_digest:!!d.notices&&!!d.weekly_digest}),showToast,refresh)}}>
+ <h3>{session.user.email}</h3><label>Nombre para mostrar<input name="display_name" maxLength={80} defaultValue={profile.display_name}/></label><label><input type="checkbox" name="notices" defaultChecked={profile.notices!==false}/> Recibir avisos internos de reservas, mensajes, certificados y cupos</label><label><input type="checkbox" name="weekly_digest" defaultChecked={profile.weekly_digest&&profile.notices!==false}/> Recibir en Mi espacio el resumen de mis temas de Comunidad cada lunes si hay novedades. Requiere los avisos internos.</label><button>Guardar perfil</button></form><Security showToast={showToast}/></>}
  </>
 }
 

@@ -2,16 +2,28 @@ import React,{useState} from "react";
 import {download} from "./report.mjs";
 import {tools} from "./decisions.mjs";
 const format=new Intl.NumberFormat("es-CO",{maximumFractionDigits:4});
+let sections=[];
+const listeners=new Set();
+function updateReport(next){sections=next;listeners.forEach(fn=>fn())}
+function subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}
+if(typeof window!=="undefined")window.addEventListener?.("pagehide",()=>updateReport([]));
 export function Export({title,inputs,outputs,note}){
  const [status,set]=useState("");
- async function save(type){
+ const all=React.useSyncExternalStore(subscribe,()=>sections,()=>sections);
+ const snapshot=()=>[[title],["Fecha",new Date().toLocaleDateString("es-CO")],["Datos de entrada · COP salvo indicación"],...inputs,["Resultados"],...outputs.map(([k,v,u])=>[k,v??"Sin base de cálculo",typeof v==="number"?u||"":""]),[note]];
+ async function save(type,combined=false){
   set("Generando…");
   try{
-   await download(type,[[title],["Fecha",new Date().toLocaleDateString("es-CO")],["Datos de entrada · COP salvo indicación"],...inputs,["Resultados"],...outputs.map(([k,v,u])=>[k,v??"Sin base de cálculo",typeof v==="number"?u||"":""]),[note]]);
+   await download(type,combined?[["Informe consolidado"],...all.flatMap((rows,i)=>[[String(i+1)+" · "+rows[0][0]],...rows.slice(1)])]:snapshot());
    set("");
   }catch{set("No se pudo descargar el archivo. Inténtalo de nuevo.")}
  }
- return <div className="actions">{["PDF","Excel"].map(t=><button disabled={status==="Generando…"} key={t} onClick={()=>save(t)}>Descargar {t}</button>)}<span aria-live="polite">{status}</span></div>
+ return <div className="gcBundle"><div className="actions">{["PDF","Excel"].map(t=><button disabled={status==="Generando…"} key={t} onClick={()=>save(t)}>Descargar {t}</button>)}<button type="button" className="light" disabled={all.length>=10} onClick={()=>updateReport([...all,snapshot()])}>Añadir al informe · {all.length}/10</button></div>
+ {all.length>0&&<details><summary>Informe consolidado · {all.length}</summary>
+ <p>Incluye los valores del momento en que añadiste cada cálculo. Se borra al recargar o salir de la página.</p>
+ {all.map((r,i)=><div className="between" key={i}><strong>{i+1}. {r[0][0]} · {r[3]?.[1]}</strong><button type="button" className="light" onClick={()=>updateReport(all.filter((_,j)=>i!==j))}>Quitar</button></div>)}
+ <div className="actions">{["PDF","Excel"].map(t=><button type="button" key={t} disabled={status==="Generando…"} onClick={()=>save(t,true)}>Informe en {t}</button>)}<button type="button" className="light" onClick={()=>updateReport([])}>Vaciar informe</button></div></details>}
+ <span aria-live="polite">{status}</span></div>
 }
 export function Decisions({index}){
  const [drafts,set]=useState({});
