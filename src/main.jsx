@@ -22,3 +22,5 @@ import "./experience.css";
 import "./identity.css";
 
 import "./glass.css";
+
+import "./finishes.css";

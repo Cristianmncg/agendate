@@ -1,5 +1,5 @@
 import {CashHistory} from "./ValueSuite";
-import {CampaignKit,LayoutChoice,DraftMail} from "./Operations";
+import {CampaignKit,LayoutChoice,DraftMail,audiences} from "./Operations";
 const Consulting=React.lazy(()=>import("./Consulting.jsx"));
 import IntakeBoard from "./IntakeBoard";
 const Retention=React.lazy(()=>import("./Retention.jsx"));
@@ -229,8 +229,8 @@ function MemberArea(props){
  {section==="Reservas"&&<Slots {...props}/>}
  {section==="Guardados"&&<><CashHistory/>{shared.map(x=><p key={x.item}>{x.portfolio?.title||"Archivo"} · <button className="light" onClick={()=>action(db.from("shared_downloads").delete().eq("item",x.item).eq("member",session.user.id),showToast,refreshShared)}>Retirar del seguimiento</button></p>)}{!saved.length&&<p>Guarda artículos, recursos o cursos desde su página.</p>}{saved.filter(s=>s.portfolio).map(s=><a className="paper tile" key={s.item} href={link(({post:"blog",resource:"resources",course:"courses",project:"projects",quote:"reviews"})[s.portfolio.kind])+"&item="+s.item}>{s.portfolio.title} ↗</a>)}</>}
  {section==="Conversaciones"&&<>{!messages.length&&<a href="?view=community">Participar en la comunidad</a>}{messages.map((r,i)=><div key={i} className="paper"><small>{r.approved?"Publicado":"No publicado"}</small><p>{r.message}</p>{r.reply&&<blockquote>{r.reply}</blockquote>}</div>)}</>}
- {section==="Privacidad"&&<MemberPrivacy showToast={showToast}/>}{section==="Perfil"&&<><form className="paper" key={profile.member} onSubmit={e=>{e.preventDefault();const d=values(e);action(db.from("member_settings").upsert({member:session.user.id,display_name:d.display_name,notices:!!d.notices,weekly_digest:!!d.notices&&!!d.weekly_digest}),showToast,refresh)}}>
- <h3>{session.user.email}</h3><label>Nombre para mostrar<input name="display_name" maxLength={80} defaultValue={profile.display_name}/></label><label><input type="checkbox" name="notices" defaultChecked={profile.notices!==false}/> Recibir avisos internos de reservas, mensajes, certificados y cupos</label><label><input type="checkbox" name="weekly_digest" defaultChecked={profile.weekly_digest&&profile.notices!==false}/> Recibir en Mi espacio el resumen de mis temas de Comunidad cada lunes si hay novedades. Requiere los avisos internos.</label><button>Guardar perfil</button></form><Security showToast={showToast}/></>}
+ {section==="Privacidad"&&<MemberPrivacy showToast={showToast}/>}{section==="Perfil"&&<><form className="paper" key={profile.member} onSubmit={e=>{e.preventDefault();const d=values(e);action(db.from("member_settings").upsert({member:session.user.id,display_name:d.display_name,notices:!!d.notices,newsletter_topic:d.newsletter_topic,weekly_digest:!!d.notices&&!!d.weekly_digest}),showToast,refresh)}}>
+ <h3>{session.user.email}</h3><label>Nombre para mostrar<input name="display_name" maxLength={80} defaultValue={profile.display_name}/></label><label><input type="checkbox" name="notices" defaultChecked={profile.notices!==false}/> Recibir avisos internos de reservas, mensajes, certificados y cupos</label><label><input type="checkbox" name="weekly_digest" defaultChecked={profile.weekly_digest&&profile.notices!==false}/> Recibir en Mi espacio el resumen de mis temas de Comunidad cada lunes si hay novedades. Requiere los avisos internos.</label><label>Preferencia de correo<select name="newsletter_topic" defaultValue={profile.newsletter_topic||""}><option value="">Suscripción original de eventos</option><option value="events">Eventos con saludo personal</option><option value="articles">Solo artículos</option><option value="resources">Solo recursos</option></select></label><p>Al elegir un tema autorizo recibir ese contenido con mi nombre de perfil. Requiere una suscripción confirmada. Puedo cancelarla en Privacidad o desde cada correo.</p><button>Guardar perfil</button></form><Security showToast={showToast}/></>}
  </>
 }
 
@@ -283,14 +283,14 @@ function Campaigns({showToast,session}){
  const [total]=useRows(async()=>{const r=await db.from("newsletter_subscribers").select("id",{count:"exact",head:true}).not("confirmed_at","is",null);return {data:[r.count]}});
  const [busy,wait]=useState(false);
  async function send(row){
- if(!confirm("¿Enviar «"+row.subject+"» al siguiente grupo de hasta 100 suscriptores del boletín? Este envío no se puede retirar."))return;
+ if(!confirm("¿Enviar «"+row.subject+"» a hasta 100 suscriptores de «"+audiences[row.audience||"all"]+"»? Este envío no se puede retirar."))return;
  wait(true);const {data,error}=await db.functions.invoke("member-tools",{body:{action:"campaign",id:row.id}});wait(false);
  if(error)return showToast("No se confirmó el envío. Revisa el proveedor antes de repetir.","error");
  showToast("Envíos aceptados: "+data.accepted);load()
  }
  return <><h2>Campañas</h2><p>{total[0]??"—"} suscripciones · hasta 100 por envío. Se incluye un enlace para darse de baja.</p>
  <CampaignKit/><DraftMail uid={session?.user?.id} send={(e,reset)=>{e.preventDefault();action(db.from("mail_drafts").insert(values(e)),showToast,()=>{reset();load()})}}/>
- {rows.map(r=><div className="paper" key={r.id}><small>{r.sent_at?"Enviada · "+date(r.sent_at):"Borrador"}</small><h3>{r.subject}</h3><p style={{whiteSpace:"pre-wrap"}}>{r.body}</p>
+ {rows.map(r=><div className="paper" key={r.id}><small>{r.sent_at?"Enviada · "+date(r.sent_at):"Borrador"}</small><h3>{r.subject}</h3><p>{audiences[r.audience||"all"]}</p><p style={{whiteSpace:"pre-wrap"}}>{r.body}</p>
  {!r.sent_at&&<div className="actions"><button disabled={busy||!total[0]} onClick={()=>send(r)}>{r.started_at?"Continuar envío":"Enviar hasta 100"}</button><span>{r.accepted||0} aceptados</span><button className="danger" disabled={busy} onClick={()=>confirm("¿Descartar el borrador?")&&action(db.from("mail_drafts").delete().eq("id",r.id),showToast,load)}>Descartar</button></div>}</div>)}</>
 }
 function Activity({showToast}){

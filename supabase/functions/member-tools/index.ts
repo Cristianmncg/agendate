@@ -52,13 +52,11 @@ Deno.serve(async req=>{
  const key=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("NOTIFY_FROM");
  if(!key||!from)throw new Error();
  const started=d.started_at||new Date().toISOString();
- let audience=db.from("newsletter_subscribers").select("id,email,optout").not("confirmed_at","is",null).lte("created_at",started).order("id").limit(101);
- if(d.last_recipient)audience=audience.gt("id",d.last_recipient);
- const {data:page,error}=await audience;
+ const {data:page,error}=await db.rpc("campaign_people",{draft:id,until_at:started});
  if(error||!page||(!page.length&&!d.started_at))return response({error:"Sin suscripciones disponibles."},400);
  const people=page.slice(0,100);
  if(people.length){
- const batch=people.map(p=>({from,to:[p.email],subject:d.subject.replace(/[\r\n]/g," "),html:mailFrame("Comunidad · Boletín",'<h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">'+esc(d.subject)+'</h2><p>'+esc(d.body).replaceAll("\n","<br>")+'</p><p><a href="'+origin+'/?view=unsubscribe#'+p.optout+'">Cancelar suscripción</a></p>')}));
+ const batch=people.map((p:{email:string;greeting:string;optout:string})=>({from,to:[p.email],subject:d.subject.replace(/[\r\n]/g," "),html:mailFrame("Comunidad · Boletín",'<h2 style="margin:0 0 14px;font:700 26px/1.18 Arial,sans-serif;letter-spacing:-0.7px;color:#1c1a18">'+esc(d.subject)+'</h2><p>'+(p.greeting?'Hola, '+esc(p.greeting)+'.<br><br>':'')+esc(d.body).replaceAll("\n","<br>")+'</p><p><a href="'+origin+'/?view=unsubscribe#'+p.optout+'">Cancelar suscripción</a></p>')}));
  const result=await fetch("https://api.resend.com/emails/batch",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key,"Idempotency-Key":"campaign-"+id+"-"+(d.last_recipient||"first")},body:JSON.stringify(batch)});
  if(!result.ok)return response({error:"El proveedor no aceptó el envío."},502);
  }

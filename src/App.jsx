@@ -527,8 +527,8 @@ function drawSimpleTable(doc, { x, y, width, header, colWidths, rows, mossRGB, s
 
 function ModalOverlay({ children, onClose }) {
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 2000, background: "rgba(20,26,40,0.4)", backdropFilter: "blur(3px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 540, width: "100%", maxHeight: "85vh", overflowY: "auto", background: COLORS.glassBgStrong, backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)", borderRadius: 20, border: `1px solid ${COLORS.glassBorder}`, padding: "24px 26px", boxShadow: "0 20px 60px rgba(20,26,40,0.35)" }}>
+    <div className="gcDialogShade" onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 2000, background: "rgba(20,26,40,0.4)", backdropFilter: "blur(3px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+      <div role="dialog" aria-modal="true" aria-label="Gestión de actividad" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 540, width: "100%", maxHeight: "85vh", overflowY: "auto", background: COLORS.glassBgStrong, backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)", borderRadius: 20, border: `1px solid ${COLORS.glassBorder}`, padding: "24px 26px", boxShadow: "0 20px 60px rgba(20,26,40,0.35)" }}>
         {children}
       </div>
     </div>

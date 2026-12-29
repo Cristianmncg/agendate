@@ -1,0 +1,30 @@
+/* Shared controls for the original screens and the member area. */
+:is(.gcPanel,.studio,.gcDialogShade,.hkShell){
+ --gc-edge:color-mix(in srgb,currentColor 15%,transparent);
+ --gc-wash:color-mix(in srgb,currentColor 5%,transparent);
+ --gc-focus:#b45414;
+}
+[data-theme=dark] :is(.gcPanel,.studio,.gcDialogShade,.hkShell),.hkShell{--gc-focus:#ffbb78}
+.gcDialogShade{padding:clamp(10px,3vw,28px)!important;backdrop-filter:blur(9px)!important;background:#17202785!important}
+.gcDialogShade [role=dialog]{max-height:calc(100dvh - 42px)!important;overscroll-behavior:contain;box-sizing:border-box;padding:clamp(16px,4vw,32px)!important;border-radius:26px!important;box-shadow:0 24px 80px #0c192b45!important}
+.gcPanel,.studio form.paper,.studio details.paper{min-width:0;overflow-wrap:anywhere;border-radius:22px;box-shadow:0 8px 32px #34200c09}
+.studio details.paper>summary{cursor:pointer;padding-block:12px;line-height:1.45;font-weight:650}
+.studio details.paper[open]>summary{border-bottom:1px solid var(--gc-edge);margin-bottom:16px}
+:is(.gcDialogShade,.gcPanel,.studio form.paper) :is(select,textarea,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden])){
+ max-width:100%;min-height:44px;box-sizing:border-box;border-radius:13px!important;
+ border:1px solid var(--gc-edge)!important;transition:border-color .16s,box-shadow .16s;
+}
+:is(.gcPanel,.studio,.gcDialogShade,.hkShell) :is(button,a,input,select,textarea,summary):focus-visible{outline:3px solid var(--gc-focus)!important;outline-offset:3px}
+:is(.gcPanel,.studio,.gcDialogShade) :is(input[type=radio],input[type=checkbox]){accent-color:#aa5318}
+:is(.gcPanel,.studio,.hkShell) table{border-spacing:0;border-collapse:separate;line-height:1.5;font-variant-numeric:tabular-nums}
+:is(.gcPanel,.studio,.hkShell) th{background:var(--gc-wash);font-size:.875rem;text-align:start}
+:is(.gcPanel,.studio,.hkShell) :is(th,td){padding:12px 14px;border-bottom:1px solid var(--gc-edge)}
+:is(.gcPanel,.studio,.hkShell) tbody tr:is(:hover,:focus-within){background:var(--gc-wash)}
+@media(max-width:680px){
+ :is(.gcPanel,.studio,.hkShell) table{display:block;max-width:100%;overflow-x:auto}
+ :is(.gcPanel,.studio form.paper,.gcDialogShade) :is(input,textarea,select){font-size:16px!important}
+ :is(.gcPanel,.studio form.paper,.gcDialogShade) button{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){
+ :is(.gcDialogShade,.gcPanel,.studio,.hkShell) *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}

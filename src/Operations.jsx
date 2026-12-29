@@ -53,14 +53,17 @@ export function LayoutChoice({children}){
  <button disabled={state.busy} onClick={()=>save([])}>Restablecer vista</button></details>
  {order.filter(n=>n>0).map(n=>modules[n-1])}</>
 }
+export const audiences={all:"Eventos · suscripción general",events:"Eventos · interés explícito",articles:"Artículos",resources:"Recursos"};
 export function DraftMail({send,uid}){
  const key="gc-mail-draft-"+uid;
  const [saved]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key))||{}}catch{return {}}});
+ const [audience,choose]=useState(saved.audience||"all");
  const [subject,title]=useState(saved.subject||""),[body,text]=useState(saved.body||"");
- useEffect(()=>{try{if(body||subject)sessionStorage.setItem(key,JSON.stringify({subject,body}));else sessionStorage.removeItem(key)}catch{}},[body,subject,key]);
- return <form className="paper" onSubmit={e=>send(e,()=>{title("");text("")})}>
+ useEffect(()=>{try{if(body||subject)sessionStorage.setItem(key,JSON.stringify({subject,body,audience}));else sessionStorage.removeItem(key)}catch{}},[body,subject,key,audience]);
+ return <form className="paper" onSubmit={e=>send(e,()=>{title("");text("");choose("all")})}>
+ <label>Destinatarios<select name="audience" value={audience} onChange={e=>choose(e.target.value)}>{Object.entries(audiences).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label><p>{audience==="all"?"Solo novedades de eventos para suscriptores generales y quienes eligieron eventos.":"Solo suscriptores confirmados que eligieron este tema. El saludo usa su nombre de perfil si existe."}</p>
  <small>Recuperación de borrador en esta pestaña · no incluye envío automático</small><label>Asunto<input name="subject" required maxLength={150} value={subject} onChange={e=>title(e.target.value)}/></label><label>Mensaje<textarea name="body" required rows={7} maxLength={12000} value={body} onChange={e=>text(e.target.value)}/></label>
- <details className="programRow"><summary>Previsualizar mensaje</summary><small>GESTIONA CON CRISTIAN</small><h3>{subject||"Asunto"}</h3><p style={{whiteSpace:"pre-wrap"}}>{body}</p><small>El envío añade el enlace para cancelar la suscripción.</small></details><button>Guardar borrador</button></form>
+ <details className="programRow"><summary>Previsualizar mensaje</summary><small>GESTIONA CON CRISTIAN</small><h3>{subject||"Asunto"}</h3>{audience!=="all"&&<p>Hola, Andrea. (nombre de ejemplo)</p>}<p style={{whiteSpace:"pre-wrap"}}>{body}</p><small>El envío añade el enlace para cancelar la suscripción.</small></details><button>Guardar borrador</button></form>
 }
 export function Poll(){
  const [data,set]=useState(null),[busy,wait]=useState(false),[error,say]=useState("");
