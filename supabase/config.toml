@@ -56,3 +56,6 @@ verify_jwt = false
 
 [functions.consulting-mail]
 verify_jwt = true
+
+[functions.recover-ticket]
+verify_jwt = false

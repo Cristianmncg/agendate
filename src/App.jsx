@@ -1,3 +1,4 @@
+import RecoverTicket from "./RecoverTicket";
 import {ChapterRest} from "./PageIntro";
 import {GalleryTheme,HomeEvents,Gallery,PhotoPreview,validPhoto} from "./Gallery";
 import {EventStamp} from "./Editorial";
@@ -786,7 +787,7 @@ export default function App() {
           <Library key={view+(route.item||"")} {...{view,session,showToast,adminRole}}/>
         ) : view === "form" ? (
           <FormView key={route.topic||"list"} topics={topics.filter((t) => t.status === "open" && !t.archived_at)} loadingTopics={loadingTopics} showToast={showToast} />
-        ) : ["events","archive"].includes(view) ? (
+        ) : view==="tickets"? <RecoverTicket TurnstileWidget={TurnstileWidget} TicketCard={TicketCard}/> : ["events","archive"].includes(view) ? (
           <>
           <EventsPublicView key={view+(focusEventId||"")} archive={view==="archive"} showToast={showToast} focusEventId={focusEventId} /></>
         ) : session === undefined || (session && !adminRole) ? <Card>Comprobando acceso…</Card>

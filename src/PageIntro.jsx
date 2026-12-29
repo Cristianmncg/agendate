@@ -5,6 +5,7 @@ import React from "react";
 import {ArrowUpRight,Bookmark,CalendarDays,FolderOpen,GraduationCap,BookOpen,MessageCircle,BriefcaseBusiness,Quote,Ticket,Compass,UserRound,Clock,ShieldCheck} from "lucide-react";
 
 const pages={
+ tickets:["Eventos","Recuperar","mi boleto","Consulta tu QR y descarga una copia de tu entrada.",Ticket,"#ffae72"],
  courses:["Aprender","Aula","virtual","Avanza lección a lección y retoma tus cursos donde los dejaste.",GraduationCap,"#c0b2ff"],
  blog:["Leer","El","blog","Ideas, experiencias y decisiones detrás de la gestión de proyectos.",BookOpen,"#ffd48c"],
  resources:["Descargar","Biblioteca de","recursos","Encuentra guías, plantillas y materiales para usar en tus proyectos.",FolderOpen,"#a1dbc4"],
@@ -22,7 +23,7 @@ const pages={
 };
 const routes=[
  [["book","Reservar reunión"],["form","Responder invitación"],["start","Preparar entrevista"]],
- [["events","Próximos"],["archive","Histórico"],["member","Mis entradas","entradas"]],
+ [["events","Próximos"],["archive","Histórico"],["tickets","Recuperar boleto"],["member","Mis entradas","entradas"]],
  [["courses","Cursos"],["resources","Recursos"],["blog","Artículos"],["member","Guardados","guardados"]],
  [["projects","Proyectos"],["reviews","Opiniones"],["community","Comunidad"]]
 ];
