@@ -1,3 +1,4 @@
+import {calculatorIndex} from "./calculators.mjs";
 import {pages,pageTitle} from "./seo.mjs";
 import {Experience} from "./Experience";
 import {PanelLeft,Compass,Plus} from "lucide-react";
@@ -36,7 +37,7 @@ export function resolvePanel(view,role){
 
 export function readRoute(){
   const q=new URLSearchParams(location.search);
-  return {view:location.pathname.replace(/\/$/,"")==="/punto-de-partida/gracias"?"start":q.has("event") ? "events" : q.has("topic")?"form":q.get("view") || Object.keys(paths).find(v=>"/"+paths[v]===location.pathname.replace(/\/$/,"")) || (location.pathname==="/"||location.pathname==="/index.html"?"home":"missing"),focusEventId:q.get("event"),topic:q.get("topic"),item:q.get("item")};
+  return {view:location.pathname.replace(/\/$/,"")==="/punto-de-partida/gracias"?"start":q.has("event") ? "events" : q.has("topic")?"form":q.get("view") || (calculatorIndex(location.pathname)>=0?"lab":null) || Object.keys(paths).find(v=>"/"+paths[v]===location.pathname.replace(/\/$/,"")) || (location.pathname==="/"||location.pathname==="/index.html"?"home":"missing"),focusEventId:q.get("event"),topic:q.get("topic"),item:q.get("item")};
 }
 
 export function useNavigation(){
@@ -70,7 +71,7 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();toggle(false);navigate(key)}}}>{Icon&&<Icon size={16}/>}{label}</a>;
  const Brand=<button className="brand" onClick={()=>navigate("home")}><span className="brand-icon">Gc</span><span>Gestiona con Cristian</span></button>;
  const currentGroup=groups.find(g=>Object.hasOwn(g[2],panel));
- const publicGroups=[["Agenda",["book","form","start"]],["Eventos",["events","archive","tickets"]],["Aprender",["lab","observatory","courses","resources","blog"]],["Sobre mí",["career","projects","reviews"]]];
+ const publicGroups=[["Agenda",["book","form","start"]],["Eventos",["events","archive","tickets"]],["Aprender",["observatory","courses","resources","blog"]],["Sobre mí",["career","projects","reviews"]]];
  const [fly,expand]=useState(null);
  useEffect(()=>{const dismiss=e=>{if(e.key==="Escape"||e.type==="pointerdown"&&!e.target.closest(".siteNav,.rail,.mobileMenu")){expand(null);toggle(false)}};document.addEventListener("keydown",dismiss);document.addEventListener("pointerdown",dismiss);return()=>{document.removeEventListener("keydown",dismiss);document.removeEventListener("pointerdown",dismiss)}},[]);
  useEffect(()=>expand(null),[view]);
@@ -92,6 +93,7 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  <button className="mobileToggle" aria-expanded={mode==="menu"} aria-haspopup="dialog" onClick={()=>setMode("menu")}>{open?<X/>:<Menu/>} Menú</button>
  <nav id="publicNav" className={open?"isOpen":""} aria-label="Sitio público" onClick={e=>{if(e.target.closest("a"))expand(null)}}>
  {link("home","Inicio",null,view==="home")}
+ <a href="/laboratorio" aria-current={view==="lab"?"page":undefined}>Calculadoras</a>
  {publicGroups.map(([label,keys])=><div key={label} className="navGroup" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))expand(v=>v===label?null:v)}}>
  {open?<strong>{label}</strong>:<button aria-expanded={fly===label} className={keys.includes(view)?"selected":""} onClick={()=>expand(fly===label?null:label)}>{label}<span aria-hidden="true">⌄</span></button>}
  {(open||fly===label)&&<div className="navList">{keys.map(k=>link(k,titles[k],null,view===k))}</div>}</div>)}
@@ -100,4 +102,4 @@ export function Navigation({view,navigate,adminRole,isAdmin,handleSignOut,panel}
  <div className="account">{link("member","Mi espacio",UserRound,view==="member")}
  {link("dashboard","Gestión",ShieldCheck,view==="dashboard")}{tools}</div></div></header></>
 }
-const titles={observatory:"Observatorio del valor",tickets:"Recuperar mi boleto",lab:"Laboratorio de valor",career:"Trayectoria",missing:"Página no encontrada",planner:"Calendario",dashboard:"Gestión",start:"Punto de partida",home:"Inicio",form:"Responder invitación",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula virtual",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar reunión",certificate:"Verificar certificado",privacy:"Privacidad"};
+const titles={observatory:"Observatorio del valor",tickets:"Recuperar mi boleto",lab:"Calculadoras",career:"Trayectoria",missing:"Página no encontrada",planner:"Calendario",dashboard:"Gestión",start:"Punto de partida",home:"Inicio",form:"Responder invitación",events:"Eventos",blog:"Blog",resources:"Recursos",courses:"Aula virtual",community:"Comunidad",member:"Mi espacio",archive:"Histórico",projects:"Proyectos",reviews:"Opiniones",book:"Reservar reunión",certificate:"Verificar certificado",privacy:"Privacidad"};

@@ -33,3 +33,17 @@
 @media(max-width:840px){.finGrid{grid-template-columns:1fr}.finInputs label{min-width:0}.finInputs input{min-width:0;width:100%}}
 
 .finance .finGrid [role=status]{margin-bottom:16px}.finance .finInputs label{min-width:0}.finance .finInputs input{width:100%;min-width:0}.finance .finModes button:focus-visible{outline:3px solid #ec7926;outline-offset:2px}
+.calcShelf,#calcPreview{scroll-margin-top:110px}
+.calcShelf{margin-block:32px}
+.calcList,.calcActions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.studio .calcList :is(button,a),.studio .calcActions :is(button,a){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 14px;border-radius:24px;background:transparent;color:inherit;border:1px solid var(--edge);font:inherit;font-size:14px;text-decoration:none;cursor:pointer}
+.studio .calcList button[aria-pressed=true],.studio .calcActions a{background:#ff993f;color:#21170e;font-weight:700}
+.studio .calcShelf :is(a,button):focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.studio .calcList :is(a,button):hover,.studio .calcActions button:hover{border-color:#dc7223}
+.calcIntro{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding-top:24px;border-top:1px solid var(--edge)}
+.calcIntro>div:first-child{flex:1 1 48ch;min-width:0}
+.studio .calcIntro :is(h1,h2){font-size:clamp(26px,4vw,44px);line-height:1.1;margin:0;text-wrap:balance}
+.calcIntro p{line-height:1.55;margin:10px 0}
+.calcActions{margin:0 0 8px}
+#calcPreview>[hidden]{display:none}
+@media(max-width:600px){.calcList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.studio .calcList :is(button,a){padding:8px;font-size:13px;text-align:center}.calcIntro{gap:4px}}

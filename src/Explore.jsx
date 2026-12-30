@@ -1,8 +1,9 @@
+import {calculators} from "./calculators.mjs";
 import React,{useState,useRef,useEffect} from "react";
 import {Search,X,ArrowUpRight} from "lucide-react";
 import {supabase as db} from "./lib/supabaseClient";
 export const paths={observatory:"observatorio",tickets:"recuperar-boleto",lab:"laboratorio",book:"agenda",form:"invitaciones",start:"punto-de-partida",events:"eventos",archive:"historico",blog:"blog",projects:"proyectos",resources:"recursos",courses:"aula",community:"comunidad",reviews:"opiniones",career:"trayectoria"};
-const names={observatory:"Observatorio del valor",tickets:"Recuperar mi boleto",lab:"Laboratorio de valor",book:"Reservar reunión",form:"Responder invitación",start:"Preparar entrevista",events:"Eventos",archive:"Histórico",blog:"Blog",projects:"Proyectos",resources:"Recursos",courses:"Aula virtual",community:"Comunidad",reviews:"Opiniones",career:"Trayectoria"};
+const names={observatory:"Observatorio del valor",tickets:"Recuperar mi boleto",lab:"Calculadoras del laboratorio de valor",book:"Reservar reunión",form:"Responder invitación",start:"Preparar entrevista",events:"Eventos",archive:"Histórico",blog:"Blog",projects:"Proyectos",resources:"Recursos",courses:"Aula virtual",community:"Comunidad",reviews:"Opiniones",career:"Trayectoria"};
 const types={milestone:"career",post:"blog",project:"projects",resource:"resources",course:"courses",quote:"reviews"};
 export const normalize=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 export function address(view,id){
@@ -21,7 +22,7 @@ export function Finder({groups=[]}){
  mark(items.error||events.error?"Faltan resultados. Intenta abrir la búsqueda de nuevo.":"")
  }
  useEffect(()=>{const key=e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();open()}};document.addEventListener("keydown",key);return()=>document.removeEventListener("keydown",key)},[]);
- const links=[...groups.flatMap(([title,,map])=>Object.entries(map).map(([id,label])=>[label,"/?view="+id,"Gestión · "+title])),...Object.entries(names).map(([v,label])=>[label,address(v),"Sección"]),...rows];
+ const links=[...groups.flatMap(([title,,map])=>Object.entries(map).map(([id,label])=>[label,"/?view="+id,"Gestión · "+title])),...Object.entries(names).map(([v,label])=>[label,address(v),"Sección"]),...calculators.map(c=>[c.title,c.path,"Calculadora",c.label+" "+c.description]),...rows];
  const list=links.filter(([title,,kind,summary])=>normalize([title,kind,summary].join(" ")).includes(normalize(q.trim())));
  return <><button aria-label="Buscar en el sitio" title="Buscar · Ctrl K" onClick={open}><Search size={18}/></button>
  <dialog ref={dialog} className="finder" aria-label="Buscar en Gestiona con Cristian" onClose={()=>set("")}>

@@ -47,13 +47,13 @@ export function Experience({panel,view,groups,group,create,publicGroups,titles,n
  allowed("planner")?["planner","Calendario",CalendarDays]:["member","Mi espacio",UserRound],["menu","Más",Menu]
  ]:[["home","Inicio",Home],["book","Agenda",CalendarDays],["events","Eventos",Ticket],["member","Mi espacio",UserRound],["menu","Más",Menu]];
  const visit=k=>{close();if(view!==k||location.search)navigate(k);else window.scrollTo(0,0)};
- const links=(items)=>Object.entries(items).map(([k,label])=><a key={k} href={k==="home"?"/":address(k)} aria-current={view===k?"page":undefined} onClick={e=>{if(!e.metaKey&&!e.ctrlKey){e.preventDefault();visit(k)}}}>{label}<ArrowUpRight size={15}/></a>);
+ const links=(items)=>Object.entries(items).map(([k,label])=><a key={k} href={k==="home"?"/":address(k)} aria-current={view===k?"page":undefined} onClick={e=>{if(k!=="lab"&&!e.metaKey&&!e.ctrlKey){e.preventDefault();visit(k)}}}>{label}<ArrowUpRight size={15}/></a>);
  return <>
  <nav className="gcDock" aria-label="Accesos móviles">{actions.map(([k,title,Icon])=><button key={k} aria-current={k===view?"page":undefined} onClick={()=>["menu","create"].includes(k)?setMode(k):visit(k)}><Icon size={20}/>{title}</button>)}</nav>
  {mode==="guide"&&panel&&<Guide {...{panel,group,create,close}}/>}
  {mode==="create"&&panel&&<Sheet title="Crear en Gestión" close={close}><div className="gcChoices">{create.map(([k,v])=><a key={k} href={"/?view="+k+"&new=1"}><Plus size={17}/>{v}</a>)}</div></Sheet>}
  {mode==="menu"&&<Sheet title={panel?"Menú de Gestión":"Explorar"} close={close}>
- <div className="gcChoices">{panel?<><button onClick={()=>setMode("guide")}><Compass size={17}/>Guía</button>{links({home:"Ver sitio",member:"Mi espacio"})}</>:links({dashboard:"Gestión",start:"Punto de partida",community:"Comunidad"})}</div>
+ <div className="gcChoices">{panel?<><button onClick={()=>setMode("guide")}><Compass size={17}/>Guía</button>{links({home:"Ver sitio",member:"Mi espacio"})}</>:links({lab:"Calculadoras",dashboard:"Gestión",start:"Punto de partida",community:"Comunidad"})}</div>
  {(panel?groups.map(([name,,items])=>[name,items]):publicGroups.map(([name,keys])=>[name,Object.fromEntries(keys.map(k=>[k,titles[k]]))])).map(([name,items])=><section key={name}><h3>{name}</h3><div className="gcChoices">{links(items)}</div></section>)}
  <div className="gcChoices">{install?<button onClick={async()=>{await install.prompt();prompt(null)}}><Download size={18}/>Instalar aplicación</button>:<details><summary>Añadir al inicio</summary><p>En Safari, abre Compartir y elige «Añadir a pantalla de inicio». En Chrome, busca «Instalar aplicación» o «Añadir a pantalla de inicio» en el menú.</p></details>}</div>
  </Sheet>}

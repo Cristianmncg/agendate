@@ -3,7 +3,7 @@ import {ArrowUpRight,CalendarDays,Layers,ArrowRight,Compass,Calculator,BookOpen,
 import Spotlight from "./Spotlight";
 import Challenge from "./Challenge";
 import "./vista.css";
-const links=[["eventos","Eventos",CalendarDays],["proyectos","Proyectos",Layers],["blog","Blog",BookOpen],["recursos","Recursos",FolderOpen],["laboratorio","Laboratorio",Calculator],["comunidad","Comunidad",Users]];
+const links=[["laboratorio","Calculadoras",Calculator],["eventos","Eventos",CalendarDays],["proyectos","Proyectos",Layers],["blog","Blog",BookOpen],["recursos","Recursos",FolderOpen],["comunidad","Comunidad",Users]];
 import React,{useEffect} from "react";
 import {supabase} from "./lib/supabaseClient";
 export default function Cover({profile,photo,brand,items=[],events=[]}){

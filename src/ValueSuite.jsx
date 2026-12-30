@@ -48,9 +48,9 @@ export function Cash(){
  <button className="light" onClick={()=>{try{sessionStorage.setItem("gc-lab",outputs.map(([label,v])=>label+": "+v).join(" · ").slice(0,500));location.assign("/?view=member&tab=consultoria")}catch{alert("No se pudo trasladar el resumen. Descarga el informe.")}}}>Llevar el resumen a mi portal</button>
  <a href="/punto-de-partida?reto=problema">Preparar una conversación sobre mis números →</a><p>Descarga el análisis para llevarlo a la reunión. Tus cifras permanecen aquí hasta que decidas compartirlas desde el portal.</p></>}</section>
 }
-export function DecisionPair(){
+export function DecisionPair({expanded=false}={}){
  const [v,set]=useState([[3,3,3,3],[3,3,3,3]]),[a,b]=compare(...v);
- return <details className="paper"><summary>Comparar dos decisiones</summary><p>Evalúa de 1 a 5. Un valor alto es favorable. Las ponderaciones son orientativas y el ejercicio es temporal.</p>
+ return <details open={expanded} className="paper"><summary>Comparar dos decisiones</summary><p>Evalúa de 1 a 5. Un valor alto es favorable. Las ponderaciones son orientativas y el ejercicio es temporal.</p>
  {["Valor para el cliente · 40 %","Viabilidad · 30 %","Rapidez de aprendizaje · 20 %","Facilidad de revertir · 10 %"].map((s,i)=><div key={s}>{s}<div className="actions">{v.map((r,j)=><label key={j}>Opción {j?"B":"A"}<input type="range" min="1" max="5" value={r[i]} onChange={e=>set(v.map((row,z)=>j===z?row.map((n,y)=>i===y?+e.target.value:n):row))}/>{r[i]}</label>)}</div></div>)}
  <p>A · {a} / 5  ·  B · {b} / 5. {a===b?"Empate. ¿Qué dato cambiaría la decisión?":"Explora primero la opción "+(a>b?"A":"B")+" y contrasta sus supuestos."}</p></details>
 }

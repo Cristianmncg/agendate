@@ -126,9 +126,9 @@ export function Library({view,session,showToast,adminRole}){
  const [cards,switchCards]=useState(true);
  const [term,search]=useState(""),[category,choose]=useState(""),[order,sort]=useState("featured");
  if(view==="community")return <div className="studio"><Weekly/><Poll/><Conversation session={session} showToast={showToast}/></div>;
+ if(view==="lab")return <Lab items={items||[]} Tiles={Tiles}/>;
  if(!items)return <Skeleton/>;if(error)return <p role="alert">{error} <button onClick={()=>location.reload()}>Reintentar</button></p>;
  if(view==="observatory")return <Observatory items={items} Tiles={Tiles}/>;
- if(view==="lab")return <Lab items={items} Tiles={Tiles}/>;
  if(view==="career"&&!id){
   const bio=items.find(i=>i.kind==="profile"),steps=items.filter(i=>i.kind==="milestone"),projects=items.filter(i=>i.kind==="project");
   return <div className="studio"><section className="whoGlass"><img src={url(bio?.cover)||"/cristian.png"} alt={bio?.category||"Cristian Cortes"}/><div><small>QUIÉN SOY</small><h1>{bio?.category||"Cristian Cortes"}</h1><Markdown>{bio?.body||bio?.summary||"En Gestiona con Cristian comparto herramientas para entender dónde se crea, se pierde y se comunica el valor de una idea o un negocio."}</Markdown>{url(bio?.link)&&<a href={bio.link}>Más sobre mí ↗</a>}</div></section>

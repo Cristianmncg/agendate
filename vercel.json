@@ -135,6 +135,66 @@
     {
       "source": "/punto-de-partida/gracias",
       "destination": "/app.html"
+    },
+    {
+      "source": "/laboratorio/punto-de-equilibrio",
+      "destination": "/laboratorio-punto-de-equilibrio.html"
+    },
+    {
+      "source": "/laboratorio/precios",
+      "destination": "/laboratorio-precios.html"
+    },
+    {
+      "source": "/laboratorio/ventas",
+      "destination": "/laboratorio-ventas.html"
+    },
+    {
+      "source": "/laboratorio/estados-financieros",
+      "destination": "/laboratorio-estados-financieros.html"
+    },
+    {
+      "source": "/laboratorio/roi",
+      "destination": "/laboratorio-roi.html"
+    },
+    {
+      "source": "/laboratorio/costo-marginal",
+      "destination": "/laboratorio-costo-marginal.html"
+    },
+    {
+      "source": "/laboratorio/elasticidad",
+      "destination": "/laboratorio-elasticidad.html"
+    },
+    {
+      "source": "/laboratorio/van-tir",
+      "destination": "/laboratorio-van-tir.html"
+    },
+    {
+      "source": "/laboratorio/ebitda-roa-roe",
+      "destination": "/laboratorio-ebitda-roa-roe.html"
+    },
+    {
+      "source": "/laboratorio/ltv-cac",
+      "destination": "/laboratorio-ltv-cac.html"
+    },
+    {
+      "source": "/laboratorio/freemium",
+      "destination": "/laboratorio-freemium.html"
+    },
+    {
+      "source": "/laboratorio/escenarios",
+      "destination": "/laboratorio-escenarios.html"
+    },
+    {
+      "source": "/laboratorio/flujo-de-caja",
+      "destination": "/laboratorio-flujo-de-caja.html"
+    },
+    {
+      "source": "/laboratorio/comparar-decisiones",
+      "destination": "/laboratorio-comparar-decisiones.html"
+    },
+    {
+      "source": "/laboratorio/aporte-por-pedido",
+      "destination": "/laboratorio-aporte-por-pedido.html"
     }
   ],
   "functions": {

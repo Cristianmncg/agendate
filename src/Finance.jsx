@@ -1,5 +1,3 @@
-import {analytics} from "./Privacy";
-import {supabase as db} from "./lib/supabaseClient";
 export const calculatorLabels=()=>tabs;
 import {Decisions,Export} from "./Decisions.jsx";
 import {tools} from "./decisions.mjs";
@@ -23,8 +21,8 @@ function Investment(){
  {["Inversión inicial","Retorno bruto total","Gastos posteriores"].map((label,i)=><label key={label}>{label}<input type="number" min="0" max={1e12} value={values[i]} onChange={e=>set(values.map((v,j)=>i===j?e.target.value:v))}/></label>)}</div>
  <div role="status">{values.every(x=>valid(x,1e12))&&cost>0?<><Rows rows={[["Ganancia neta",cop(net)],["ROI del periodo",pct(net,cost)],["Retorno bruto para recuperar lo invertido",cop(cost+extra)]]}/><p>ROI = ganancia neta ÷ inversión inicial × 100. Este rendimiento es acumulado, sin anualizar ni descontar el valor del dinero en el tiempo.</p><Export title="ROI" inputs={[["Inversión inicial",cost],["Retorno bruto",returned],["Gastos posteriores",extra]]} outputs={[["Ganancia neta",net,"COP"],["ROI",net*100/cost,"%"],["Retorno de equilibrio",cost+extra,"COP"]]} note="ROI acumulado sobre la inversión inicial, sin anualizar."/></>:<p>Indica una inversión positiva y completa los montos entre 0 y un billón.</p>}</div></div>
 }
-export function Finance(){
- const [type,choose]=useState(0),[tab,open]=useState(0),[data,set]=useState(example);
+export function Finance({tab=0}){
+ const [type,choose]=useState(0),[data,set]=useState(example);
  const sub=type===1,fee=type===2;
  const fields=[
  ["price",fee?"Valor de cada transacción":sub?"Mensualidad":"Precio por pedido"],
@@ -44,9 +42,9 @@ export function Finance(){
  [["Ingreso unitario tras descuento",cop(m.price)],["Margen de contribución",pct(m.unit,m.price)],["Recargo sobre costo variable",pct(m.unit,d.cost)],["Ingreso unitario mínimo al volumen actual",cop(m.floor)],["Operaciones para igualar el aporte sin descuento",count(m.match)]],
  [["Conversión de prospectos",pct(d.clients,d.leads)],["Costo por cliente nuevo",cop(d.clients?d.marketing/d.clients:null)],["Clientes activos",count(m.customers)],["Ingreso por cliente",cop(m.customers?m.revenue/m.customers:null)],...(sub?[["Tasa de bajas",pct(d.lost,d.base)],["Ingreso mensual recurrente",cop(m.revenue)]]:fee?[["Volumen intermediado",cop(m.n*d.price)]]:[]),["Ingresos del mes",cop(m.revenue)]]
  ];
- return <section className="contribution finance" id="simulador">
+ return <section className="contribution finance">
  <small>Simulador · COP</small><h2>¿Cómo gana dinero tu negocio?</h2>
- <div className="finModes">{tabs.map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>{open(i);if(analytics())db.rpc("tool_click",{idx:i}).then(()=>{})}}>{name}</button>)}</div>
+
  <div hidden={tab!==4}><Investment/></div>
  <Decisions index={tab-5}/>
  {tab<4&&<>

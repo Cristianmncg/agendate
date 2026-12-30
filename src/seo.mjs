@@ -1,3 +1,4 @@
+import {calculators} from "./calculators.mjs";
 export const origin="https://gestiona.cristianmncg.tech";
 export const pages={
  "":["Gestiona con Cristian | Estrategia y mercadeo con Cristian Cortes","¿Qué decisiones generan más valor? Cristian Cortes te ayuda a identificar qué empezar, mejorar o dejar de hacer en tu negocio o proyecto."],
@@ -15,4 +16,5 @@ export const pages={
  opiniones:["Opiniones y experiencias","Lee las experiencias que han compartido quienes han trabajado con Cristian Cortes."],
  aula:["Aula virtual de gestión y estrategia","Explora las rutas de aprendizaje y los cursos disponibles para aplicar conceptos de gestión en tu proyecto."]
 };
+for(const c of calculators)pages[c.path.slice(1)]=[c.title,c.description];
 export const pageTitle=slug=>pages[slug][0]+(slug?" | Gestiona con Cristian":"");

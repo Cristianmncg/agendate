@@ -5,7 +5,7 @@ import {renderToStaticMarkup} from "react-dom/server";
 globalThis.location=new URL("https://example.org/");
 globalThis.localStorage=globalThis.sessionStorage={getItem:()=>null};
 globalThis.window={location};
-const result=await build({stdin:{contents:'export * from "./src/Reservations";export * from "./src/Gallery";export * from "./src/Contribution";export * from "./src/Front";export * from "./src/EventIdentity";export * from "./src/Planner";export * from "./src/Explore";export * from "./src/Meeting";export * from "./src/Sharing";export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
+const result=await build({stdin:{contents:'export * from "./src/Lab";export * from "./src/calculators.mjs";export * from "./src/Reservations";export * from "./src/Gallery";export * from "./src/Contribution";export * from "./src/Front";export * from "./src/EventIdentity";export * from "./src/Planner";export * from "./src/Explore";export * from "./src/Meeting";export * from "./src/Sharing";export * from "./src/Platform";export * from "./src/Studio";export * from "./src/Navigation";export * from "./src/Metrics";',resolveDir:process.cwd()},bundle:true,format:"cjs",platform:"node",packages:"external",write:false,jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"offline",setup(b){b.onResolve({filter:/supabaseClient/},()=>({namespace:"mock",path:"mock"}));b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:"export const supabase={storage:{from:()=>({})}};"}))}}]});
 const {createRequire}=await import("node:module");
 const mod={exports:{}};
 new Function("module","require",result.outputFiles[0].text)(mod,createRequire(import.meta.url));
@@ -122,3 +122,16 @@ for(const [kind,event_date] of [["event","2027-01-01"],["project"],["milestone"]
 }
 assert.equal(api.resolvePanel("carousel","owner"),"carousel");
 for(const role of ["agenda","events","blog","viewer","none"])assert.equal(api.resolvePanel("carousel",role),null);
+for(const c of api.calculators){
+ globalThis.location=new URL(c.path,"https://example.org/");
+ assert.equal(api.readRoute().view,"lab");
+ const html=render(api.Lab,{items:[],Tiles:()=>null});
+ assert.ok(html.includes(c.title)&&html.includes("<input"),c.path);
+}
+globalThis.location=new URL("https://example.org/laboratorio");
+assert.match(render(api.Navigation,{view:"home",adminRole:"none"}),/href="\/laboratorio"[^>]*>Calculadoras<\/a>/);
+const labPage=render(api.Lab,{items:[],Tiles:()=>null});
+assert.ok(labPage.indexOf('id="simulador"')<labPage.indexOf('aria-label="Elige tu ruta"'));
+for(const c of api.calculators)assert.ok(labPage.includes('href="'+c.path+'"'));
+assert.equal(render(api.Lab,{items:[],Tiles:()=>null}).match(/aria-controls="calcPreview"/g).length,15);
+console.log("15 calculadoras y selector del laboratorio verificados");
