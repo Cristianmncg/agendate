@@ -24,3 +24,4 @@ import "./identity.css";
 import "./glass.css";
 
 import "./finishes.css";
+import "./outro.css";

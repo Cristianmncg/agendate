@@ -113,8 +113,10 @@ export function BrandHome({brand,children}){
  return <div className="studio">
   <Cover items={items||[]} events={events} profile={profile} photo={url(profile?.cover)||"/cristian.png"} brand={brand}/>
   {error&&<p role="alert">{error}</p>}
-  <HomeEvents.Provider value={setEvents}>{children}</HomeEvents.Provider>
-  <aside className="gcClose" id="primera-conversacion"><div><h2>¿Lo pensamos juntos?</h2><p>En 30 minutos revisamos tu reto y elegimos qué probar primero.</p></div><a href="/agenda">Agendar sin costo ↗</a></aside>
+  <div className="homeOutro">
+   <HomeEvents.Provider value={setEvents}>{children}</HomeEvents.Provider>
+   <aside className="gcClose" id="primera-conversacion"><div><small>Videollamada · 30 minutos</small><h2>¿Lo pensamos <em>juntos?</em></h2><p>Cuéntame qué te preocupa y elegimos qué probar primero.</p></div><a href="/agenda">Agendar sin costo <span aria-hidden="true">↗</span></a></aside>
+  </div>
  </div>
 }
 export function Library({view,session,showToast,adminRole}){

@@ -49,10 +49,10 @@ export function useBrand(){
  return brand
 }
 export function Footer({brand}){
- return <footer className="gcFoot"><strong>Gestiona con Cristian</strong><a href="/observatorio">Observatorio del valor</a>
- <a href="?view=projects">Proyectos</a><a href="?view=reviews">Opiniones</a><a href="?view=book">Reservar</a>
+ return <footer className="gcFoot"><strong>Gestiona con Cristian</strong><div><b>Explorar</b><a href="/observatorio">Observatorio del valor</a>
+ <a href="/laboratorio">Calculadoras</a><a href="/proyectos">Proyectos</a><a href="/opiniones">Opiniones</a></div><div><b>Contacto</b><a href="/agenda">Reservar</a>
  {brand.whatsapp&&<a href={"https://wa.me/"+brand.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>}
- {brand.contact&&<a href={"mailto:"+brand.contact}>Contacto</a>}<a href="?view=privacy">Privacidad</a><Cookies/><a href="/?view=member&tab=privacidad">Gestionar avisos</a><a href="?view=dashboard">Gestión</a></footer>
+ {brand.contact&&<a href={"mailto:"+brand.contact}>Correo</a>}</div><div><b>Preferencias</b><a href="/?view=privacy">Privacidad</a><Cookies/><a href="/?view=member&tab=privacidad">Gestionar avisos</a><a href="/?view=dashboard">Gestión</a></div></footer>
 }
 export function Impact(){
  const [data]=useRows(()=>db.rpc("public_impact"));

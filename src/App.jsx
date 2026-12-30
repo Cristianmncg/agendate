@@ -1,3 +1,4 @@
+import {BellRing as HomeBell, ChevronDown as HomeChevron} from "lucide-react";
 import {Program,ProgramEdit} from "./Operations";
 import RecoverTicket from "./RecoverTicket";
 import {ChapterRest} from "./PageIntro";
@@ -974,7 +975,7 @@ function AdminLogin({ showToast }) {
 
 /* ---------------------------- captcha (Cloudflare Turnstile) ---------------------------- */
 
-function TurnstileWidget({ onToken, resetSignal, purpose }) {
+function TurnstileWidget({ onToken, resetSignal, purpose, compact=false }) {
   const containerRef = useRef(null);
   const widgetIdRef = useRef(null);
   const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
@@ -986,7 +987,7 @@ function TurnstileWidget({ onToken, resetSignal, purpose }) {
       if (window.turnstile && containerRef.current && widgetIdRef.current === null) {
         widgetIdRef.current = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
-          ...(purpose?{action:purpose,size:"flexible"}:{}),
+          ...(purpose?{action:purpose,size:"flexible"}:compact?{size:"compact"}:{}),
           callback: (token) => onToken(token),
           "expired-callback": () => onToken(""),
           "error-callback": () => onToken(""),
@@ -1804,7 +1805,7 @@ function NewsletterSignup({ showToast }) {
         </button>
       </div>
       <div style={{ display: "flex", justifyContent: "center" }}>
-        <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetCounter} />
+        <TurnstileWidget compact={window.innerWidth<380} onToken={setTurnstileToken} resetSignal={resetCounter} />
       </div>
     </div>
   );
@@ -1832,7 +1833,13 @@ function EventsHomeView({showToast}){
  useEffect(()=>{shareEvents?.([...running.map(e=>({...e,badge:"En curso"})),...upcoming.map(e=>({...e,badge:"Próximo evento",starts:eventDateTimeUTC(e).start.getTime()})),...past.map(e=>({...e,badge:"Histórico"}))])},[shareEvents,events,now]);
  return <>
       {running.length>0&&document.getElementById("liveSpot")&&createPortal(<a className="liveSpot" href={running.length===1?"/eventos?event="+running[0].id:"/eventos"}><span/> {running.length>1?running.length+" eventos en curso":"En curso · "+running[0].title} ↗</a>,document.getElementById("liveSpot"))}
- <details className="gcEventNotice"><summary>Recibir avisos de próximos eventos</summary><NewsletterSignup showToast={showToast}/></details>
+ <details className="gcEventNotice">
+  <summary><span className="noticeBell"><HomeBell size={22} aria-hidden="true"/></span>
+   <span><small>Próximos eventos</small><strong>Avísame por correo</strong></span>
+   <HomeChevron size={21} aria-hidden="true"/>
+  </summary>
+  <div className="noticeForm"><NewsletterSignup showToast={showToast}/></div>
+ </details>
  </>
 }
 
