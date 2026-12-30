@@ -21,4 +21,32 @@
 .calcShelf .finance dd{font-family:ui-monospace,monospace}
 .calcShelf .finance .finGrid{grid-template-columns:minmax(0, .95fr) minmax(0,1.15fr);gap:22px}
 @media(max-width:860px){.calcShelf .finance .finGrid{grid-template-columns:minmax(0,1fr)}.gcPlot text{font-size:16px}.plotBar{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}}
-@media(max-width:420px){.calcShelf .finInputs{grid-template-columns:1fr}.calcShelf .finance .finGrid>div:first-child{padding:10px}}
+.calcShelf .gcPlot text{font-size:13px}
+.calcShelf .plotRead{grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr))}
+.plotRead div{min-width:0}
+.plotRead span:before{content:"";display:inline-block;width:14px;border-top:3px solid currentColor;margin-right:6px;vertical-align:middle}
+.plotRead div+div span:before{border-top-style:dashed}
+.studio .gcPlot button:disabled{color:#b9c9d8;opacity:1;text-decoration:none;background:none}
+.plotControl{flex-wrap:wrap;gap:4px}
+.plotJump{display:none}
+.studio.valueLab:has(.calcShelf){padding-top:16px}
+.studio.valueLab .calcShelf{margin-top:12px}
+.studio .calcShelf .finInputs label{margin:0;align-self:end}
+.calcShelf .finInputs button.light{grid-column:1/-1}
+.calcShelf #calcPreview :is(input,select,figure,[role=status],[role=alert]){scroll-margin-top:76px}
+@media(max-width:860px){
+ .calcShelf .plotJump{display:flex;position:sticky;top:6px;z-index:4;gap:5px;padding:4px;margin:12px 0;border-radius:16px;background:#142435;box-shadow:0 4px 14px #11233724}
+ .studio .calcShelf .plotJump button{flex:1;min-height:44px;padding:6px;border:0;border-radius:12px;color:white;background:transparent;font-size:14px}
+ .studio .calcShelf .plotJump button:last-child{background:#87eedb;color:#122536}
+ .calcShelf .finInputs{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}
+ .calcShelf .finance .finGrid>div:first-child{padding:12px}
+ .calcShelf .finGrid dl div{flex-wrap:wrap;gap:4px}
+ .calcShelf .finGrid dd{margin-left:auto}
+ .studio .calcShelf .gcPlot{margin-bottom:14px}
+ .calcShelf #calcPreview :is(input,select){scroll-margin-top:96px}
+}
+@media(min-width:1120px) and (max-width:1400px){
+ body:has(.calcShelf) .siteNav .topline #publicNav :is(a,button){padding-inline:6px;font-size:13px}
+ body:has(.calcShelf) .siteNav .topline{gap:6px}
+ body:has(.calcShelf) .siteNav .topline .account{gap:3px}
+}

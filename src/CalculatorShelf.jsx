@@ -13,6 +13,15 @@ export function CalculatorShelf({initial}){
  const [status,setStatus]=useState("");
  const tool=calculators[index];
  const url=location.origin+tool.path;
+ function jumpTo(selector){
+  const container=document.getElementById("calcPreview");
+  const visible=s=>Array.from(container.querySelectorAll(s)).find(el=>el.getClientRects().length);
+  const target=visible(selector)||visible("input:invalid")||visible('[role="alert"],[role="status"]');
+  if(!target)return;
+  if(!target.matches("input,select,button"))target.tabIndex=-1;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:"start"});
+ }
  function preview(i){
   select(i);setStatus("");
   if(window.matchMedia("(max-width:600px)").matches)
@@ -43,6 +52,10 @@ export function CalculatorShelf({initial}){
  {status==="manual"&&<input aria-label="Enlace para copiar" readOnly value={url} onFocus={e=>e.target.select()}/>}
  </div></header>
  <small>El enlace abre el ejemplo inicial sin compartir tus cifras.</small>
+ <div className="plotJump">
+ <button type="button" onClick={()=>jumpTo('select,input[type="number"],input[type="range"]')}>Editar datos ↑</button>
+ <button type="button" onClick={()=>jumpTo("figure.gcPlot")}>Ver gráfica ↓</button>
+ </div>
  <div hidden={index>=12}>{(!standalone||index<12)&&<Finance tab={index}/>}</div>
  <div hidden={index!==12}>{(!standalone||index===12)&&<Cash/>}</div>
  <div hidden={index!==13}>{(!standalone||index===13)&&<DecisionPair expanded/>}</div>

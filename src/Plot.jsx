@@ -2,7 +2,11 @@ import React,{useState} from "react";
 import {balance,accumulated} from "./curves.mjs";
 import "./plot.css";
 const num=new Intl.NumberFormat("es-CO",{maximumFractionDigits:2});
-const short=new Intl.NumberFormat("es-CO",{notation:"compact",maximumFractionDigits:1});
+const compact=new Intl.NumberFormat("es-CO",{notation:"compact",maximumFractionDigits:1});
+const short={format:v=>{
+ const text=compact.format(v);
+ return text.length>7||(v!==0&&Math.abs(v)<.1)?v.toExponential(1).replace("+",""):text;
+}};
 const money=x=>"$ "+num.format(x);
 const colors=["#65edd5","#ffab64"];
 export function Plot({title,labels,unit,end,at,current,crossing=null,period=false,note}){
@@ -11,24 +15,34 @@ export function Plot({title,labels,unit,end,at,current,crossing=null,period=fals
  const xs=period?Array.from({length:end+1},(_,i)=>i):[0,end];
  const vals=xs.flatMap(at);
  const lo=Math.min(0,...vals),hi=Math.max(0,...vals);
- const x=v=>v/end*400,y=v=>160-(v-lo)/(hi-lo||1)*150;
+ const chart=React.useRef(null);
+ const [width,resize]=useState(460);
+ React.useEffect(()=>{
+  const observer=new ResizeObserver(([entry])=>{if(entry.contentRect.width)resize(Math.max(224,Math.round(entry.contentRect.width)))});
+  observer.observe(chart.current);
+  return ()=>observer.disconnect();
+ },[]);
+ const span=width-73;
+ const x=v=>v/end*span,y=v=>160-(v-lo)/(hi-lo||1)*150;
+ const divisions=Math.min(end,span<240?2:4);
+ const ticks=period?xs:Array.from({length:divisions+1},(_,i)=>Math.round(end*i/divisions));
  const read=at(q);
  return <figure className="gcPlot">
  <figcaption>{title}<small>COP</small></figcaption>
  <div className="plotRead">{labels.map((l,i)=><div key={l}><span style={{color:colors[i]}}>{l}</span><b>{money(read[i])}</b></div>)}</div>
- <svg viewBox="0 0 460 198" role="img" aria-label={title+". "+labels.map((l,i)=>l+" "+money(read[i])).join(", ")+". "+unit+" "+q}>
- <g transform="translate(54 7)">
- {[0,1,2,3].map(i=>{const v=lo+(hi-lo)*i/3;return <g key={i}><path d={"M0 "+y(v)+"h400"} stroke="#ffffff26"/>{(hi!==lo||!i)&&<text x="-6" y={y(v)+4} textAnchor="end">{short.format(v)}</text>}</g>})}
- <path d={"M0 "+y(0)+"h400"} stroke="#fff8"/>
- {Array.from({length:Math.min(end,4)+1},(_,i)=>Math.round(end*i/Math.min(end,4))).map(v=><text key={v} x={x(v)} y="180" textAnchor={v===end?"end":v?"middle":"start"}>{short.format(v)}</text>)}
+ <svg ref={chart} viewBox={"0 0 "+width+" 202"} role="img" aria-label={title+". "+labels.map((l,i)=>l+" "+money(read[i])).join(", ")+". "+unit+" "+q}>
+ <g transform="translate(64 7)">
+ {[0,1,2,3].map(i=>{const v=lo+(hi-lo)*i/3;return <g key={i}><path d={"M0 "+y(v)+"h"+span} stroke="#ffffff26"/>{(hi!==lo||!i)&&<text x="-6" y={y(v)+4} textAnchor="end">{short.format(v)}</text>}</g>})}
+ <path d={"M0 "+y(0)+"h"+span} stroke="#fff8"/>
+ {ticks.map(v=><text key={v} x={x(v)} y="183" textAnchor={v===end?"end":v?"middle":"start"}>{short.format(v)}</text>)}
  {labels.map((l,i)=><polyline key={l} fill="none" stroke={colors[i]} strokeWidth="3" strokeDasharray={i?"7 4":undefined} points={xs.map(v=>x(v)+","+y(at(v)[i])).join(" ")}/>)}
  <path stroke="#ffffff99" strokeDasharray="3 4" d={"M"+x(q)+" 8V160"}/>
  {read.map((v,i)=><circle key={i} cx={x(q)} cy={y(v)} r="4" stroke="#112130" strokeWidth="2" fill={colors[i]}/>)}
  {crossing!==null&&<circle cx={x(crossing)} cy={y(at(crossing)[0])} r="7" fill="#122336" stroke="white" strokeWidth="3"/>}
  </g></svg>
- <div className="plotControl"><span>{unit} · {num.format(q)}</span><button type="button" onClick={()=>set(null)}>Volver al cálculo</button></div>
+ <div className="plotControl"><span>{unit} · {num.format(q)}</span><button type="button" disabled={q===current} onClick={()=>set(null)}>Volver al cálculo</button></div>
  <input type="range" aria-label={"Explorar "+unit} min="0" max={end} step="1" value={q} onChange={e=>set(+e.target.value)}/>
- <div className="plotNote">{note?note:<> {crossing===null?"Sin cruce en este intervalo":"○ Equilibrio en "+num.format(crossing)+" · "+money(at(crossing)[0])}<br/>Resultado a este volumen · {money(read[0]-read[1])}</>}</div>
+ <div className="plotNote">{note?note:<> {crossing===null?"Sin cruce en este intervalo":"○ Equilibrio en "+num.format(crossing)+" · "+money(at(crossing)[0])}<br/>{q!==current?"Simulación":"Resultado previsto"} · {money(read[0]-read[1])}{q!==current&&<div>Tu cálculo original sigue en {num.format(current)}.</div>}</>}</div>
  </figure>
 }
 export function BreakEven({m,sub}){
