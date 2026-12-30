@@ -33,7 +33,7 @@ declare state_id uuid;
 begin
  if auth.uid() is null or public.workspace_role() is distinct from 'owner' or auth.jwt()->>'aal' is distinct from 'aal2' then raise insufficient_privilege;end if;
  if op='settings' then
- update gc_private.ig_settings set enabled=(data->>'enabled')::boolean,automatic=(data->>'automatic')::boolean,amount=(data->>'amount')::int;
+ update gc_private.ig_settings set enabled=(data->>'enabled')::boolean,automatic=(data->>'automatic')::boolean,amount=(data->>'amount')::int where id is true;
  elsif op='save' then
  if coalesce(data->>'cover','')<>'' and data->>'cover' !~* '^https://i[.]imgur[.]com/[a-z0-9_-]+[.](png|jpg|jpeg|webp)$' then raise exception 'cover';end if;
  if length(data->>'related')>200 or (data->>'related'<>'' and data->>'related' !~ '^/[a-z0-9/-]+([?](item|event)=[a-zA-Z0-9_-]+)?$') then raise exception 'related';end if;
@@ -42,11 +42,11 @@ begin
  on conflict(link) do update set title=excluded.title,cover=excluded.cover,related=excluded.related,selected=excluded.selected,hidden=excluded.hidden,featured=excluded.featured,position=excluded.position;
  elsif op='connect' then
  state_id:=gen_random_uuid();
- update gc_private.ig_settings set nonce=state_id,expires=now()+interval '10 minutes',owner_id=auth.uid();
+ update gc_private.ig_settings set nonce=state_id,expires=now()+interval '10 minutes',owner_id=auth.uid() where id is true;
  return jsonb_build_object('state',state_id);
  elsif op='disconnect' then
  delete from vault.secrets where name='gc_ig_token';
- update gc_private.ig_settings set nonce=null,refreshed=null,automatic=false,issue=null,synced=null;
+ update gc_private.ig_settings set nonce=null,refreshed=null,automatic=false,issue=null,synced=null where id is true;
  update gc_private.ig_posts set caption='',poster='',selected=false,imported=false where imported;
  elsif op='sync' then
  if not exists(select from gc_private.ig_settings where refreshed is not null) then raise exception 'disconnected';end if;

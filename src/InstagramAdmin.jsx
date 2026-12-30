@@ -13,6 +13,7 @@ export default function InstagramAdmin(){
    if(r.error)throw r.error;
    if(op==="connect"){
     const result=await db.functions.invoke("instagram",{body:{state:r.data.state}});
+    if(result.error)throw result.error;
     if(result.data?.url?.startsWith("https://www.instagram.com/oauth/authorize?"))location.assign(result.data.url);
     else say("Falta configurar la aplicación de Meta. Puedes añadir enlaces manualmente.");
     return
@@ -21,7 +22,13 @@ export default function InstagramAdmin(){
    if(op==="save")edit(blank);
    if(op==="sync")say("Solicitud enviada. Pulsa Actualizar en unos segundos.");
    else if(op!=="read")say("Cambios guardados.");
-  }catch{say("No se pudo completar la operación. Comprueba tu conexión y el segundo factor de administración.")}
+  }catch(error){
+   const action={connect:"iniciar la conexión con Instagram",settings:"guardar las preferencias",save:"guardar la publicación",read:"abrir el gestor",disconnect:"desconectar Instagram",sync:"solicitar la actualización"}[op];
+   if(error?.code==="42501"||error?.code==="PGRST301")say("Vuelve a entrar en Gestión con la cuenta de administración general y verifica el segundo factor.");
+   else if(!navigator.onLine||/failed to fetch|networkerror/i.test(error?.message||""))say("No hay conexión con el servidor. Revisa tu acceso a internet e inténtalo de nuevo.");
+   else if(error?.message==="cover")say("Usa una imagen directa de i.imgur.com en formato JPG, PNG o WebP.");
+   else say("No se pudo "+action+". Inténtalo de nuevo. Si continúa, informa el código "+(error?.code||"IG-"+op)+".");
+  }
   finally{wait(false)}
  }
  useEffect(()=>{
