@@ -1,3 +1,4 @@
+import {ToolPlot} from "./Plot";
 import React,{useState} from "react";
 import {download} from "./report.mjs";
 import {tools} from "./decisions.mjs";
@@ -39,6 +40,6 @@ export function Decisions({index}){
  <div className="finGrid"><div className="finInputs">{t.fields.map(([label,,min=0,max=1e12,int],i)=><label key={label}>{label}
  <input type="number" step={int?1:"any"} min={min} max={max} required title={format.format(min)+" a "+format.format(max)} value={raw[i]} onChange={e=>update(raw.map((x,j)=>i===j?e.target.value:x))}/></label>)}
  <button className="light" onClick={()=>update(null)}>Restaurar ejemplo</button></div>
- <div><div role="status">{error||<dl>{rows.map(([label,v,u])=><div key={label}><dt>{label}</dt><dd>{typeof v==="number"?format.format(v)+" "+(u||""):v??"Sin base de cálculo"}</dd></div>)}</dl>}</div>
+ <div>{!error&&<ToolPlot key={values.join("/")} index={index} values={values} rows={rows}/>}<div role="status">{error||<dl>{rows.map(([label,v,u])=><div key={label}><dt>{label}</dt><dd>{typeof v==="number"?format.format(v)+" "+(u||""):v??"Sin base de cálculo"}</dd></div>)}</dl>}</div>
  {!error&&<Export title={t.name} inputs={t.fields.map(([label],i)=>[label,values[i]])} outputs={rows} note={t.note}/>}</div></div></div>
 }

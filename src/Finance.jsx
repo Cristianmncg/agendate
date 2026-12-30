@@ -1,3 +1,4 @@
+import {BreakEven,CompareBars} from "./Plot";
 export const calculatorLabels=()=>tabs;
 import {Decisions,Export} from "./Decisions.jsx";
 import {tools} from "./decisions.mjs";
@@ -19,7 +20,7 @@ function Investment(){
  return <div className="finGrid"><div><h3>Retorno de una inversión</h3>
  <p>Ejercicio independiente. Usa el mismo plazo para todas las cifras. Incluye en el retorno el capital recuperado.</p>
  {["Inversión inicial","Retorno bruto total","Gastos posteriores"].map((label,i)=><label key={label}>{label}<input type="number" min="0" max={1e12} value={values[i]} onChange={e=>set(values.map((v,j)=>i===j?e.target.value:v))}/></label>)}</div>
- <div role="status">{values.every(x=>valid(x,1e12))&&cost>0?<><Rows rows={[["Ganancia neta",cop(net)],["ROI del periodo",pct(net,cost)],["Retorno bruto para recuperar lo invertido",cop(cost+extra)]]}/><p>ROI = ganancia neta ÷ inversión inicial × 100. Este rendimiento es acumulado, sin anualizar ni descontar el valor del dinero en el tiempo.</p><Export title="ROI" inputs={[["Inversión inicial",cost],["Retorno bruto",returned],["Gastos posteriores",extra]]} outputs={[["Ganancia neta",net,"COP"],["ROI",net*100/cost,"%"],["Retorno de equilibrio",cost+extra,"COP"]]} note="ROI acumulado sobre la inversión inicial, sin anualizar."/></>:<p>Indica una inversión positiva y completa los montos entre 0 y un billón.</p>}</div></div>
+ <div role="status">{values.every(x=>valid(x,1e12))&&cost>0?<><CompareBars title="Retorno y recuperación" items={[["Capital y gastos",cost+extra],["Retorno bruto",returned],["Ganancia neta",net]]}/><Rows rows={[["Ganancia neta",cop(net)],["ROI del periodo",pct(net,cost)],["Retorno bruto para recuperar lo invertido",cop(cost+extra)]]}/><p>ROI = ganancia neta ÷ inversión inicial × 100. Este rendimiento es acumulado, sin anualizar ni descontar el valor del dinero en el tiempo.</p><Export title="ROI" inputs={[["Inversión inicial",cost],["Retorno bruto",returned],["Gastos posteriores",extra]]} outputs={[["Ganancia neta",net,"COP"],["ROI",net*100/cost,"%"],["Retorno de equilibrio",cost+extra,"COP"]]} note="ROI acumulado sobre la inversión inicial, sin anualizar."/></>:<p>Indica una inversión positiva y completa los montos entre 0 y un billón.</p>}</div></div>
 }
 export function Finance({tab=0}){
  const [type,choose]=useState(0),[data,set]=useState(example);
@@ -43,7 +44,7 @@ export function Finance({tab=0}){
  [["Conversión de prospectos",pct(d.clients,d.leads)],["Costo por cliente nuevo",cop(d.clients?d.marketing/d.clients:null)],["Clientes activos",count(m.customers)],["Ingreso por cliente",cop(m.customers?m.revenue/m.customers:null)],...(sub?[["Tasa de bajas",pct(d.lost,d.base)],["Ingreso mensual recurrente",cop(m.revenue)]]:fee?[["Volumen intermediado",cop(m.n*d.price)]]:[]),["Ingresos del mes",cop(m.revenue)]]
  ];
  return <section className="contribution finance">
- <small>Simulador · COP</small><h2>¿Cómo gana dinero tu negocio?</h2>
+ <small>Simulador · COP</small>{tab<4&&<h2>¿Cómo gana dinero tu negocio?</h2>}
 
  <div hidden={tab!==4}><Investment/></div>
  <Decisions index={tab-5}/>
@@ -52,6 +53,7 @@ export function Finance({tab=0}){
  <p>{["Cada cliente nuevo realiza la misma cantidad de pedidos.","Cada suscriptor activo paga un mes completo, incluidas las altas. Las bajas salen antes del cobro.","Solo la comisión es ingreso propio. El descuento reduce tu comisión."][type]} Cambia de modelo para reutilizar los valores. Revisa el precio y el costo por unidad.</p>
  <div className="finGrid"><div className="finInputs">{fields.map(([key,label,max=1e8])=><label key={key}>{label}{key==="rate"?" (%)":""}<input type="number" required step="1" min="0" max={max} title={"0 – "+fmt.format(max)} value={data[key]} onChange={e=>set({...data,[key]:e.target.value})}/></label>)}<button className="light" onClick={()=>set(example)}>Restaurar ejemplo</button></div>
  <div role="status">{error||<>
+ {tab===3?<CompareBars title="Movimiento del mes" items={[["Ingresos",m.revenue],["Cobros",m.receipts],["Pagos",m.fixed+m.variable],["Flujo operativo",m.flow]]}/>:<BreakEven m={m} sub={sub}/>}
  {tab<3?<><Rows rows={results[tab]}/><p>{[
  m.unit<=0?"La operación no aporta para cubrir gastos. Revisa el precio y el costo variable.":"Equilibrio = gastos fijos y captación ÷ aporte por operación, redondeado hacia arriba.",
  "El margen se calcula sobre el ingreso y el recargo sobre el costo. La comparación conserva el volumen original como referencia y supone costos unitarios constantes.",

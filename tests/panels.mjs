@@ -127,6 +127,7 @@ for(const c of api.calculators){
  assert.equal(api.readRoute().view,"lab");
  const html=render(api.Lab,{items:[],Tiles:()=>null});
  assert.ok(html.includes(c.title)&&html.includes("<input"),c.path);
+ assert.ok(html.includes('class="gcPlot"')&&!html.includes("NaN"),c.path);
 }
 globalThis.location=new URL("https://example.org/laboratorio");
 assert.match(render(api.Navigation,{view:"home",adminRole:"none"}),/href="\/laboratorio"[^>]*>Calculadoras<\/a>/);

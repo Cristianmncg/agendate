@@ -1,0 +1,24 @@
+.studio .gcPlot{box-sizing:border-box;width:100%;margin:0 0 18px;padding:clamp(14px,2vw,24px);border-radius:22px;background:radial-gradient(ellipse at 100% 0,#20404a,transparent 58%),#101c2a;color:#f6fbff;box-shadow:0 14px 32px #101c2a17;font-variant-numeric:tabular-nums}
+.gcPlot figcaption,.plotControl{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:650}
+.gcPlot figcaption small{font:12px monospace;letter-spacing:1px;color:#c5d5df!important}
+.plotRead{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0 10px}
+.plotRead span,.plotBar span{font-size:14px}
+.plotRead b{display:block;font-size:clamp(16px,1.45vw,23px);overflow-wrap:anywhere}
+.gcPlot svg{display:block;width:100%;height:auto;overflow:visible}
+.gcPlot text{fill:#cfdae4;font:14px system-ui}
+.studio .gcPlot input[type=range]{margin:0;width:100%;accent-color:#65edd5;padding:0;min-height:44px;cursor:ew-resize}
+.studio .gcPlot button{padding:6px 0;font-size:13px;background:transparent;color:#9af1e4;text-decoration:underline;min-height:44px;border:0}
+.plotControl,.plotNote{font-size:14px;line-height:1.5}
+.plotNote{border-top:1px solid #ffffff32;padding-top:12px;color:#d9e8f4}
+.plotBar{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:18px}
+.plotBar i{grid-column:1/-1;background:#ffffff20}
+.plotBar em,.plotBar i{display:block;height:8px;border-radius:8px}
+.plotVerdict{padding:14px;border-radius:14px;background:#ff922527;line-height:1.55}
+.calcShelf .finance .finGrid [role=status]{padding:0;background:transparent;border:0}
+.calcShelf .finance .finInputs,.calcShelf .finance .finGrid>div:first-child{padding:16px;border-radius:18px;border:1px solid var(--edge);background:#889baa0d}
+.calcShelf .finance .finGrid input[type=number]{font:600 16px/1.4 system-ui;font-variant-numeric:tabular-nums;border-radius:11px;padding:11px;width:100%;box-sizing:border-box}
+.calcShelf .finance dl{margin:14px 0}
+.calcShelf .finance dd{font-family:ui-monospace,monospace}
+.calcShelf .finance .finGrid{grid-template-columns:minmax(0, .95fr) minmax(0,1.15fr);gap:22px}
+@media(max-width:860px){.calcShelf .finance .finGrid{grid-template-columns:minmax(0,1fr)}.gcPlot text{font-size:16px}.plotBar{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}}
+@media(max-width:420px){.calcShelf .finInputs{grid-template-columns:1fr}.calcShelf .finance .finGrid>div:first-child{padding:10px}}

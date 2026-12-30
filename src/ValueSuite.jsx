@@ -1,3 +1,4 @@
+import {Plot} from "./Plot";
 import {useChoices,ChoiceStatus} from "./Choices";
 import React,{useState,useEffect} from "react";
 import {topics,simulate,compare} from "./decisionModels.mjs";
@@ -40,6 +41,7 @@ export function Cash(){
  <CashHistory inputs={inputs} restore={set}/>
  <h3>{money(r.margin)} de resultado mensual</h3>
  <p>Atiendes {r.sold} unidades. {x[2]-r.sold} quedan por fuera de la capacidad. Frente a la alternativa obtienes {money(Math.abs(r.gap))} {r.gap>=0?"más":"menos"} por mes.</p>
+ <Plot title="Efectivo disponible" labels={["Caja al cierre"]} unit="Mes" current={6} end={6} period at={i=>[i?r.flows[i-1]:x[5]]} note="El mes 0 muestra la caja inicial. Los puntos bajo cero indican un faltante."/>
  {r.flows.map((v,i)=><div className="flowLine" key={i}>Mes {i+1}<div><i style={{width:Math.abs(v)/Math.max(1,...r.flows.map(Math.abs))*100+"%",background:v<0?"#bb4822":"#26877c"}}/></div>{money(v)}</div>)}
  <p>{r.flows.some(v=>v<0)?"Para evitar saldos negativos al cierre de cada mes harían falta "+money(-Math.min(...r.flows))+" adicionales al inicio.":"El saldo de cierre se mantiene en cero o por encima durante los seis meses."}</p>
  <h3>Si cambia el precio y mantienes el volumen</h3>
@@ -52,7 +54,8 @@ export function DecisionPair({expanded=false}={}){
  const [v,set]=useState([[3,3,3,3],[3,3,3,3]]),[a,b]=compare(...v);
  return <details open={expanded} className="paper"><summary>Comparar dos decisiones</summary><p>Evalúa de 1 a 5. Un valor alto es favorable. Las ponderaciones son orientativas y el ejercicio es temporal.</p>
  {["Valor para el cliente · 40 %","Viabilidad · 30 %","Rapidez de aprendizaje · 20 %","Facilidad de revertir · 10 %"].map((s,i)=><div key={s}>{s}<div className="actions">{v.map((r,j)=><label key={j}>Opción {j?"B":"A"}<input type="range" min="1" max="5" value={r[i]} onChange={e=>set(v.map((row,z)=>j===z?row.map((n,y)=>i===y?+e.target.value:n):row))}/>{r[i]}</label>)}</div></div>)}
- <p>A · {a} / 5  ·  B · {b} / 5. {a===b?"Empate. ¿Qué dato cambiaría la decisión?":"Explora primero la opción "+(a>b?"A":"B")+" y contrasta sus supuestos."}</p></details>
+ <figure className="gcPlot"><figcaption>Puntuación ponderada</figcaption>{[a,b].map((score,i)=><div className="plotBar" key={i}><span>Opción {i?"B":"A"}</span><b>{score} / 5</b><i><em style={{width:score*20+"%",background:i?"#ffab64":"#65edd5"}}/></i></div>)}</figure>
+ <p>{a===b?"Empate. ¿Qué dato cambiaría la decisión?":"Explora primero la opción "+(a>b?"A":"B")+" y contrasta sus supuestos."}</p></details>
 }
 export function GoalReview({w,change}){
  const goals=w.goals||dims.map(()=>4),set=next=>change({goals:next});
