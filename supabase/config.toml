@@ -62,3 +62,6 @@ verify_jwt = false
 
 [functions.private-backup]
 verify_jwt = false
+
+[functions.instagram]
+verify_jwt = false

@@ -301,9 +301,10 @@ function Activity({showToast}){
  <h2>Actividad administrativa</h2><div className="paper">{!log.length&&"Sin cambios recientes."}{log.map(r=><p key={r.id}><small>{date(r.created_at)} · {r.actor?.slice(0,8)}</small> · {labels[r.entity]||r.entity} · {({INSERT:"Creación",UPDATE:"Modificación",DELETE:"Eliminación",SEND:"Envío"})[r.action]}</p>)}</div></>
 }
 const CarouselEditor=React.lazy(()=>import("./CarouselEditor.jsx"));
-const pages={carousel:CarouselEditor,consulting:Consulting,retention:Retention,rights:PrivacyAdmin,media:Media,planner:Planner,contacts:Contacts,health:Health,dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
+const InstagramAdmin=React.lazy(()=>import("./InstagramAdmin.jsx"));
+const pages={instagram:InstagramAdmin,carousel:CarouselEditor,consulting:Consulting,retention:Retention,rights:PrivacyAdmin,media:Media,planner:Planner,contacts:Contacts,health:Health,dashboard:Overview,member:Member,book:Slots,slots:Slots,settings:Settings,activity:Activity,awards:Participation,certificate:Certificate,campaigns:Campaigns,unsubscribe:Unsubscribe,privacy:Privacy};
 export function Platform(props){
  const Page=pages[props.panel];return <div className="studio platform"><React.Suspense fallback={<p role="status">Abriendo panel…</p>}><Page {...props} team={props.panel==="awards"}/></React.Suspense></div>
 }
-export const platformAdmin=["carousel","consulting","retention","rights","media","planner","contacts","health","dashboard","slots","settings","activity","awards","campaigns"];
+export const platformAdmin=["instagram","carousel","consulting","retention","rights","media","planner","contacts","health","dashboard","slots","settings","activity","awards","campaigns"];
 export const platformPublic=["member","book","certificate","unsubscribe","privacy"];

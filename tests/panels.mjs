@@ -121,6 +121,8 @@ for(const [kind,event_date] of [["event","2027-01-01"],["project"],["milestone"]
  assert.match(html,/i\.imgur\.com\/example.jpg/);
 }
 assert.equal(api.resolvePanel("carousel","owner"),"carousel");
+assert.equal(api.resolvePanel("instagram","owner"),"instagram");
+for(const role of ["agenda","events","blog","viewer","none"])assert.equal(api.resolvePanel("instagram",role),null);
 for(const role of ["agenda","events","blog","viewer","none"])assert.equal(api.resolvePanel("carousel",role),null);
 for(const c of api.calculators){
  globalThis.location=new URL(c.path,"https://example.org/");

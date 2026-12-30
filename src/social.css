@@ -1,0 +1,24 @@
+.igBlock{margin:32px auto 0;border:1px solid var(--edge);border-radius:24px;padding:clamp(14px,2vw,26px);background:linear-gradient(125deg,#ffa44317,transparent 75%)}
+.igHeader,.igHeader>div,.igHeader a,.igCard a,.igCard span{display:flex;align-items:center;gap:10px}
+.igHeader{flex-wrap:wrap}
+.igHeader img{width:54px;height:54px;border:2px solid #fa8223;object-fit:cover;border-radius:50%;padding:3px}
+.igHeader>div:first-of-type{display:block;margin-right:auto}
+.studio .igHeader h2{margin:0;font-size:clamp(16px,2vw,24px);letter-spacing:-.04em}
+.igHeader small{font:600 11px monospace;text-transform:uppercase;letter-spacing:.1em}
+.studio .igHeader :is(a,button){display:inline-flex;justify-content:center;align-items:center;background:#182930;color:white!important;min-width:44px;min-height:44px;border-radius:30px;text-decoration:none;padding:0}
+.studio .igHeader a{padding:0 18px;font-size:14px}
+.igRail{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;padding:20px 0 12px;scrollbar-width:thin}
+.igCard{flex:0 0 clamp(224px,24%,320px);min-width:0;scroll-snap-align:start}
+.studio .igCard a:first-child{isolation:isolate;position:relative;flex-direction:column;align-items:flex-start;justify-content:space-between;overflow:hidden;padding:18px;border-radius:22px;aspect-ratio:4/5;color:white!important;background:radial-gradient(circle at 80% 30%,#ff9329,#793926 50%,#1c212b);text-decoration:none}
+.igCard img,.igCard a:first-child:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.igCard a:first-child:before{content:"";background:linear-gradient(transparent 22%,#0b1019ed);z-index:-1}
+.igCard span{background:#111c;border:1px solid #fff6;border-radius:22px;padding:6px 12px;font-size:13px}
+.igCard strong{font-size:20px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;overflow-wrap:anywhere}
+.igCard a+a{min-height:44px;font-size:14px}
+.igAdmin .paper{margin-block:18px;overflow-wrap:anywhere}
+.igAdmin label{display:block;margin:16px 0}
+.igAdmin :is(input:not([type=checkbox]),select,textarea){display:block;width:100%;max-width:100%;min-width:0}
+.igAdmin input[type=checkbox]{width:auto}
+.igEdit{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,320px);gap:24px}
+#igEditor{scroll-margin-top:120px;min-width:0}
+@media(max-width:700px){.igEdit{grid-template-columns:minmax(0,1fr)}.igHeader img{width:42px;height:42px}.igHeader a{margin-right:auto}.igCard{flex-basis:86%}}

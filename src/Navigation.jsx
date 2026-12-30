@@ -25,7 +25,7 @@ function sections(role){
     groups.push(["Eventos",CalendarCheck,{"manage-events":"Programación",...(edit && {checkin:"Control QR"}),"manage-history":"Histórico",analytics:"Estadísticas",awards:"Certificados y encuestas",...(edit && {site:"Portada y boletín"})}]);
   }
   if(both||["blog","blog_viewer"].includes(role))groups.push(["Blog",Layers,{articles:"Artículos",...(["owner","blog"].includes(role)&&{comments:"Comentarios"})}]);
-  if(role==="owner")groups.push(["Portada",Layers,{carousel:"Gestor de carrusel"}],["Mi marca",Home,{profile:"Quién soy",milestone:"Trayectoria",project:"Proyectos",quote:"Opiniones"}],["Aprendizaje",Layers,{media:"Archivos",resource:"Recursos",course:"Aula virtual",moderation:"Comunidad"}]);
+  if(role==="owner")groups.push(["Redes sociales",Layers,{instagram:"Instagram"}],["Portada",Layers,{carousel:"Gestor de carrusel"}],["Mi marca",Home,{profile:"Quién soy",milestone:"Trayectoria",project:"Proyectos",quote:"Opiniones"}],["Aprendizaje",Layers,{media:"Archivos",resource:"Recursos",course:"Aula virtual",moderation:"Comunidad"}]);
   if(role==="owner") groups.push(["Comunicación",Users,{contacts:"Contactos",campaigns:"Campañas"}],["Sistema",Settings,{rights:"Privacidad y bajas",retention:"Conservación y seguridad",admins:"Cuentas y permisos",settings:"Personalización",activity:"Actividad y copias",health:"Estado del sistema"}]);
   return groups;
 }

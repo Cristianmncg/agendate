@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {cleanPost,poster,socialLink} from "../src/social.mjs";
+assert.equal(cleanPost("https://instagram.com/reel/test123/?igsh=test"),"https://www.instagram.com/reel/test123/");
+assert(!cleanPost("https://instagram.com.example.com/p/test123/"));
+assert(!poster("https://i.imgur.com.example.com/test.jpg"));
+assert(poster("https://i.imgur.com/abc.jpg"));
+assert(!socialLink("//example.com"));
+assert(socialLink("/laboratorio/roi"));
+assert(socialLink("/blog?item=example"));
+console.log("Enlaces y portadas verificados");
