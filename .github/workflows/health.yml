@@ -20,7 +20,11 @@ jobs:
           set -eo pipefail
           site=https://gestiona.cristianmncg.tech
           curl -fsS --max-time 12 --retry 1 "$site/" -o home.html
-          grep -F '<title>Gestiona con Cristian</title>' home.html
+          # El título SEO puede incluir un subtítulo después de la marca.
+          grep -Eq '<title>Gestiona con Cristian([[:space:]]+[|][[:space:]]+[^<]+)?</title>' home.html || {
+            echo "::error::La portada no contiene el título de Gestiona con Cristian"
+            exit 1
+          }
           asset=$(grep -oE '/assets/index-[a-zA-Z0-9_-]+\.js' home.html | head -1)
           test -n "$asset"
           curl -fsS --max-time 12 --retry 1 -o /dev/null -w '%{content_type}' "$site$asset" | grep -Ei '^(text|application)/javascript'
